@@ -227,7 +227,7 @@ body[data-gauge="boost"] #gaugeFill { background: linear-gradient(90deg, #ff8a1a
   position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom));
   display: flex; gap: 12px;
 }
-.t-right { position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 204px; height: 178px; }
+.t-right { position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 212px; height: 186px; }
 .tbtn {
   position: relative; padding: 0; border-radius: 50%; background: rgba(14, 19, 32, 0.58); border: 1.5px solid rgba(255, 255, 255, 0.24);
   color: #eef3fb; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
@@ -243,17 +243,65 @@ body[data-gauge="boost"] #gaugeFill { background: linear-gradient(90deg, #ff8a1a
 .t-steer .ic { width: 62%; height: 62%; stroke-width: 4.8; stroke-linecap: square; stroke-linejoin: miter; }
 .t-steer .chev-b { opacity: 0.4; }
 .t-right .tbtn { position: absolute; }
-/* auto-throttle: no accel button — right side = big BRAKE disc + DRIFT slide + BOOST nitro */
-.t-brake { right: 0; bottom: 0; width: 88px; height: 88px; border-color: rgba(255, 90, 90, 0.62); color: #ffdada; background: rgba(60, 14, 20, 0.55); }
-.t-brake .cal { stroke-width: 5.2; }
-.t-brake .disc { stroke-width: 3.6; }
-.t-brake .hub { stroke-width: 2.4; }
-.t-brake .ic { width: 64%; height: 64%; }
-.t-drift { right: 98px; bottom: 8px; width: 74px; height: 74px; border-color: rgba(255, 176, 32, 0.62); color: #ffe6b8; }
-.t-drift .trail { stroke-width: 3.4; stroke-dasharray: 1 4.6; }
-.t-drift .tire { fill: currentColor; stroke: none; opacity: 0.92; }
-.t-drift .ic { width: 62%; height: 62%; }
-.t-boost { right: 14px; bottom: 98px; width: 74px; height: 74px; border-color: rgba(42, 216, 255, 0.62); color: #c9f5ff; background: rgba(10, 34, 46, 0.55); }
+/* auto-throttle: no accel button — right side = real BRAKE pedal + DRIFT wordmark + BOOST nitro */
+
+/* BRAKE: real car brake pedal — slanted metallic pad, rubber grip grooves, pedal arm; red LED glow on press */
+.tbtn.t-brake {
+  right: 0; bottom: 0; width: 94px; height: 94px; padding: 0; border-radius: 16px;
+  background: transparent; border: none; color: #ffdada;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+}
+.t-brake .pedal {
+  width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none;
+  transform-origin: 55% 42%;
+  transition: transform 0.09s cubic-bezier(0.2, 0.9, 0.3, 1.4), filter 0.1s;
+}
+.t-brake .pedal-tint { opacity: 0; transition: opacity 0.1s; pointer-events: none; }
+.t-brake .pedal-led { transition: fill 0.1s; }
+.tbtn.t-brake.pressed {
+  background: transparent; border-color: transparent; box-shadow: none; transform: none;
+}
+.t-brake.pressed .pedal {
+  transform: translateY(3px) scale(0.93);
+  filter: drop-shadow(0 0 13px rgba(255, 64, 70, 0.95)) drop-shadow(0 0 24px rgba(255, 40, 50, 0.6));
+}
+.t-brake.pressed .pedal-tint { opacity: 0.34; }
+.t-brake.pressed .pedal-led { fill: #ff4b4b; filter: drop-shadow(0 0 4px #ff4b4b); }
+.t-brake.pressed .pedal-pad { stroke: #ff6a6a; }
+
+/* DRIFT: bold italic racing display wordmark in a slim amber-edged plate */
+.tbtn.t-drift {
+  right: 100px; bottom: 4px; width: 108px; height: 54px; border-radius: 13px; padding: 0;
+  background: linear-gradient(165deg, rgba(54, 34, 8, 0.74), rgba(16, 13, 10, 0.84));
+  border: 1.5px solid rgba(255, 176, 32, 0.72); color: #ffe4ad;
+  box-shadow: inset 0 1px 0 rgba(255, 220, 150, 0.16), 0 6px 16px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+}
+.t-drift::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; pointer-events: none;
+  background: linear-gradient(180deg, #ffcc55, #ff7a1a); opacity: 0.92;
+}
+.t-drift::after {
+  content: ''; position: absolute; right: -18px; top: -30px; width: 74px; height: 74px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 176, 32, 0.3), rgba(255, 176, 32, 0) 70%);
+}
+.t-drift .drift-txt {
+  position: relative; z-index: 1; display: block; pointer-events: none;
+  font-family: 'Teko', 'Chakra Petch', 'Rajdhani', sans-serif;
+  font-weight: 700; font-style: italic; font-size: 40px; line-height: 0.84; letter-spacing: 0.07em;
+  color: #ffe4ad; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 14px rgba(255, 176, 32, 0.45);
+  transform: skewX(-10deg) translate(2px, 3px);
+  transition: color 0.09s, text-shadow 0.09s;
+}
+.tbtn.t-drift.pressed {
+  background: linear-gradient(165deg, rgba(140, 84, 12, 0.9), rgba(60, 34, 6, 0.94));
+  border-color: #ffd166; color: #fff7e0;
+  box-shadow: 0 0 28px rgba(255, 176, 32, 0.68), inset 0 0 16px rgba(255, 176, 32, 0.32);
+}
+.t-drift.pressed .drift-txt {
+  color: #fff7e0; text-shadow: 0 0 16px rgba(255, 226, 140, 1), 0 0 34px rgba(255, 176, 32, 0.85);
+}
+.t-boost { right: 14px; bottom: 100px; width: 74px; height: 74px; border-color: rgba(42, 216, 255, 0.62); color: #c9f5ff; background: rgba(10, 34, 46, 0.55); }
 .t-boost .ic { width: 54%; height: 54%; }
 .t-boost .bolt { fill: currentColor; stroke: none; opacity: 0.95; }
 .t-boost .dim { stroke-width: 3.2; opacity: 0.55; }
@@ -264,8 +312,6 @@ body[data-gauge="boost"] #gaugeFill { background: linear-gradient(90deg, #ff8a1a
 .t-ring .ring-fg { stroke: #2ad8ff; stroke-width: 3.2; stroke-linecap: round; stroke-dasharray: 282.74; stroke-dashoffset: 282.74; filter: drop-shadow(0 0 3px rgba(42, 216, 255, 0.9)); transition: stroke-dashoffset 0.12s linear; }
 /* per-control press / active feedback */
 .t-steer.pressed { background: rgba(255, 176, 32, 0.28); border-color: #ffb020; box-shadow: 0 0 24px rgba(255, 176, 32, 0.55), inset 0 0 14px rgba(255, 176, 32, 0.25); }
-.t-brake.pressed { background: rgba(96, 18, 24, 0.78); border-color: #ff5c5c; color: #fff; box-shadow: 0 0 28px rgba(255, 70, 70, 0.62), inset 0 0 16px rgba(255, 70, 70, 0.32); }
-.t-drift.pressed { background: rgba(86, 52, 10, 0.78); border-color: #ffb020; color: #fff3d8; box-shadow: 0 0 28px rgba(255, 176, 32, 0.62), inset 0 0 16px rgba(255, 176, 32, 0.32); }
 .t-boost.pressed { background: rgba(10, 48, 64, 0.8); border-color: #2ad8ff; color: #f0fdff; box-shadow: 0 0 30px rgba(42, 216, 255, 0.68), inset 0 0 16px rgba(42, 216, 255, 0.34); }
 .t-boost.active { color: #f0fdff; border-color: #2ad8ff; box-shadow: 0 0 32px rgba(42, 216, 255, 0.75), inset 0 0 18px rgba(42, 216, 255, 0.38); }
 .t-boost.active .ring-fg { stroke: #a8f3ff; filter: drop-shadow(0 0 6px rgba(120, 240, 255, 1)); }
@@ -350,6 +396,154 @@ body.kb-active .touch { display: none; }
   color: #e6edf8; font-family: var(--font-d); font-weight: 700; font-size: 12px; letter-spacing: 0.12em; cursor: pointer;
 }
 .ghost-btn:hover { border-color: var(--acc); color: var(--acc); }
+.back-btn {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0 0 2px; padding: 6px 14px;
+  border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line);
+  color: #e6edf8; font-family: var(--font-k); font-weight: 700; font-size: 12.5px; cursor: pointer;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+.back-btn:hover { border-color: var(--amber); color: var(--amber); background: rgba(255, 176, 32, 0.1); }
+
+/* ===================== HOME (LOBBY HUB) ===================== */
+.home-screen {
+  position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; gap: clamp(8px, 1.4vh, 14px);
+  padding: calc(12px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+  background: linear-gradient(90deg, rgba(4, 6, 12, 0.93) 0%, rgba(4, 6, 12, 0.8) 34%, rgba(4, 6, 12, 0.38) 68%, rgba(4, 6, 12, 0.06) 100%);
+  overflow: hidden;
+}
+.home-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.home-brand {
+  font-family: var(--font-d); font-weight: 900; font-style: italic; font-size: clamp(20px, 2.7vw, 36px);
+  line-height: 1; letter-spacing: 0.03em; color: #fff; text-shadow: 0 3px 18px rgba(0, 0, 0, 0.65); white-space: nowrap;
+}
+.home-brand b { color: var(--amber); }
+.home-brand .brand-mark { color: var(--cyan); margin-right: 8px; letter-spacing: -0.08em; }
+.home-top-r { display: flex; align-items: center; gap: 8px; }
+.hubb {
+  min-width: 42px; height: 38px; padding: 0 10px; border-radius: 10px; background: var(--glass);
+  border: 1px solid var(--line); color: #dbe4f2; font-family: var(--font-d); font-weight: 700; font-size: 13px;
+  letter-spacing: 0.1em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+.hubb:hover { border-color: var(--amber); color: var(--amber); background: rgba(255, 176, 32, 0.1); }
+.hubb.off { opacity: 0.45; }
+.hubb svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hubb-icon svg .teeth { stroke-width: 2.6; }
+.driver-card {
+  display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 10px;
+  background: var(--glass); border: 1px solid var(--line);
+}
+.dc-tag {
+  font-family: var(--font-d); font-weight: 700; font-size: 11px; letter-spacing: 0.18em; color: var(--cyan);
+  padding-right: 10px; border-right: 1px solid var(--line); white-space: nowrap;
+}
+.dc-stats { display: flex; gap: 14px; }
+.dc-stats span { display: flex; flex-direction: column; line-height: 1.05; white-space: nowrap; }
+.dc-stats label { font-family: var(--font-d); font-weight: 600; font-size: 8.5px; letter-spacing: 0.14em; color: var(--dim); }
+.dc-stats b { font-family: var(--font-d); font-weight: 800; font-size: 14px; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
+
+.home-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); gap: clamp(10px, 1.4vw, 16px); }
+.home-left { display: flex; flex-direction: column; gap: clamp(8px, 1.2vh, 12px); min-height: 0; }
+
+.hero-card {
+  position: relative; flex: 1; min-height: 0; width: 100%; padding: clamp(12px, 2.6vh, 30px) clamp(16px, 2vw, 30px);
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: clamp(4px, 0.9vh, 8px);
+  border-radius: 22px; overflow: hidden; text-align: left; cursor: pointer; color: var(--txt); font-family: inherit;
+  background: linear-gradient(135deg, rgba(42, 24, 6, 0.72), rgba(14, 17, 28, 0.84) 55%, rgba(8, 11, 20, 0.88));
+  border: 1.5px solid rgba(255, 176, 32, 0.48);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: transform 0.16s ease, border-color 0.16s, box-shadow 0.16s;
+}
+.hero-card::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+  background: linear-gradient(180deg, #ffb020, #ff7a1a 55%, #ff3a4c);
+}
+.hero-card::after {
+  content: ''; position: absolute; right: -46px; top: -46px; width: 250px; height: 250px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 176, 32, 0.24), rgba(255, 176, 32, 0) 68%);
+}
+.hero-card:hover, .hero-card:focus-visible {
+  transform: translateY(-3px); border-color: var(--amber); outline: none;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 176, 32, 0.5) inset, 0 0 34px rgba(255, 176, 32, 0.18);
+}
+.hero-kicker { position: relative; font-family: var(--font-d); font-weight: 700; font-size: clamp(10px, 1.1vw, 12px); letter-spacing: 0.26em; color: var(--amber); }
+.hero-title {
+  position: relative; font-family: var(--font-d); font-weight: 900; font-style: italic;
+  font-size: clamp(38px, min(8.2vw, 13vh), 96px); line-height: 0.88; letter-spacing: 0.01em; color: #fff;
+  text-shadow: 0 6px 30px rgba(0, 0, 0, 0.6); white-space: nowrap;
+}
+.hero-title b { color: var(--amber); }
+.hero-sub { position: relative; font-family: var(--font-d); font-weight: 600; font-size: clamp(10px, 1.12vw, 13px); letter-spacing: 0.15em; color: #c3cde0; }
+.hero-go {
+  position: relative; margin-top: clamp(2px, 1vh, 8px); padding: clamp(6px, 1vh, 9px) clamp(16px, 1.8vw, 22px); border-radius: 999px;
+  background: linear-gradient(90deg, #ff7a1a, #ffb020); color: #080b12; font-family: var(--font-d); font-weight: 800; font-style: italic;
+  font-size: clamp(14px, 1.5vw, 19px); letter-spacing: 0.1em; box-shadow: 0 6px 22px rgba(255, 150, 30, 0.35);
+}
+
+.quick-row { flex: none; display: flex; align-items: center; gap: clamp(5px, 0.7vw, 8px); }
+.quick-label { font-family: var(--font-d); font-weight: 700; font-size: 10px; letter-spacing: 0.18em; color: var(--dim); margin-right: 2px; white-space: nowrap; }
+.quick-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: clamp(6px, 1vh, 8px) clamp(10px, 1.1vw, 14px); border-radius: 999px;
+  background: rgba(14, 19, 32, 0.74); border: 1px solid var(--qc, rgba(255, 255, 255, 0.18)); color: #fff;
+  font-family: var(--font-d); font-weight: 800; font-style: italic; font-size: clamp(13px, 1.35vw, 17px); letter-spacing: 0.09em; cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s, background 0.12s;
+}
+.quick-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--qcc); box-shadow: 0 0 8px var(--qcc); }
+.quick-chip::after { content: '▶'; font-size: 0.68em; opacity: 0.75; margin-left: 1px; }
+.quick-chip.drift { --qc: rgba(255, 176, 32, 0.65); --qcc: #ffb020; }
+.quick-chip.f1 { --qc: rgba(255, 58, 76, 0.65); --qcc: #ff3a4c; }
+.quick-chip.street { --qc: rgba(42, 216, 255, 0.65); --qcc: #2ad8ff; }
+.quick-chip:hover, .quick-chip:focus-visible { transform: translateY(-2px); background: rgba(24, 30, 48, 0.86); outline: none; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--qcc) inset; }
+
+.home-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 1.1vw, 14px); min-height: 0; }
+.h-tile {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 3px;
+  padding: clamp(9px, 1.4vw, 16px); border-radius: 18px; overflow: hidden; text-align: left; cursor: pointer;
+  background: linear-gradient(165deg, rgba(20, 26, 42, 0.8), rgba(9, 12, 22, 0.86)); border: 1px solid rgba(255, 255, 255, 0.11);
+  color: var(--txt); font-family: inherit; transition: transform 0.15s ease, border-color 0.15s, box-shadow 0.15s;
+}
+.h-tile::after {
+  content: attr(data-idx); position: absolute; right: 9px; bottom: 2px; pointer-events: none;
+  font-family: var(--font-d); font-weight: 900; font-style: italic; font-size: clamp(24px, 2.8vw, 42px); line-height: 1;
+  color: rgba(255, 255, 255, 0.055); letter-spacing: 0.02em;
+}
+.h-tile .ht-ic {
+  width: clamp(24px, 2.7vw, 36px); height: clamp(24px, 2.7vw, 36px); margin-bottom: auto; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  color: var(--htc, #7d8aa3); transition: color 0.15s;
+}
+.h-tile .ht-name { position: relative; z-index: 1; font-family: var(--font-d); font-weight: 900; font-style: italic; font-size: clamp(16px, 1.75vw, 25px); line-height: 1; letter-spacing: 0.04em; color: #fff; }
+.h-tile .ht-sub { position: relative; z-index: 1; font-size: clamp(9px, 0.92vw, 11.5px); color: var(--dim); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.h-tile .ht-badge {
+  position: absolute; top: clamp(8px, 1vw, 12px); right: clamp(8px, 1vw, 12px); z-index: 1; padding: 2px 8px; border-radius: 999px;
+  font-family: var(--font-d); font-weight: 800; font-size: clamp(8.5px, 0.85vw, 10px); letter-spacing: 0.16em; line-height: 1.5;
+}
+.h-tile.race {
+  --htc: #2ad8ff; border-color: rgba(42, 216, 255, 0.42);
+  background: linear-gradient(165deg, rgba(10, 40, 54, 0.8), rgba(9, 12, 22, 0.88));
+}
+.h-tile.race .ht-badge { color: #06140b; background: var(--green); box-shadow: 0 0 12px rgba(56, 255, 138, 0.55); }
+.h-tile.race .ht-name { color: #d9f7ff; }
+.h-tile.soon .ht-badge { color: var(--dim); border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.05); }
+.h-tile.soon .ht-name { color: #c3cde0; }
+.h-tile:hover, .h-tile:focus-visible {
+  transform: translateY(-3px); outline: none; border-color: var(--htc, rgba(255, 255, 255, 0.3));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+.h-tile.race:hover, .h-tile.race:focus-visible {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(42, 216, 255, 0.6) inset, 0 0 26px rgba(42, 216, 255, 0.14);
+}
+.h-tile:active { transform: translateY(-1px) scale(0.985); }
+
+.home-toast {
+  position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); z-index: 5;
+  padding: 9px 22px; border-radius: 999px; background: rgba(10, 14, 24, 0.94); border: 1px solid rgba(255, 176, 32, 0.6);
+  font-family: var(--font-d); font-weight: 800; font-style: italic; font-size: 16px; letter-spacing: 0.1em; color: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 20px rgba(255, 176, 32, 0.22);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; white-space: nowrap;
+}
+.home-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.home-toast b { color: var(--amber); }
 
 /* ===================== OVERLAYS ===================== */
 .overlay {
@@ -436,6 +630,7 @@ body.kb-active .touch { display: none; }
   .tagline { font-size: 10px; margin-top: 4px; }
   .mode-cards { gap: 9px; }
   .mode-card { padding: 10px 12px 10px; gap: 4px; border-radius: 14px; }
+  .back-btn { padding: 4px 11px; font-size: 11px; margin-bottom: 0; }
   .mc-tag { font-size: 9px; }
   .mc-title { font-size: 24px; }
   .mc-desc { font-size: 10.5px; line-height: 1.45; }
@@ -457,10 +652,40 @@ body.kb-active .touch { display: none; }
   body.is-touch .hud-bl { top: calc(46px + env(safe-area-inset-top)); }
   body.is-touch #minimap { width: 84px; height: 84px; }
   body.is-touch .hud-br { top: calc(150px + env(safe-area-inset-top)); }
-  /* compact right-hand touch cluster (brake / drift / boost) so nothing overlaps on a 390px-tall phone */
-  body.is-touch .t-right { width: 188px; height: 160px; }
-  body.is-touch .t-brake { width: 82px; height: 82px; font-size: 13px; }
-  body.is-touch .t-drift { right: 90px; bottom: 6px; width: 66px; height: 66px; font-size: 11px; }
-  body.is-touch .t-boost { right: 12px; bottom: 86px; width: 66px; height: 66px; font-size: 11px; }
-  body.is-touch .t-steer { width: 72px; height: 72px; font-size: 26px; }
+  /* compact right-hand touch cluster (brake pedal / DRIFT / boost) so nothing overlaps on a 390px-tall phone */
+  body.is-touch .t-right { width: 200px; height: 168px; }
+  body.is-touch .t-brake { width: 84px; height: 84px; }
+  body.is-touch .t-drift { right: 88px; bottom: 4px; width: 98px; height: 46px; }
+  body.is-touch .t-drift .drift-txt { font-size: 34px; }
+  body.is-touch .t-boost { right: 12px; bottom: 86px; width: 66px; height: 66px; }
+  body.is-touch .t-steer { width: 72px; height: 72px; }
+  /* compact home hub for phone landscape */
+  .home-screen { gap: 6px; padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
+  .home-brand { font-size: 21px; }
+  .home-brand .brand-mark { margin-right: 5px; }
+  .hubb { min-width: 36px; height: 30px; padding: 0 8px; font-size: 11px; }
+  .hubb svg { width: 15px; height: 15px; }
+  .driver-card { height: 30px; padding: 0 9px; gap: 7px; }
+  .dc-tag { font-size: 9px; padding-right: 7px; }
+  .dc-stats { gap: 9px; }
+  .dc-stats label { font-size: 7.5px; }
+  .dc-stats b { font-size: 12px; }
+  .home-body { gap: 8px; }
+  .home-left { gap: 6px; }
+  .hero-card { padding: 10px 14px; border-radius: 16px; gap: 3px; }
+  .hero-kicker { font-size: 9px; }
+  .hero-title { font-size: clamp(30px, min(7.8vw, 12.5vh), 56px); }
+  .hero-sub { font-size: 9.5px; letter-spacing: 0.1em; }
+  .hero-go { margin-top: 2px; padding: 5px 15px; font-size: 13px; }
+  .quick-row { gap: 5px; }
+  .quick-label { font-size: 8.5px; letter-spacing: 0.12em; }
+  .quick-chip { padding: 7px 11px; font-size: 13px; gap: 4px; }
+  .home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .h-tile { padding: 7px 9px; border-radius: 13px; gap: 1px; }
+  .h-tile .ht-ic { width: 21px; height: 21px; }
+  .h-tile .ht-name { font-size: 14px; }
+  .h-tile .ht-sub { font-size: 8.5px; }
+  .h-tile .ht-badge { top: 6px; right: 6px; padding: 1px 6px; font-size: 8px; }
+  .h-tile::after { font-size: 22px; right: 6px; bottom: 1px; }
+  .home-toast { font-size: 13px; padding: 7px 16px; bottom: calc(8px + env(safe-area-inset-bottom)); }
 }

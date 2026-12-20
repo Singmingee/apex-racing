@@ -79,8 +79,9 @@ let world = null, track = null, curMode = null;
 let playerCar = null, aiCars = [];
 let R = null; // active race state
 let demo = null; // title attract state
+let attractReady = false;
 let audio = null;
-const state = { screen: 'title', paused: false, autoPaused: false };
+const state = { screen: 'home', paused: false, autoPaused: false };
 const camLookCur = new THREE.Vector3();
 let fxCanvas, fxCtx, fxDpr = 1;
 let smokePool = [];
@@ -180,7 +181,10 @@ function onKeyDown(e) {
   if (e.repeat) return;
   if (code === 'KeyC') { toggleCamera(); return; }
   if (code === 'KeyR') { resetToTrack(); return; }
-  if (code === 'Escape') { togglePause(); return; }
+  if (code === 'Escape') {
+    if (!$('settings').classList.contains('hidden')) { closeSettings(); return; }
+    togglePause(); return;
+  }
   if (code === 'KeyM') { toggleMute(); return; }
   keys.add(code);
 }
@@ -227,6 +231,50 @@ function refreshTitleRecords() {
     else if (path.endsWith('.rank')) el.textContent = v ? `${v}위` : '-';
     else el.textContent = v || '-';
   });
+  refreshHomeBest();
+}
+
+// home hub: DRIVER badge summary (fastest lap of any mode + best drift score)
+function refreshHomeBest() {
+  const lapEl = $('homeBestLap'), driftEl = $('homeBestDrift');
+  if (!lapEl || !driftEl) return;
+  let best = null;
+  for (const m of ['drift', 'f1', 'street']) {
+    const v = records.get(m + '.lap');
+    if (v && (!best || v < best)) best = v;
+  }
+  lapEl.textContent = best ? fmtTime(best) : '-:--.---';
+  driftEl.textContent = Math.round(records.get('drift.score') || 0).toLocaleString('en-US');
+}
+
+// home hub toast (e.g. SOON tile → "GARAGE · 곧 오픈!")
+let homeToastTimeout = null;
+function showHomeToast(html) {
+  const el = $('homeToast'); if (!el) return;
+  el.innerHTML = html;
+  el.classList.add('show');
+  clearTimeout(homeToastTimeout);
+  homeToastTimeout = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
+// settings sheet (home hub top bar ⚙)
+function updateSettingsUI() {
+  const muted = audio ? audio.muted : false;
+  const s = $('setSound'); if (s) s.textContent = `사운드 · ${muted ? 'OFF' : 'ON'}`;
+  const t = $('setTouch'); if (t) t.textContent = `터치 컨트롤 · ${touchUserToggle === null ? '자동' : touchUserToggle ? '켜짐' : '꺼짐'}`;
+}
+function openSettings() {
+  updateSettingsUI();
+  $('settings').classList.remove('hidden');
+}
+function closeSettings() {
+  $('settings').classList.add('hidden');
+  applyTouchUI();
+}
+function cycleTouchSetting() {
+  touchUserToggle = touchUserToggle === null ? true : touchUserToggle === true ? false : null;
+  updateSettingsUI();
+  applyTouchUI();
 }
 
 // ---------------------------------------------------------------------------
@@ -244,6 +292,9 @@ function updateMuteButtons() {
   $('btnMute').classList.toggle('off', muted);
   $('titleMute').textContent = muted ? '소리 OFF' : '소리 ON';
   $('pauseMute').textContent = muted ? '소리 OFF' : '소리 ON';
+  const hm = $('homeMute');
+  if (hm) { hm.textContent = muted ? 'SND×' : 'SND'; hm.classList.toggle('off', muted); }
+  updateSettingsUI();
 }
 const CAM_ORDER = ['bumper', 'hood', 'chase', 'far'];
 const CAM_INFO = {
@@ -582,6 +633,10 @@ function startMode(mode) {
   state.screen = 'race';
   state.paused = false;
   state.autoPaused = false;
+  attractReady = false;
+  demo = null;
+  $('home').classList.add('hidden');
+  $('settings').classList.add('hidden');
   $('title').classList.add('hidden');
   $('pause').classList.add('hidden');
   $('results').classList.add('hidden');
@@ -594,23 +649,9 @@ function startMode(mode) {
   handleRotateLock();
 }
 
-function setupTitle() {
+function initAttract() {
   buildMode('drift');
-  state.screen = 'title';
-  state.paused = false;
-  state.autoPaused = false;
-  $('hud').classList.add('hidden');
-  $('touch').classList.add('hidden');
-  $('pause').classList.add('hidden');
-  $('results').classList.add('hidden');
-  $('title').classList.remove('hidden');
-  document.body.classList.remove('is-touch', 'kb-active');
-  refreshTitleRecords();
-  if (playerCar) playerCar.group.visible = true;
-  if (bumperPool) bumperPool.visible = false;
-  audio.setMode('drift');
-  audio.engineOn(true);
-  // attract demo
+  // attract demo (night mountain pass cruise behind the home / mode-select screens)
   const profile = track.speedProfile(30, 18, 40);
   demo = {
     s: track.L * 0.86, lat: 0, speed: 18, profile, t: 0, yaw: 0,
@@ -624,8 +665,35 @@ function setupTitle() {
   camera.position.set(demo.x - f.x * 6.6, 2.6, demo.z - f.z * 6.6);
   camLookCur.set(demo.x + f.x * 6, 1.1, demo.z + f.z * 6);
   camera.fov = 62; camera.updateProjectionMatrix();
+  attractReady = true;
   updateAttract(0.016);
 }
+
+// shared background screen: 'home' (lobby hub) or 'title' (mode select)
+function setupAttractScreen(screen) {
+  state.screen = screen === 'home' ? 'home' : 'title';
+  state.paused = false;
+  state.autoPaused = false;
+  R = null;
+  $('hud').classList.add('hidden');
+  $('touch').classList.add('hidden');
+  $('pause').classList.add('hidden');
+  $('results').classList.add('hidden');
+  $('settings').classList.add('hidden');
+  $('home').classList.toggle('hidden', state.screen !== 'home');
+  $('title').classList.toggle('hidden', state.screen !== 'title');
+  document.body.classList.remove('is-touch', 'kb-active');
+  refreshTitleRecords();
+  if (!attractReady) initAttract();
+  if (playerCar) playerCar.group.visible = true;
+  if (bumperPool) bumperPool.visible = false;
+  audio.setMode('drift');
+  audio.engineOn(true);
+  updateMuteButtons();
+}
+
+function setupHome() { setupAttractScreen('home'); }
+function setupTitle() { setupAttractScreen('title'); }
 
 // ---------------------------------------------------------------------------
 // Attract / title demo
@@ -1068,6 +1136,7 @@ function finishRace(race) {
   race.result = res;
   showResults(race);
   refreshTitleRecords();
+  refreshHomeBest();
   applyTouchUI();
 }
 
@@ -1465,7 +1534,7 @@ function frame(now) {
   const dtRaw = (now - clockLast) / 1000;
   clockLast = now;
   const dt = clamp(isFinite(dtRaw) && dtRaw > 0 ? dtRaw : 0.016, 0.001, 0.05);
-  if (state.screen === 'title') {
+  if (state.screen === 'home' || state.screen === 'title') {
     updateAttract(dt);
     drawFx(0);
   } else if (R) {
@@ -1500,6 +1569,25 @@ function handleRotateLock() {
 // Boot
 // ---------------------------------------------------------------------------
 function bindUI() {
+  // home lobby hub
+  $('btnRaceStart').addEventListener('click', () => { audio && audio.unlock(); setupTitle(); });
+  document.querySelectorAll('[data-quick]').forEach((chip) => {
+    chip.addEventListener('click', () => startMode(chip.dataset.quick));
+  });
+  document.querySelectorAll('.h-tile').forEach((tile) => {
+    tile.addEventListener('click', () => {
+      audio && audio.unlock();
+      if (tile.dataset.act === 'modes') setupTitle();
+      else showHomeToast(`<b>${tile.dataset.tile}</b> · 곧 오픈!`);
+    });
+  });
+  $('homeMute').addEventListener('click', () => { audio.unlock(); toggleMute(); });
+  $('homeSettings').addEventListener('click', () => openSettings());
+  $('setSound').addEventListener('click', () => { audio.unlock(); toggleMute(); });
+  $('setTouch').addEventListener('click', () => cycleTouchSetting());
+  $('setClose').addEventListener('click', () => closeSettings());
+  $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) closeSettings(); });
+  $('titleHome').addEventListener('click', () => { audio && audio.unlock(); setupHome(); });
   // mode cards
   document.querySelectorAll('.mode-card').forEach((card) => {
     card.addEventListener('click', () => startMode(card.dataset.mode));
@@ -1517,8 +1605,10 @@ function bindUI() {
   $('pauseCam').addEventListener('click', () => { toggleCamera(); });
   $('pauseMute').addEventListener('click', () => toggleMute());
   $('pauseQuit').addEventListener('click', () => { $('pause').classList.add('hidden'); audio.engineOn(true); setupTitle(); });
+  $('pauseHome').addEventListener('click', () => { $('pause').classList.add('hidden'); audio.engineOn(true); setupHome(); });
   $('resRetry').addEventListener('click', () => { if (R) { $('results').classList.add('hidden'); setPaused(false); resetRace(R); state.paused = false; applyTouchUI(); } });
   $('resQuit').addEventListener('click', () => { $('results').classList.add('hidden'); setupTitle(); });
+  $('resHome').addEventListener('click', () => { $('results').classList.add('hidden'); setupHome(); });
 
   // first-gesture audio unlock (sync on every plausible gesture, incl. iOS touchstart/touchend/click)
   if (audio) audio.attachGestureUnlock(window);
@@ -1552,7 +1642,7 @@ function boot() {
   detectEnv();
   bindUI();
   onResize();
-  setupTitle();
+  setupHome();
   clockLast = performance.now();
   requestAnimationFrame(frame);
 
@@ -1580,7 +1670,7 @@ function boot() {
       }
       return { screen: state.screen, mode: curMode, touchUI: wantsTouchUI(), kbActive: document.body.classList.contains('kb-active'), touchCapable };
     },
-    startMode, setupTitle, records,
+    startMode, setupTitle, setupHome, records,
     qa: {
       finishNow() {
         if (!R || R.phase !== 'race') return false;
