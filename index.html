@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=9" />
+<link rel="stylesheet" href="css/style.css?v=10" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -37,6 +37,8 @@
   </div>
 <div id="app">
   <canvas id="gl" aria-label="3D 레이싱 화면"></canvas>
+  <div class="cine-bar top" id="cineBarTop" aria-hidden="true"></div>
+  <div class="cine-bar bot" id="cineBarBot" aria-hidden="true"></div>
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="fxVig" aria-hidden="true"></div>
   <div id="fxChrom" aria-hidden="true"></div>
@@ -46,8 +48,8 @@
     <div class="hud-tl">
       <div class="chip mode-chip"><i></i><span id="hudModeName">DRIFT</span><em id="hudSub">NIGHT PASS</em></div>
       <div class="meta-row">
-        <div class="meta-box"><label>LAP</label><b id="hudLap">1/3</b></div>
-        <div class="meta-box pos" id="posBox"><label>POS</label><b id="hudPos">1/4</b></div>
+        <div class="meta-box lap-box"><label>LAP</label><b id="hudLap">1/3</b></div>
+        <div class="meta-box pos pos-big" id="posBox"><label>POS</label><b id="hudPos">1/4</b></div>
       </div>
       <div class="rule-chip hidden" id="hudRule" data-on="0"></div>
       <div class="corner-warn" id="cornerWarn">
@@ -70,6 +72,11 @@
         <div class="progress-glow" id="progFill"></div>
         <i class="prog-dot" id="progDot"></i>
       </div>
+      <div class="nitro-bar" id="nitroBar">
+        <span class="nb-label" id="gaugeLabel">BOOST</span>
+        <div class="nb-track"><i id="gaugeFill"></i><span class="nb-ticks"></span></div>
+        <span class="nb-pct" id="nitroPct">0%</span>
+      </div>
     </div>
 
     <div class="hud-tr">
@@ -79,7 +86,7 @@
         <span class="cam-pips" id="camPips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       </button>
       <button class="hbtn hbtn-pad" id="btnPad" type="button" title="스마트폰 패드 (APEX PAD)" aria-label="스마트폰 패드">📱 PAD</button>
-      <button class="hbtn" id="btnTouchToggle" type="button" title="터치 버튼 ON/OFF">PAD</button>
+      <button class="hbtn hbtn-ctrl" id="btnCtrlMode" type="button" title="조작 방식 (버튼 / 핸들 / 자이로)" aria-label="조작 방식">BTN</button>
       <button class="hbtn" id="btnMute" type="button" title="소리 (M)">SND</button>
       <button class="hbtn" id="btnPause" type="button" title="메뉴 (Esc)">II</button>
     </div>
@@ -90,10 +97,6 @@
 
     <div class="hud-bc">
       <div class="speedo">
-        <div class="boost-bar">
-          <span class="boost-label" id="gaugeLabel">BOOST</span>
-          <div class="boost-track"><i id="gaugeFill"></i></div>
-        </div>
         <div class="speed-line"><span id="hudSpeed">0</span><span class="unit">km/h</span></div>
         <div class="gear-line">
           <span class="gear-box"><label>GEAR</label><b id="hudGear">1</b></span>
@@ -112,10 +115,18 @@
 
     <div class="start-lights" id="startLights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="toast" id="hudToast"></div>
+    <div class="callout" id="callout" aria-live="polite"></div>
+    <div class="countdown-big" id="countdownBig" aria-live="assertive"></div>
+    <div class="intro-cap" id="introCap"><span>///</span> <b id="introCapMap">NIGHT TOUGE</b> <em id="introCapMode">DRIFT</em></div>
   </div>
 
   <!-- ===================== TOUCH CONTROLS ===================== -->
   <div id="touch" class="touch hidden">
+    <div class="t-wheel-wrap hidden" id="wheelWrap">
+      <canvas id="steerWheel" width="260" height="260" aria-label="가상 핸들"></canvas>
+      <span class="tw-label">STEERING WHEEL</span>
+    </div>
+    <div class="t-gyro hidden" id="gyroWrap"><span class="tg-ico">⟂</span><b>기울여서 조향</b><em>폰을 좌우로 기울여 주행하세요</em></div>
     <div class="t-left">
       <button class="tbtn t-steer" data-k="left" type="button" aria-label="왼쪽 조향">
         <svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path class="chev-a" d="M28.5 7.5 L12 24 L28.5 40.5" /><path class="chev-b" d="M41 7.5 L24.5 24 L41 40.5" /></svg>
@@ -195,190 +206,135 @@
       <p class="ft-tag">3D WEBGL ARCADE RACING · DRIFT · F1 · STREET</p>
       <div class="ft-tap" id="ftStart" role="button" tabindex="0"><span>게임 시작 ▶</span><em>화면을 터치하여 시작 · ENTER</em></div>
     </div>
-    <div class="ft-foot">© APEX RACING · 100% PROCEDURAL</div>
+    <div class="ft-foot">© APEX RACING · 3D WEBGL ARCADE RACING</div>
   </section>
 
-  <!-- ===================== HOME (3D SHOWROOM) ===================== -->
+  <!-- ===================== HOME (3D MIRROR STUDIO SHOWROOM) ===================== -->
   <section id="home" class="screen home-screen">
-    <div class="home-top">
-      <div class="ht-left">
+    <header class="home-bar">
+      <div class="hb-left">
         <div class="shield-badge" aria-hidden="true">
-          <svg viewBox="0 0 48 48">
-            <path class="sh-band" d="M24 3 L42 9 V24 C42 34.5 34.2 41.4 24 45 C13.8 41.4 6 34.5 6 24 V9 Z" />
-            <path class="sh-a" d="M15.5 32.5 L24 13 L32.5 32.5 H27.6 L26 28.4 H22 L20.4 32.5 Z M23.1 25 H24.9 L24 22.6 Z" />
-          </svg>
+          <svg viewBox="0 0 48 48"><path class="sh-band" d="M24 3 L42 9 V24 C42 34.5 34.2 41.4 24 45 C13.8 41.4 6 34.5 6 24 V9 Z" /><path class="sh-a" d="M15.5 32.5 L24 13 L32.5 32.5 H27.6 L26 28.4 H22 L20.4 32.5 Z M23.1 25 H24.9 L24 22.6 Z" /></svg>
         </div>
-        <button class="ht-driver driver-btn" id="driverBadge" type="button" title="계정 · 클라우드 저장" aria-label="계정 · 클라우드 저장">
+        <div class="home-wordmark"><span>///</span>APEX <b>RACING</b></div>
+        <button class="ht-driver driver-btn slim" id="driverBadge" type="button" title="계정 · 클라우드 저장" aria-label="계정 · 클라우드 저장">
           <span class="hd-top"><label>DRIVER</label><i class="cloud-dot" id="cloudDot" data-state="guest"></i></span>
           <b id="driverName">GUEST · 로그인</b>
         </button>
-        <div class="cur-chip cr" id="homeCrChip" role="button" tabindex="0" title="크레딧"><i class="cc-ico">C</i><b id="homeCr">2,500</b><em>CR</em></div>
-        <div class="cur-chip gem" id="homeGemChip" role="button" tabindex="0" title="젬"><i class="cc-ico">◆</i><b id="homeGem">50</b><em>GEM</em></div>
       </div>
-      <div class="ht-right">
-        <button class="hubb hubb-icon mail-btn" id="mailBtn" type="button" title="우편함" aria-label="우편함">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4" /><path d="M3.6 7.2 L12 13 L20.4 7.2" /></svg>
-          <span class="mail-lbl">MAIL</span><i class="mail-dot hidden" id="mailDot">0</i>
-        </button>
-        <button class="hubb hubb-pad" id="padBtn" type="button" title="스마트폰 패드 (APEX PAD)" aria-label="스마트폰 패드">📱 PAD</button>
-        <button class="hubb admin-btn hidden" id="adminBtn" type="button" title="관리자 콘솔" aria-label="관리자 콘솔">ADMIN</button>
-        <button class="hubb hubb-icon" id="homeGarage" type="button" title="차고" aria-label="차고">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 L12 4 L21 10.5" /><path d="M5.5 9.5 V19.5 H18.5 V9.5" /><path d="M8 19.5 V13.5 H16 V19.5" /><path d="M8 16.5 H16" /></svg>
-        </button>
-        <button class="hubb hubb-icon" id="homeSettings" type="button" title="설정" aria-label="설정">
+      <div class="hb-right">
+        <div class="cur-chip cr slim" id="homeCrChip" role="button" tabindex="0" title="크레딧"><i class="cc-ico">C</i><b id="homeCr">2,500</b><em>CR</em></div>
+        <div class="cur-chip gem slim" id="homeGemChip" role="button" tabindex="0" title="젬"><i class="cc-ico">◆</i><b id="homeGem">50</b><em>GEM</em></div>
+        <button class="hubb slim" id="homeMute" type="button" title="소리 (M)" aria-label="소리">SND</button>
+        <button class="hubb slim hubb-pad" id="padBtn" type="button" title="스마트폰 패드 (APEX PAD)" aria-label="스마트폰 패드">📱 PAD</button>
+        <button class="hubb slim admin-btn hidden" id="adminBtn" type="button" title="관리자 콘솔">ADMIN</button>
+        <button class="hubb slim hubb-icon" id="homeSettings" type="button" title="설정" aria-label="설정">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.2" /><circle cx="12" cy="12" r="2.4" /><path class="teeth" d="M12 5.8 V2.4 M12 21.6 v-3.4 M5.8 12 H2.4 M21.6 12 h-3.4 M7.6 7.6 L5.2 5.2 M18.8 18.8 l-2.4 -2.4 M16.4 7.6 l2.4 -2.4 M5.2 18.8 l2.4 -2.4" /></svg>
         </button>
-        <button class="hubb" id="homeMute" type="button" title="소리 (M)" aria-label="소리">SND</button>
       </div>
-    </div>
+    </header>
 
     <div class="home-ticker hidden" id="homeTicker" aria-live="polite"><i class="htk-dot"></i><span class="htk-tag">NOTICE</span><div class="htk-track"><span id="homeTickerText"></span></div></div>
 
-    <div class="home-stage">
-      <aside class="home-rank" id="homeRank" aria-label="실시간 랭킹">
-        <div class="hr-head"><span class="hr-live"><i></i>LIVE RANKING</span><button class="hr-more" id="hrMore" type="button">전체 ▸</button></div>
-        <div class="hr-tabs" id="hrTabs">
-          <button class="hr-tab on" data-rmode="drift" type="button">DRIFT</button>
-          <button class="hr-tab" data-rmode="f1" type="button">F1</button>
-          <button class="hr-tab" data-rmode="street" type="button">STREET</button>
-        </div>
-        <div class="hr-rows" id="hrRows"><p class="hr-empty">불러오는 중…</p></div>
-        <div class="hr-me" id="hrMe"></div>
-      </aside>
-      <div class="car-plate" id="carPlate">
+    <div class="home-plate" id="carPlate">
+      <div class="hp-arrows">
         <button class="cp-arrow cp-prev" id="carPrev" type="button" aria-label="이전 차량">‹</button>
-        <div class="cp-mid">
-          <div class="cp-meta">
-            <span class="cp-cat" id="cpCat">DRIFT</span>
-            <span class="cp-pr"><label>PR</label><b id="cpPr">386</b></span>
-          </div>
-          <div class="cp-name" id="cpName">APEX 86 S</div>
-        </div>
         <button class="cp-arrow cp-next" id="carNext" type="button" aria-label="다음 차량">›</button>
       </div>
-
-      <nav class="quick-rail" id="quickRail" aria-label="빠른 메뉴">
-        <button class="qr-btn" id="qrRanking" type="button" aria-label="랭킹">
-          <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9 5 H19 V11 A5 5 0 0 1 9 11 Z" /><path d="M9 7 H4.6 V9.5 A4 4 0 0 0 9 13 M19 7 H23.4 V9.5 A4 4 0 0 1 19 13" /><path d="M14 16 V20" /><path d="M10.5 20 H17.5 V24.5 H10.5 Z" /><path d="M8.5 24.5 H19.5" /></svg>
-          <span>RANKING</span>
-        </button>
-        <button class="qr-btn" id="qrAccount" type="button" aria-label="계정">
-          <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="10" r="4.6" /><path d="M5.4 24.4 C5.6 18.8 9.2 16.4 14 16.4 C18.8 16.4 22.4 18.8 22.6 24.4" /></svg>
-          <span>ACCOUNT</span>
-        </button>
-        <button class="qr-btn" id="qrSettings" type="button" aria-label="설정">
-          <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="4.2" /><path d="M14 4.6 V7.4 M14 20.6 V23.4 M4.6 14 H7.4 M20.6 14 H23.4 M7.4 7.4 L9.4 9.4 M18.6 18.6 L20.6 20.6 M20.6 7.4 L18.6 9.4 M9.4 18.6 L7.4 20.6" /></svg>
-          <span>SETTINGS</span>
-        </button>
-      </nav>
-    </div>
-
-    <div class="home-bottom">
-      <button class="hb-card shop" id="btnOpenShop" type="button">
-        <span class="hb-idx">01</span>
-        <span class="hb-info">
-          <span class="hb-tag">SHOWROOM · CAR SHOP</span>
-          <span class="hb-title">차량 상점</span>
-          <span class="hb-sub">F1 · STREET · DRIFT · 24 CARS</span>
-        </span>
-        <span class="hb-art shop-art" aria-hidden="true">
-          <i class="sa-speeds"><b></b><b></b><b></b></i>
-          <i class="sa-big">24</i>
-        </span>
-      </button>
-      <button class="hb-card tuning" id="btnOpenTuning" type="button">
-        <span class="hb-idx">02</span>
-        <span class="hb-info">
-          <span class="hb-tag">TUNING LAB</span>
-          <span class="hb-title">튜닝 · 외관</span>
-          <span class="hb-sub">성능 · 외관 · 네온</span>
-        </span>
-        <span class="hb-art tune-art" aria-hidden="true">
-          <span class="ta-bars"><i style="--h:34%"></i><i style="--h:56%"></i><i style="--h:42%"></i><i style="--h:78%"></i><i style="--h:64%"></i><i style="--h:94%"></i></span>
-          <span class="ta-lbl">PR<em>+</em></span>
-        </span>
-      </button>
-      <div class="hb-play">
-        <button class="hb-play-btn" id="btnPlayRace" type="button"><span>플레이</span><b>▶</b></button>
-        <button class="hb-multi" id="btnMultiPlay" type="button"><span>멀티 플레이</span><i class="live-tag">OPEN</i></button>
+      <div class="hp-info">
+        <span class="hp-brand" id="cpBrand">APEX</span>
+        <span class="hp-class cls-badge c-D" id="cpClass" style="--cc:#9fb0c6"><b>D</b>CLASS D</span>
+        <span class="hp-cat" id="cpCat">DRIFT</span>
       </div>
+      <h1 class="hp-name" id="cpName">APEX BLUEHOUR</h1>
+      <div class="hp-lower"><span class="hp-pr"><label>PR</label><b id="cpPr">352</b></span><span class="hp-max">MAX <b id="cpMax">400</b></span></div>
     </div>
+
+    <div class="hero-cta">
+      <button class="hero-play" id="btnPlayRace" type="button"><span class="hpl-k">PLAY</span><b>▶</b><em>STAGE SELECT</em></button>
+      <button class="hero-multi" id="btnMultiPlay" type="button"><span>MULTI</span><i class="live-tag">OPEN</i></button>
+    </div>
+
+    <nav class="home-dock" id="quickRail" aria-label="빠른 메뉴">
+      <button class="dock-btn" id="btnOpenShop" type="button"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 11 L14 4 L24 11 V24 H4 Z" /><path d="M9 24 V15 H19 V24" /><path d="M9 19 H19" /></svg><span>GARAGE</span></button>
+      <button class="dock-btn" id="btnOpenTuning" type="button"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="5" /><path d="M14 4 V7 M14 21 V24 M4 14 H7 M21 14 H24 M7 7 l2 2 M19 19 l2 2 M21 7 l-2 2 M9 19 l-2 2" /></svg><span>TUNE</span></button>
+      <button class="dock-btn" id="qrRanking" type="button"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9 5 H19 V11 A5 5 0 0 1 9 11 Z" /><path d="M9 7 H4.6 V9.5 A4 4 0 0 0 9 13 M19 7 H23.4 V9.5 A4 4 0 0 1 19 13" /><path d="M14 16 V20" /><path d="M10.5 20 H17.5 V24.5 H10.5 Z" /><path d="M8.5 24.5 H19.5" /></svg><span>RANK</span></button>
+      <button class="dock-btn" id="mailBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4" /><path d="M3.6 7.2 L12 13 L20.4 7.2" /></svg><span>MAIL</span><i class="mail-dot hidden" id="mailDot">0</i></button>
+      <button class="dock-btn" id="qrAccount" type="button"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="10" r="4.6" /><path d="M5.4 24.4 C5.6 18.8 9.2 16.4 14 16.4 C18.8 16.4 22.4 18.8 22.6 24.4" /></svg><span>DRIVER</span></button>
+    </nav>
   </section>
 
-  <!-- ===================== MODE SELECT ===================== -->
+  <!-- ===================== MODE SELECT (v10 sleek transparent wordmark) ===================== -->
   <section id="title" class="screen title-screen hidden">
-    <div class="title-inner">
-      <div class="title-head">
-        <button class="back-btn" id="titleHome" type="button">← 홈</button>
-        <button class="brand brand-btn" id="titleBrand" type="button" title="쇼룸 홈으로"><span class="brand-mark">///</span>APEX <b>RACING</b></button>
-        <p class="tagline">SELECT MODE · 3D WEBGL ARCADE RACING · 100% PROCEDURAL</p>
-      </div>
-      <div class="mode-cards">
-        <div class="mode-card drift" data-mode="drift" role="button" tabindex="0">
-          <span class="mc-tag">NIGHT TOUGE</span>
-          <span class="mc-title">DRIFT</span>
-          <span class="mc-desc">야간 산악 고갯길 · 점프대 에어타임!<br />오버스티어 드리프트 콤보 &amp; 부스트</span>
-          <span class="mc-car">
-            <span class="mcc-tag">MY CAR</span>
-            <b data-car-name="drift">APEX 86 S</b>
-            <em>PR <strong data-car-pr="drift">386</strong></em>
-            <button class="mcc-change" data-change-car="drift" type="button">차량 변경</button>
-          </span>
-          <span class="mc-best">
-            <span>BEST LAP <b data-best="drift.lap">-:--.---</b></span>
-            <span>DRIFT SCORE <b data-best="drift.score">0</b></span>
-          </span>
-          <span class="mc-foot">
-            <button class="mcc-season" data-season="drift" type="button"><em>SEASON</em><b>시즌 커리어 ▶</b></button>
-            <span class="mc-go">START ▶</span>
-          </span>
-        </div>
-        <div class="mode-card f1" data-mode="f1" role="button" tabindex="0">
-          <span class="mc-tag">APEX GRAND PRIX</span>
-          <span class="mc-title">F1</span>
-          <span class="mc-desc">340km/h+ · 8단 기어 · 높은 그립<br />DRS 구간 · AI 라이벌 3대 · 3랩</span>
-          <span class="mc-car">
-            <span class="mcc-tag">MY CAR</span>
-            <b data-car-name="f1">APX-01 ROOKIE</b>
-            <em>PR <strong data-car-pr="f1">428</strong></em>
-            <button class="mcc-change" data-change-car="f1" type="button">차량 변경</button>
-          </span>
-          <span class="mc-best">
-            <span>BEST LAP <b data-best="f1.lap">-:--.---</b></span>
-            <span>BEST RANK <b data-best="f1.rank">-</b></span>
-          </span>
-          <span class="mc-foot">
-            <button class="mcc-season" data-season="f1" type="button"><em>SEASON</em><b>시즌 커리어 ▶</b></button>
-            <span class="mc-go">START ▶</span>
-          </span>
-        </div>
-        <div class="mode-card street" data-mode="street" role="button" tabindex="0">
-          <span class="mc-tag">DOWNTOWN RAIN</span>
-          <span class="mc-title">STREET</span>
-          <span class="mc-desc">비 내리는 도심 서킷 · 점프대 에어타임!<br />AI 라이벌 3대 · 3랩 레이스</span>
-          <span class="mc-car">
-            <span class="mcc-tag">MY CAR</span>
-            <b data-car-name="street">APEX 07 GT</b>
-            <em>PR <strong data-car-pr="street">398</strong></em>
-            <button class="mcc-change" data-change-car="street" type="button">차량 변경</button>
-          </span>
-          <span class="mc-best">
-            <span>BEST LAP <b data-best="street.lap">-:--.---</b></span>
-            <span>BEST RANK <b data-best="street.rank">-</b></span>
-          </span>
-          <span class="mc-foot">
-            <button class="mcc-season" data-season="street" type="button"><em>SEASON</em><b>시즌 커리어 ▶</b></button>
-            <span class="mc-go">START ▶</span>
-          </span>
-        </div>
-      </div>
-      <div class="title-foot">
-        <span class="keys">
-          자동 가속 · <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 조종 · <kbd>S</kbd>/<kbd>↓</kbd> 브레이크·후진
-          · <kbd>Space</kbd> 드리프트 · <kbd>Shift</kbd> 부스트/DRS · <kbd>C</kbd> 시점 · <kbd>R</kbd> 리셋 · <kbd>Esc</kbd> 메뉴
+    <div class="title-topbar">
+      <button class="back-btn" id="titleHome" type="button">← 홈</button>
+      <button class="brand-wordmark brand-btn" id="titleBrand" type="button" title="쇼룸 홈으로"><span class="brand-mark">///</span>APEX <b>RACING</b></button>
+    </div>
+    <div class="title-modes">
+      <div class="mode-card drift" data-mode="drift" role="button" tabindex="0">
+        <span class="mc-bar"></span>
+        <span class="mc-tag">NIGHT TOUGE</span>
+        <span class="mc-title">DRIFT</span>
+        <span class="mc-desc">야간 산악 고갯길 · 점프대 에어타임<br />오버스티어 드리프트 콤보 &amp; 부스트</span>
+        <span class="mc-car">
+          <span class="mcc-tag">MY CAR</span>
+          <b data-car-name="drift">APEX BLUEHOUR</b>
+          <em>PR <strong data-car-pr="drift">352</strong></em>
+          <button class="mcc-change" data-change-car="drift" type="button">차량 변경</button>
         </span>
-        <button class="ghost-btn" id="titleMute" type="button">소리 ON</button>
+        <span class="mc-best">
+          <span>BEST LAP <b data-best="drift.lap">-:--.---</b></span>
+          <span>DRIFT SCORE <b data-best="drift.score">0</b></span>
+        </span>
+        <span class="mc-foot">
+          <span class="mc-go">STAGE START ▶</span>
+        </span>
       </div>
+      <div class="mode-card f1" data-mode="f1" role="button" tabindex="0">
+        <span class="mc-bar"></span>
+        <span class="mc-tag">APEX GRAND PRIX</span>
+        <span class="mc-title">F1</span>
+        <span class="mc-desc">340km/h+ · 8단 기어 · 높은 그립<br />DRS 구간 · AI 라이벌 3대 · 3랩</span>
+        <span class="mc-car">
+          <span class="mcc-tag">MY CAR</span>
+          <b data-car-name="f1">APX-01 ROOKIE</b>
+          <em>PR <strong data-car-pr="f1">340</strong></em>
+          <button class="mcc-change" data-change-car="f1" type="button">차량 변경</button>
+        </span>
+        <span class="mc-best">
+          <span>BEST LAP <b data-best="f1.lap">-:--.---</b></span>
+          <span>BEST RANK <b data-best="f1.rank">-</b></span>
+        </span>
+        <span class="mc-foot">
+          <span class="mc-go">STAGE START ▶</span>
+        </span>
+      </div>
+      <div class="mode-card street" data-mode="street" role="button" tabindex="0">
+        <span class="mc-bar"></span>
+        <span class="mc-tag">DOWNTOWN RAIN</span>
+        <span class="mc-title">STREET</span>
+        <span class="mc-desc">비 내리는 도심 서킷 · 점프대 에어타임<br />AI 라이벌 3대 · 3랩 레이스</span>
+        <span class="mc-car">
+          <span class="mcc-tag">MY CAR</span>
+          <b data-car-name="street">APEX 07 GT</b>
+          <em>PR <strong data-car-pr="street">327</strong></em>
+          <button class="mcc-change" data-change-car="street" type="button">차량 변경</button>
+        </span>
+        <span class="mc-best">
+          <span>BEST LAP <b data-best="street.lap">-:--.---</b></span>
+          <span>BEST RANK <b data-best="street.rank">-</b></span>
+        </span>
+        <span class="mc-foot">
+          <span class="mc-go">STAGE START ▶</span>
+        </span>
+      </div>
+    </div>
+    <div class="title-foot">
+      <span class="keys">
+        자동 가속 · <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 조종 · <kbd>S</kbd>/<kbd>↓</kbd> 브레이크·후진
+        · <kbd>Space</kbd> 드리프트 · <kbd>Shift</kbd> 부스트/DRS · <kbd>C</kbd> 시점 · <kbd>R</kbd> 리셋 · <kbd>Esc</kbd> 메뉴
+      </span>
+      <button class="ghost-btn" id="titleMute" type="button">소리 ON</button>
     </div>
   </section>
 
@@ -393,8 +349,17 @@
           <label for="setBgmVol">BGM 볼륨 <b id="setBgmVal">100%</b></label>
           <input id="setBgmVol" type="range" min="0" max="100" step="1" value="100" aria-label="BGM 볼륨" />
         </div>
+        <div class="set-ctrl">
+          <label>조작 방식</label>
+          <div class="ctrl-seg" id="setCtrl">
+            <button class="seg-btn on" data-ctrl="buttons" type="button">방향키 버튼</button>
+            <button class="seg-btn" data-ctrl="wheel" type="button">가상 핸들</button>
+            <button class="seg-btn" data-ctrl="gyro" type="button">기울이기 자이로</button>
+          </div>
+        </div>
         <button class="btn" id="setTouch" type="button">터치 컨트롤 · 자동</button>
         <button class="btn pad-set-btn" id="setPad" type="button">📱 스마트폰 패드 (APEX PAD)</button>
+        <button class="btn" id="setCredits" type="button">모델 출처 · 크레딧</button>
         <div class="set-bug">
           <label for="bugText">버그 제보</label>
           <textarea id="bugText" maxlength="300" rows="2" placeholder="불편한 점이나 버그를 적어 주세요"></textarea>
@@ -416,6 +381,8 @@
         <button class="btn" id="pauseRestart" type="button">다시 시작</button>
         <button class="btn" id="pauseCam" type="button">시점 전환 (C)</button>
         <button class="btn" id="pauseMute" type="button">소리 ON</button>
+        <button class="btn" id="pauseCtrl" type="button">조작 방식 · 버튼</button>
+        <button class="btn" id="pauseTouch" type="button">터치 버튼 ON/OFF</button>
         <button class="btn" id="pauseQuit" type="button">모드 선택으로</button>
         <button class="btn" id="pauseHome" type="button">홈으로</button>
       </div>
@@ -470,17 +437,26 @@
     </div>
   </div>
 
-  <!-- ===================== v9 SEASON CAREER MODAL ===================== -->
-  <div id="seasonModal" class="overlay hidden" role="dialog" aria-label="시즌 커리어">
-    <div class="panel season-panel">
-      <button class="modal-x" id="seasonClose" type="button" aria-label="닫기">✕</button>
-      <p class="panel-kicker">SEASON CAREER · 18 STAGES · ★1~3</p>
-      <h2 class="panel-title" id="seasonTitle">드리프트 시즌</h2>
-      <p class="season-sub" id="seasonSub">SEASON CAREER</p>
-      <div class="st-tabs" id="seasonTabs"></div>
-      <div class="st-list" id="seasonList"></div>
+  <!-- ===================== v10 FULL-SCREEN STAGE SELECT ===================== -->
+  <section id="stageSelect" class="screen stage-screen hidden" aria-label="스테이지 선택">
+    <div class="stage-top">
+      <button class="back-btn" id="stageClose" type="button">← 뒤로</button>
+      <div class="stage-heading">
+        <p class="panel-kicker">SEASON CAREER · CLASS D → S</p>
+        <h2 id="stageTitle">스트리트 시즌</h2>
+        <p id="stageSub">SEASON CAREER · STREET · 6 STAGES</p>
+      </div>
+      <div class="stage-cur">
+        <span class="cur-chip cr slim"><i class="cc-ico">C</i><b id="stageCr">0</b><em>CR</em></span>
+        <span class="cur-chip gem slim"><i class="cc-ico">◆</i><b id="stageGem">0</b><em>GEM</em></span>
+      </div>
     </div>
-  </div>
+    <div class="stage-tabs-row">
+      <div class="st-tabs" id="stageTabs"></div>
+      <div class="clsf-row" id="stageClsFilter"></div>
+    </div>
+    <div class="stage-body" id="stageList"></div>
+  </section>
 
   <!-- ===================== v9 APEX PAD HOST MODAL (QR pairing) ===================== -->
   <div id="padModal" class="overlay hidden" role="dialog" aria-label="스마트폰 패드">
@@ -696,6 +672,7 @@
         <button class="dtab" data-stab="f1" type="button">F1 <em id="cnt_f1">8</em></button>
       </div>
     </div>
+    <div class="dealer-cls" id="shopClsFilter"></div>
     <div class="dealer-topr">
       <span class="cur-chip cr dealer-chip"><i class="cc-ico">C</i><b id="shopCr">2,500</b><em>CR</em></span>
       <span class="cur-chip gem dealer-chip"><i class="cc-ico">◆</i><b id="shopGem">50</b><em>GEM</em></span>
@@ -713,22 +690,64 @@
     </div>
   </div>
 
-  <!-- ===================== TUNING DRAWER ===================== -->
-  <div id="tuning" class="overlay side hidden" role="dialog" aria-label="튜닝">
-    <div class="drawer tune-drawer">
-      <div class="drawer-head">
-        <div class="dh-title"><p class="panel-kicker" id="tuneCat">DRIFT · TUNING</p><h2 id="tuneCarName">APEX 86 S</h2></div>
-        <div class="dh-right">
-          <span class="tune-pr">PR <b id="tunePr">386</b></span>
-          <span class="drawer-cr"><b id="tuneCr">2,500</b> CR</span>
-          <button class="drawer-close" id="tuneClose" type="button" aria-label="닫기">✕</button>
+  <!-- ===================== v10 FULL-SCREEN TUNING BAY ===================== -->
+  <div id="tuning" class="overlay tuning-full hidden" role="dialog" aria-label="튜닝">
+    <div class="tune-bay">
+      <header class="tune-head">
+        <button class="back-btn" id="tuneClose" type="button">← 차고</button>
+        <div class="th-title">
+          <p class="panel-kicker" id="tuneCat">DRIFT · TUNING</p>
+          <div class="th-name-row"><h2 id="tuneCarName">APEX BLUEHOUR</h2><span class="cls-badge" id="tuneClass" style="--cc:#9fb0c6"><b>D</b>CLASS D</span></div>
         </div>
+        <div class="th-right">
+          <div class="tune-pr-live">
+            <label>PR</label><b id="tunePr">352</b><em id="tunePrDelta"></em>
+            <span class="tune-pr-max">MAX <b id="tuneMaxPr">400</b></span>
+          </div>
+          <span class="cur-chip cr slim"><i class="cc-ico">C</i><b id="tuneCr">2,500</b><em>CR</em></span>
+          <button class="mini-btn" id="tuneReset" type="button">미리보기 초기화</button>
+        </div>
+      </header>
+      <div class="tune-mid">
+        <aside class="tune-stats" id="tuneStats"></aside>
+        <div class="tune-stage-space" id="tuneSpace"></div>
       </div>
-      <div class="tune-tabs" id="tuneTabs">
-        <button class="ttab on" data-ttab="perf" type="button">성능 튜닝</button>
-        <button class="ttab" data-ttab="look" type="button">외관 튜닝</button>
+      <footer class="tune-dock">
+        <div class="tune-dock-row">
+          <div class="tune-dock-tabs" id="tuneTabs">
+            <button class="ttab on" data-ttab="perf" type="button">성능 튜닝</button>
+            <button class="ttab" data-ttab="look" type="button">외관 튜닝</button>
+          </div>
+          <div class="tune-slots" id="tuneSlots"></div>
+          <button class="tune-buy" id="tuneApply" type="button" disabled>구매 / 장착</button>
+        </div>
+        <div class="tune-items" id="tuneBody"></div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ===================== v10 CONFIRM PURCHASE MODAL ===================== -->
+  <div id="confirmModal" class="overlay hidden" role="dialog" aria-label="구매 확인">
+    <div class="panel confirm-panel">
+      <p class="panel-kicker">CONFIRM PURCHASE</p>
+      <h2 class="panel-title">구매하시겠습니까?</h2>
+      <div class="cf-item" id="cfItem"></div>
+      <div class="cf-rows" id="cfRows"></div>
+      <div class="panel-btns row">
+        <button class="btn" id="cfCancel" type="button">취소</button>
+        <button class="btn primary" id="cfOk" type="button">구매 / 장착</button>
       </div>
-      <div class="tune-body" id="tuneBody"></div>
+    </div>
+  </div>
+
+  <!-- ===================== v10 CREDITS MODAL ===================== -->
+  <div id="creditsModal" class="overlay hidden" role="dialog" aria-label="모델 크레딧">
+    <div class="panel credits-panel">
+      <button class="modal-x" id="creditsClose" type="button" aria-label="닫기">✕</button>
+      <p class="panel-kicker">CREDITS · 3D VEHICLE MODELS</p>
+      <h2 class="panel-title">모델 출처 · 라이선스</h2>
+      <p class="credits-note">실사 .glb 차량 모델은 각 원저작자의 라이선스(CC0 / CC BY 4.0 / MIT)에 따라 출처를 표기하고 사용합니다. 텍스처는 512px로 최적화했으며 외형은 게임용으로 정규화했습니다.</p>
+      <div id="creditsBody" class="credits-list"></div>
     </div>
   </div>
 
@@ -745,6 +764,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=9"></script>
+<script type="module" src="js/game.js?v=10"></script>
 </body>
 </html>

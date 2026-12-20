@@ -10,6 +10,7 @@ const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const COUNTDOWN_SEC = 0.85 + 5 * 0.5;   // 3.35s (5 start lights, same as solo)
 const START_LEAD_MS = 2200;                     // network margin before the lights begin (covers poll + track build)
+export const MULTI_INTRO_SEC = 5.0;             // v10: synced 5-second drone flyover intro before the lights
 export const MAX_PLAYERS = 4;
 
 const enc = encodeURIComponent;
@@ -32,7 +33,7 @@ async function syncClock() {
     }
   } catch (e) {}
 }
-export function countdownMs() { return START_LEAD_MS + COUNTDOWN_SEC * 1000; }
+export function countdownMs() { return START_LEAD_MS + MULTI_INTRO_SEC * 1000 + COUNTDOWN_SEC * 1000; }
 
 let pid = null;
 let roomCode = null;

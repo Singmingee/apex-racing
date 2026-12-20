@@ -5,7 +5,10 @@
 // * iOS Safari unlock: every first gesture calls unlock() which starts playback synchronously inside the handler.
 
 const TRACK_COUNT = { home: 7, race: 20 };
-const BASE_VOL = { home: 0.34, race: 0.50, finish: 0.68 };
+const BASE_VOL = { home: 0.46, race: 0.88, finish: 1.0 };
+// Web Audio Make-Up Gain: MP3s are mastered quiet, so <audio>.volume alone (max 1.0) is never loud enough.
+// same-origin MP3 -> MediaElementSource -> channel GainNode -> make-up gain (~1.9x) -> DynamicsCompressor -> out.
+const WA_BOOST = 1.9;
 const FADE_IN = 2.2;
 const FADE_OUT = 2.0;
 const XFADE = 2.0;
@@ -52,6 +55,9 @@ export class BgmPlayer {
     this._retryAfter = 0;
     this._lastKickTry = 0;
     this._bgPaused = false;
+    this._wa = null;            // { ctx, boost, comp, gains: [GainNode|null, GainNode|null] }
+    this._waBroken = false;
+    this._duck = 1;
     try {
       const v = parseFloat(localStorage.getItem(VOL_KEY));
       if (isFinite(v)) this.userVol = Math.max(0, Math.min(1, v));
@@ -65,6 +71,36 @@ export class BgmPlayer {
       if (typeof navigator !== 'undefined' && navigator.audioSession) navigator.audioSession.type = 'playback';
     } catch (e) {}
   }
+
+  // v10: route same-origin BGM <audio> through a boosted Web Audio graph (with a safe element-volume fallback).
+  _ensureWA() {
+    if (this._wa || this._waBroken) return this._wa;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { this._waBroken = true; return null; }
+      const ctx = new AC();
+      const boost = ctx.createGain(); boost.gain.value = WA_BOOST;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -10; comp.knee.value = 18; comp.ratio.value = 5; comp.attack.value = 0.006; comp.release.value = 0.22;
+      boost.connect(comp); comp.connect(ctx.destination);
+      this._wa = { ctx, boost, comp, gains: [null, null], srcs: [null, null] };
+      return this._wa;
+    } catch (e) { this._waBroken = true; return null; }
+  }
+  _waAttach(idx, audioEl) {
+    const wa = this._ensureWA();
+    if (!wa || this._waBroken) return null;
+    try {
+      if (!wa.srcs[idx]) {
+        const src = wa.ctx.createMediaElementSource(audioEl);
+        const g = wa.ctx.createGain(); g.gain.value = 0;
+        src.connect(g); g.connect(wa.boost);
+        wa.srcs[idx] = src; wa.gains[idx] = g;
+      }
+      return wa.gains[idx];
+    } catch (e) { this._waBroken = true; return null; }
+  }
+  _waRunning() { return !!(this._wa && !this._waBroken && this._wa.ctx && this._wa.ctx.state === 'running'); }
 
   _mkChannel() {
     const a = document.createElement('audio');
@@ -149,6 +185,12 @@ export class BgmPlayer {
   unlock() {
     this._applyAudioSession();
     this.unlocked = true;
+    try {
+      const wa = this._ensureWA();
+      if (wa && wa.ctx.state !== 'running') { const pr = wa.ctx.resume(); if (pr && pr.catch) pr.catch(() => {}); }
+      // attach the active channel as soon as the graph is ready (same-origin source)
+      if (this.active >= 0 && this.ch[this.active]) this._waAttach(this.active, this.ch[this.active].audio);
+    } catch (e) {}
     if (this.mode === 'off') {
       if (this.active < 0) this._ensureTimer();
       return;
@@ -185,7 +227,9 @@ export class BgmPlayer {
   }
 
   _baseVol() { return BASE_VOL[this.mode] || 0; }
-  _desired() { return this.muted ? 0 : this._baseVol() * this.userVol; }
+  _desired() { return this.muted ? 0 : this._baseVol() * this.userVol * (this._duck == null ? 1 : this._duck); }
+  // engine ducking hook (kept subtle so the music always leads)
+  setDuck(level) { this._duck = Math.max(0.55, Math.min(1, Number(level) || 1)); }
 
   // ---- public controls -----------------------------------------------------
   setMode(mode) {
@@ -250,6 +294,7 @@ export class BgmPlayer {
     if (!this._bgPaused) return;
     this._bgPaused = false;
     this._applyAudioSession();
+    try { if (this._wa && this._wa.ctx && this._wa.ctx.state !== 'running') { const pr = this._wa.ctx.resume(); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) {}
     if (this.mode === 'off' || this.muted) return;
     if (this.active < 0) {
       this._startPlaylist(this.mode === 'home' ? 'home' : 'race');
@@ -319,6 +364,8 @@ export class BgmPlayer {
     } catch (e) {}
     nc.vol = 0; nc.gain = 0;
     nc.fadeDir = 1; nc.fadeT = 0; nc.fadeDur = FADE_IN;
+    // same-origin WebAudio boost routing when the context is live; otherwise plain element volume
+    this._waAttach(idx, a);
     // In browsers that allow autoplay (and after any gesture) this starts right away;
     // on iOS a rejected play() is retried by unlock() on the first touch / the watchdog in _tick().
     let failNow = false;
@@ -369,6 +416,7 @@ export class BgmPlayer {
       try { c.audio.pause(); c.audio.removeAttribute('src'); c.audio.load(); } catch (e) {}
       c.vol = 0; c.fadeDir = 0;
     }
+    if (this._wa && this._wa.gains) for (const g of this._wa.gains) { if (g) { try { g.gain.value = 0; } catch (e) {} } }
     this.active = -1; this.playKind = null; this.track = null; this.crossfading = false;
     if (this.mode === 'off' && this._timer) { clearInterval(this._timer); this._timer = null; }
   }
@@ -429,7 +477,15 @@ export class BgmPlayer {
       if (i !== this.active || c.fadeDir === -1) {
         // keep faded channels quiet
       }
-      try { a.volume = Math.max(0, Math.min(1, c.vol)); } catch (e) {}
+      try {
+        if (this._waRunning() && this._wa.gains[i]) {
+          this._wa.gains[i].gain.value = Math.max(0, Math.min(1.5, c.vol));
+          if (!a.__waVolZeroed) { a.volume = 1; a.__waVolZeroed = true; }
+        } else {
+          if (a.__waVolZeroed) { a.volume = 0; a.__waVolZeroed = false; }
+          a.volume = Math.max(0, Math.min(1, c.vol));
+        }
+      } catch (e) {}
     }
     if (this.mode !== 'off' && this.active >= 0) this.crossfading = this.ch.length > 1 && this.ch.some((c, i) => c && i !== this.active && c.fadeDir === -1 && c.vol > 0.001);
     if (this.mode === 'off' && this.ch.every((c) => !c || c.fadeDir !== -1 || (c.fadeT >= c.fadeDur))) {
@@ -463,6 +519,8 @@ export class BgmPlayer {
       channels: this.ch.map((c, i) => ({ i, active: i === this.active, vol: c ? Math.round(c.vol * 1000) / 1000 : 0, dir: c ? c.fadeDir : 0, paused: c ? c.audio.paused : true, preload: c ? c.audio.preload : null, src: c && c.audio.src ? c.audio.src.split('/').pop() : null })),
       nextQueued: !!this.nextQueued, retryBlocked: wallNow() < (this._retryAfter || 0),
       plays: this._plays, blocked: this._blocked, errors: this._errors,
+      waBoost: WA_BOOST, waState: this._wa ? this._wa.ctx.state : 'none', waBroken: !!this._waBroken, waActive: this._waRunning(), duck: this._duck,
+      effectiveGain: cur ? Math.round(cur.vol * (this._waRunning() ? WA_BOOST : 1) * 1000) / 1000 : 0,
     };
   }
 }

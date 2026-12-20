@@ -3,6 +3,7 @@
 // LatheGeometry tyres, TubeGeometry halos/flares, CatmullRomCurve3 + MeshPhysicalMaterial
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
+import { createGLBCar, initModels, setModelEnvMap } from './models.js?v=10';
 
 let shared = null;
 let savedRenderer = null;
@@ -12,6 +13,7 @@ export function initCarEnvironment(renderer) {
   savedRenderer = renderer || savedRenderer;
   const sh = getShared();
   if (savedRenderer && !sh.envMap) buildEnvMap(savedRenderer, sh);
+  try { initModels(renderer, sh.envMap); setModelEnvMap(sh.envMap); } catch (e) {}
 }
 
 // Shared studio PMREM reflection map (reused by the 3D showroom floor/walls).
@@ -44,30 +46,46 @@ function buildEnvMap(renderer, sh) {
     const c = document.createElement('canvas');
     c.width = 512; c.height = 256;
     const ctx = c.getContext('2d');
-    // equirect studio: cool sky top -> bright horizon strip -> dark tarmac floor
+    // v10 dark-studio softbox equirect: deep charcoal room, crisp white overhead softboxes, cool/warm rim strips
     const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0.00, '#7fa8e0');
-    g.addColorStop(0.28, '#c8dcf5');
-    g.addColorStop(0.46, '#fff7e8');
-    g.addColorStop(0.52, '#e6d9c4');
-    g.addColorStop(0.58, '#5b6472');
-    g.addColorStop(1.00, '#1a1e26');
+    g.addColorStop(0.00, '#0b0f16');
+    g.addColorStop(0.30, '#141a24');
+    g.addColorStop(0.46, '#2a3342');
+    g.addColorStop(0.51, '#3a4658');
+    g.addColorStop(0.56, '#12161e');
+    g.addColorStop(1.00, '#05070b');
     ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256);
-    // soft studio light blobs -> crisp clearcoat highlights on curved panels
+    // rectangular overhead softboxes (long crisp clearcoat reflections)
+    const box = (x, y, w, h, col, alpha) => {
+      ctx.save();
+      ctx.shadowColor = col; ctx.shadowBlur = 18;
+      ctx.fillStyle = col; ctx.globalAlpha = alpha;
+      ctx.fillRect(x, y, w, h);
+      ctx.restore();
+    };
+    box(70, 34, 120, 22, '#ffffff', 0.98);
+    box(320, 40, 150, 24, '#fff8ee', 0.95);
+    box(210, 78, 230, 10, '#dff1ff', 0.9);
+    box(400, 96, 80, 12, '#ffe2bd', 0.8);
+    box(20, 100, 70, 12, '#9fd4ff', 0.8);
+    // thin rim light strips near the horizon
+    box(40, 126, 160, 4, '#35c8ff', 0.85);
+    box(320, 126, 160, 4, '#ffa63c', 0.85);
+    // soft studio floor glow
+    const floorG = ctx.createLinearGradient(0, 150, 0, 256);
+    floorG.addColorStop(0, 'rgba(70,110,160,0.35)'); floorG.addColorStop(1, 'rgba(5,7,11,0)');
+    ctx.fillStyle = floorG; ctx.fillRect(0, 150, 512, 106);
+    // rounded blobs for soft radial highlights
     const blob = (x, y, rx, ry, col) => {
       const R = Math.max(rx, ry);
       const rg = ctx.createRadialGradient(x, y, 0, x, y, R);
       rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.save();
-      ctx.translate(x, y); ctx.scale(rx / R, ry / R); ctx.translate(-x, -y);
-      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      ctx.save(); ctx.translate(x, y); ctx.scale(rx / R, ry / R); ctx.translate(-x, -y);
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     };
-    blob(110, 50, 95, 34, 'rgba(255,255,255,0.98)');
-    blob(385, 64, 120, 40, 'rgba(255,252,240,0.9)');
-    blob(256, 117, 250, 16, 'rgba(255,255,255,0.85)');
-    blob(40, 34, 60, 26, 'rgba(200,225,255,0.75)');
-    blob(300, 150, 140, 22, 'rgba(140,165,205,0.45)');
+    blob(130, 46, 80, 26, 'rgba(255,255,255,0.55)');
+    blob(395, 52, 90, 30, 'rgba(255,250,238,0.45)');
+    blob(256, 83, 200, 10, 'rgba(230,244,255,0.4)');
     const tex = new THREE.CanvasTexture(c);
     tex.mapping = THREE.EquirectangularReflectionMapping;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -2136,8 +2154,25 @@ export function buildCar(kind, opts = {}) {
   return s;
 }
 
+// v10: unified builder — real .glb model when the car has one, procedural fallback otherwise.
+export function buildAnyCar(appearance, opts = {}) {
+  if (appearance && appearance.modelKey && appearance.useGLB !== false) {
+    return createGLBCar(appearance.modelKey, appearance, opts);
+  }
+  return buildCar(appearance && appearance.kind ? appearance.kind : 'coupe', {
+    color: appearance && appearance.color, accent: appearance && appearance.accent,
+    wheelColor: appearance && appearance.wheelColor, spoiler: appearance && appearance.spoiler,
+    wheelStyle: appearance && appearance.wheelStyle, exhaust: appearance && appearance.exhaust,
+    neon: appearance && appearance.neon, decal: appearance && appearance.decal,
+    tier: appearance && appearance.tier, bodyKit: appearance && appearance.bodyKit,
+    carId: appearance && appearance.carId, ...opts,
+  });
+}
+
 // Free a car's own geometries/materials while keeping the shared module-level ones alive.
 export function disposeCarModel(car) {
+  if (!car) return;
+  if (car.isGLB) { try { if (car.dispose) car.dispose(); } catch (e) {} return; }
   const sh = getShared();
   const sharedMats = new Set([sh.tireMat, sh.rimMat, sh.rimInnerMat, sh.darkMat, sh.glassMat, sh.chromeMat,
     sh.caliperMat, sh.discMat, sh.engineMat, sh.helmetMat, sh.brakeGlowMat, sh.shadowMat]);

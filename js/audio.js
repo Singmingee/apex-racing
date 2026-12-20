@@ -2,9 +2,18 @@
 // v8: multi-layer realistic engine (cylinder-pulse low rumble + mid punch + sub bass + exhaust noise),
 //     gear-shift cut, realistic backfire pops, soft turbo spool whistle, instant stopRace() and bg suspend/resume.
 
+// v10 class voices (D→S). Applied on top of the mode params in setMode(mode, carClass).
+const CLASS_PARAMS = {
+  D: { f0Mul: 0.92, spanMul: 0.86, volMul: 0.94, subMul: 0.95, turboMul: 0.55 },
+  C: { f0Mul: 0.98, spanMul: 0.94, volMul: 0.97, subMul: 1.0, turboMul: 0.8 },
+  B: { f0Mul: 1.0, spanMul: 1.0, volMul: 1.0, subMul: 1.04, turboMul: 1.0 },
+  A: { f0Mul: 0.88, spanMul: 1.12, volMul: 1.04, subMul: 1.18, turboMul: 1.15 },
+  S: { f0Mul: 0.84, spanMul: 1.22, volMul: 1.06, subMul: 1.22, turboMul: 1.25 },
+};
+
 const ENGINE_PARAMS = {
   drift: {
-    f0: 44, span: 230, cut0: 260, cut1: 1650, q: 2.2, vol: 0.34,
+    f0: 44, span: 230, cut0: 260, cut1: 1650, q: 2.2, vol: 0.255,
     mid0: 180, midSpan: 760, gSaw: 0.52, gSq: 0.26, gMid: 0.26, gPunch: 0.30, gSub: 0.92, subF: 0.5, drive: 2.8,
     noise: 0.22,
     turbo: { base: 780, span: 1500, vol: 0.075 },
@@ -14,7 +23,7 @@ const ENGINE_PARAMS = {
     pop: 'fat',
   },
   f1: {
-    f0: 150, span: 660, cut0: 900, cut1: 4200, q: 1.5, vol: 0.30,
+    f0: 150, span: 660, cut0: 900, cut1: 4200, q: 1.5, vol: 0.235,
     mid0: 620, midSpan: 2200, gSaw: 0.46, gSq: 0.36, gMid: 0.34, gPunch: 0.22, gSub: 0.26, subF: 0.5, drive: 1.9,
     noise: 0.12,
     turbo: { base: 0, span: 0, vol: 0 },
@@ -24,7 +33,7 @@ const ENGINE_PARAMS = {
     pop: 'sharp',
   },
   street: {
-    f0: 56, span: 310, cut0: 320, cut1: 2100, q: 1.9, vol: 0.31,
+    f0: 56, span: 310, cut0: 320, cut1: 2100, q: 1.9, vol: 0.245,
     mid0: 220, midSpan: 980, gSaw: 0.48, gSq: 0.24, gMid: 0.28, gPunch: 0.32, gSub: 0.66, subF: 0.5, drive: 2.4,
     noise: 0.18,
     turbo: { base: 680, span: 1150, vol: 0.055 },
@@ -56,6 +65,10 @@ export class RaceAudio {
     this._suspendedByBg = false;
     this._disconnected = false;
     this._dbg = { rpm: 0, throttle: 0, gear: 0, boost: 0, speed: 0 };
+    this.carClass = 'D';
+    this.finishMix = false;
+    this._wasBoost = false;
+    this._blowoffs = 0; this._pickups = 0; this._uiSfx = 0; this._rivalUpdates = 0;
     try { this.muted = localStorage.getItem('apex.muted') === '1'; } catch (e) {}
     this._applyAudioSession();
   }
@@ -218,6 +231,36 @@ export class RaceAudio {
     tb.gain.connect(this.master);
     tb.osc.start(); tb.osc2.start(); tb.spool.start();
     this.turbo = tb;
+
+    // ---- v10 nitro jet roar (bright bandpass noise + sub saw sweep) ----
+    const nt = {};
+    nt.src = ctx.createBufferSource(); nt.src.buffer = buf; nt.src.loop = true;
+    nt.bp = ctx.createBiquadFilter(); nt.bp.type = 'bandpass'; nt.bp.frequency.value = 1200; nt.bp.Q.value = 1.1;
+    nt.gain = ctx.createGain(); nt.gain.gain.value = 0;
+    nt.src.connect(nt.bp); nt.bp.connect(nt.gain);
+    nt.osc = ctx.createOscillator(); nt.osc.type = 'sawtooth'; nt.osc.frequency.value = 70;
+    nt.og = ctx.createGain(); nt.og.gain.value = 0.35;
+    nt.osc.connect(nt.og); nt.og.connect(nt.gain);
+    nt.gain.connect(this.master);
+    nt.src.start(); nt.osc.start();
+    this.nitro = nt;
+
+    // ---- v10 rival proximity engine (stereo panned + doppler pitch) ----
+    const rv = {};
+    rv.out = ctx.createGain(); rv.out.gain.value = 0;
+    rv.pan = (ctx.createStereoPanner ? ctx.createStereoPanner() : null);
+    rv.bp = ctx.createBiquadFilter(); rv.bp.type = 'bandpass'; rv.bp.frequency.value = 420; rv.bp.Q.value = 0.9;
+    const ro1 = ctx.createOscillator(); ro1.type = 'sawtooth'; ro1.frequency.value = 60;
+    const rg1 = ctx.createGain(); rg1.gain.value = 0.6;
+    const ro2 = ctx.createOscillator(); ro2.type = 'square'; ro2.frequency.value = 30;
+    const rg2 = ctx.createGain(); rg2.gain.value = 0.25;
+    ro1.connect(rg1); rg1.connect(rv.bp);
+    ro2.connect(rg2); rg2.connect(rv.bp);
+    rv.bp.connect(rv.out);
+    if (rv.pan) { rv.out.connect(rv.pan); rv.pan.connect(this.master); } else rv.out.connect(this.master);
+    ro1.start(); ro2.start();
+    rv.ro1 = ro1; rv.ro2 = ro2;
+    this.rival = rv;
   }
 
   setMuted(m) {
@@ -226,10 +269,20 @@ export class RaceAudio {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.92, this.ctx.currentTime, 0.03);
   }
 
-  setMode(mode) {
+  _params(mode) {
+    const base = ENGINE_PARAMS[mode] || ENGINE_PARAMS.drift;
+    const cp = CLASS_PARAMS[this.carClass] || CLASS_PARAMS.D;
+    const out = { ...base, f0: base.f0 * cp.f0Mul, span: base.span * cp.spanMul, vol: base.vol * cp.volMul, gSub: base.gSub * cp.subMul,
+      turbo: base.turbo ? { ...base.turbo, vol: base.turbo.vol * cp.turboMul } : base.turbo };
+    if (this.carClass === 'S' && mode !== 'f1') { out.gSub = base.gSub * cp.subMul * 1.08; out.drive = (base.drive || 2.4) * 1.08; }
+    return out;
+  }
+
+  setMode(mode, carClass) {
     this.mode = mode;
+    this.carClass = (carClass && CLASS_PARAMS[carClass]) ? carClass : (this.carClass || 'D');
     this._lastGear = 0;
-    const p = ENGINE_PARAMS[mode] || ENGINE_PARAMS.drift;
+    const p = this._params(mode);
     if (!this.ctx) return;
     try {
       if (this.eng) {
@@ -275,7 +328,7 @@ export class RaceAudio {
     };
     try {
       if (this.eng) { zero(this.eng.out); zero(this.eng.noiseGain); }
-      zero(this.skid); zero(this.wind); zero(this.drs); zero(this.turbo);
+      zero(this.skid); zero(this.wind); zero(this.drs); zero(this.turbo); zero(this.nitro); zero(this.rival);
     } catch (e) {}
     // hard cut: detach every race output from the master bus so not a single residual sample can leak
     try { this.eng.out.disconnect(); } catch (e) {}
@@ -283,6 +336,8 @@ export class RaceAudio {
     try { this.wind.gain.disconnect(); } catch (e) {}
     try { this.drs.gain.disconnect(); } catch (e) {}
     try { this.turbo.gain.disconnect(); } catch (e) {}
+    try { this.nitro.gain.disconnect(); } catch (e) {}
+    try { if (this.rival) { if (this.rival.pan) this.rival.pan.disconnect(); else this.rival.out.disconnect(); } } catch (e) {}
     this._disconnected = true;
   }
 
@@ -294,6 +349,8 @@ export class RaceAudio {
     try { this.wind.gain.connect(this.master); } catch (e) {}
     try { this.drs.gain.connect(this.master); } catch (e) {}
     try { this.turbo.gain.connect(this.master); } catch (e) {}
+    try { this.nitro.gain.connect(this.master); } catch (e) {}
+    try { if (this.rival) { if (this.rival.pan) this.rival.pan.connect(this.master); else this.rival.out.connect(this.master); } } catch (e) {}
   }
 
   engineOn(on) {
@@ -301,6 +358,7 @@ export class RaceAudio {
     this.eng.on = !!on;
     this._lastGear = 0;
     if (on) {
+      this.finishMix = false;
       this._reconnect();
     } else {
       this.stopRace();
@@ -318,6 +376,78 @@ export class RaceAudio {
     try { if (this.ctx && this.ctx.state === 'suspended') { const p = this.ctx.resume(); if (p && p.catch) p.catch(() => {}); } } catch (e) {}
   }
 
+  // Finish cinematic: keep only a whisper (<= 0.06x) of engine/skid/wind so BGM leads at full volume.
+  setFinishMix(on) {
+    this.finishMix = !!on;
+    const ctx = this.ctx; if (!ctx) return;
+    if (this.finishMix) {
+      const t = ctx.currentTime;
+      try {
+        for (const g of [this.eng && this.eng.out, this.skid && this.skid.gain, this.wind && this.wind.gain, this.drs && this.drs.gain, this.turbo && this.turbo.gain, this.nitro && this.nitro.gain, this.rival && this.rival.out]) {
+          if (g && g.gain) g.gain.setTargetAtTime(0, t, 0.06);
+        }
+        if (this.eng && this.eng.noiseGain) this.eng.noiseGain.gain.setTargetAtTime(0, t, 0.06);
+      } catch (e) {}
+    }
+  }
+
+  // v10 — nearest rival proximity: { active, rpm, throttle, boost, dist, pan, doppler }
+  updateRival(r) {
+    const ctx = this.ctx, rv = this.rival; if (!ctx || !rv) return;
+    this._rivalUpdates++;
+    try {
+      const t = ctx.currentTime;
+      if (!this.eng || !this.eng.on || this.finishMix || !r || !r.active || r.dist > 85) {
+        rv.out.gain.setTargetAtTime(0, t, 0.08);
+        return;
+      }
+      const att = Math.max(0, 1 - r.dist / 85);
+      const g = att * att * (0.10 + 0.14 * Math.min(1, r.throttle || 0) + (r.boost ? 0.10 : 0));
+      rv.out.gain.setTargetAtTime(g, t, 0.06);
+      const dop = Math.max(0.72, Math.min(1.35, r.doppler || 1));
+      const f = 52 + (r.rpm || 0.3) * 240;
+      rv.ro1.frequency.setTargetAtTime(f * dop, t, 0.05);
+      rv.ro2.frequency.setTargetAtTime(f * 0.5 * dop, t, 0.05);
+      rv.bp.frequency.setTargetAtTime(320 + (r.rpm || 0.3) * 1500 * dop + (r.boost ? 600 : 0), t, 0.06);
+      if (rv.pan) rv.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.pan || 0)), t, 0.05);
+    } catch (e) {}
+  }
+
+  // v10 crisp Web Audio UI sound effects (respects mute + master)
+  ui(kind = 'tap') {
+    if (!this.ctx) return;
+    this._uiSfx++;
+    if (this.muted) return;
+    try {
+      const ctx = this.ctx, t0 = ctx.currentTime;
+      const blip = (f, d, v = 0.12, type = 'triangle', delay = 0, f2) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t0 + delay);
+        if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + delay + d);
+        g.gain.setValueAtTime(0.0001, t0 + delay);
+        g.gain.exponentialRampToValueAtTime(v, t0 + delay + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + delay + d);
+        o.connect(g); g.connect(this.master); o.start(t0 + delay); o.stop(t0 + delay + d + 0.03);
+      };
+      const hiss = (d, v, f0 = 2200, f1 = 600) => {
+        const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(f0, t0); bp.frequency.exponentialRampToValueAtTime(f1, t0 + d); bp.Q.value = 0.9;
+        const g = ctx.createGain(); g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+        src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t0, Math.random()); src.stop(t0 + d + 0.02);
+      };
+      if (kind === 'tap') blip(520, 0.055, 0.10, 'triangle', 0, 660);
+      else if (kind === 'switch') { blip(660, 0.05, 0.09, 'triangle'); blip(880, 0.07, 0.09, 'triangle', 0.045); }
+      else if (kind === 'back') blip(420, 0.08, 0.10, 'triangle', 0, 260);
+      else if (kind === 'confirm') { blip(660, 0.08, 0.11, 'triangle'); blip(990, 0.12, 0.11, 'triangle', 0.06); }
+      else if (kind === 'buy' || kind === 'tune') { [660, 880, 1100, 1480].forEach((f, i) => blip(f, 0.16, 0.11, 'triangle', i * 0.055)); }
+      else if (kind === 'pickup') { blip(880, 0.10, 0.14, 'square', 0, 1500); blip(1760, 0.14, 0.10, 'triangle', 0.05); }
+      else if (kind === 'nitro') { hiss(0.32, 0.22, 900, 3200); blip(140, 0.3, 0.14, 'sawtooth', 0, 320); }
+      else if (kind === 'knockdown') { hiss(0.22, 0.3, 1800, 300); blip(220, 0.22, 0.18, 'square', 0, 90); }
+      else if (kind === 'wreck') { hiss(0.42, 0.34, 1200, 120); blip(160, 0.4, 0.2, 'sawtooth', 0, 48); }
+      else if (kind === 'start') { blip(440, 0.1, 0.12, 'triangle'); blip(880, 0.2, 0.12, 'triangle', 0.09); }
+    } catch (e) {}
+  }
+
   // v = { rpm 0..1, throttle 0..1, skid 0..1, boost 0|1, speed 0..1.2, gear, drs 0|1, active }
   update(v) {
     if (!this.ctx || !this.eng) return;
@@ -325,7 +455,7 @@ export class RaceAudio {
     if (!this.eng.on) return;
     if (this._disconnected) this._reconnect();
     try {
-      const p = ENGINE_PARAMS[this.mode] || ENGINE_PARAMS.drift;
+      const p = this._params(this.mode);
       const t = this.ctx.currentTime;
       const rpm = Math.max(0, Math.min(1, v.rpm || 0));
       const thr = Math.max(0, Math.min(1, v.throttle || 0));
@@ -351,29 +481,37 @@ export class RaceAudio {
       this._lastGear = gear;
       const active = v.active === false ? 0.45 : 1;
       const cutting = t < this._cutUntil;
-      let vol = p.vol * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.05 : 0);
+      const mix = this.finishMix ? 0.045 : 1;      // finish cinematic: whisper-level engine (<= 0.06)
+      let vol = (p.vol * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.04 : 0)) * mix;
       if (cutting) vol *= 0.24;
       e.out.gain.setTargetAtTime(vol, t, cutting ? 0.008 : 0.045);
-      e.noiseGain.gain.setTargetAtTime(p.noise * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1), t, 0.045);
+      e.noiseGain.gain.setTargetAtTime(p.noise * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1) * mix, t, 0.045);
       e.noiseLp.frequency.setTargetAtTime(180 + rpm * 420 + thr * 140, t, 0.06);
 
       // skid
       const skid = Math.max(0, Math.min(1, v.skid || 0));
-      this.skid.gain.gain.setTargetAtTime(skid * p.skid.vol, t, 0.045);
+      this.skid.gain.gain.setTargetAtTime(skid * p.skid.vol * mix, t, 0.045);
       this.skid.bp.frequency.setTargetAtTime(p.skid.f * (0.85 + rpm * 0.35), t, 0.06);
 
       // wind bed scales with speed (quadratic) + boost push (kept lower than before so the BGM shines)
-      const wVol = p.wind.vol * Math.min(1, speed * speed) + boost * 0.04;
+      const wVol = (p.wind.vol * Math.min(1, speed * speed) + boost * 0.04) * mix;
       this.wind.gain.gain.setTargetAtTime(wVol, t, 0.06);
       this.wind.bp.frequency.setTargetAtTime(p.wind.f + speed * 1100, t, 0.08);
 
       // DRS rush (F1) — also reacts to boost
       const drsAmt = p.drs ? Math.max(boost, v.drs ? 1 : 0) : Math.max(boost, v.drs ? 0.45 : 0);
-      this.drs.gain.gain.setTargetAtTime(drsAmt * (p.drs ? p.drs.vol : 0.14), t, 0.06);
+      this.drs.gain.gain.setTargetAtTime(drsAmt * (p.drs ? p.drs.vol : 0.14) * mix, t, 0.06);
 
-      // soft turbo spool whistle on boost (DRIFT / STREET)
+      // nitro jet roar (punchy bandpass noise + saw sweep)
+      if (this.nitro) {
+        this.nitro.gain.gain.setTargetAtTime(boost * 0.26 * mix, t, 0.07);
+        this.nitro.bp.frequency.setTargetAtTime(900 + rpm * 1500 + boost * 1400, t, 0.08);
+        this.nitro.osc.frequency.setTargetAtTime(60 + rpm * 90 + boost * 70, t, 0.08);
+      }
+
+      // soft turbo spool whistle on boost (DRIFT / STREET) + blow-off on release
       if (p.turbo && p.turbo.vol > 0) {
-        this.turbo.gain.gain.setTargetAtTime(boost * p.turbo.vol, t, 0.09);
+        this.turbo.gain.gain.setTargetAtTime(boost * p.turbo.vol * mix, t, 0.09);
         const tf = p.turbo.base + rpm * p.turbo.span + boost * 240;
         this.turbo.osc.frequency.setTargetAtTime(tf, t, 0.10);
         this.turbo.osc2.frequency.setTargetAtTime(tf * 2.01, t, 0.10);
@@ -381,6 +519,17 @@ export class RaceAudio {
       } else {
         this.turbo.gain.gain.setTargetAtTime(0, t, 0.07);
       }
+      if (this._wasBoost && boost < 0.2 && !this.finishMix) {
+        // turbo blow-off "psshh"
+        try {
+          const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+          const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(3200, t); bp.frequency.exponentialRampToValueAtTime(900, t + 0.22); bp.Q.value = 1.6;
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+          src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t, Math.random()); src.stop(t + 0.28);
+          this._blowoffs++;
+        } catch (e) {}
+      }
+      this._wasBoost = boost > 0.5;
     } catch (e) {}
   }
 
@@ -537,6 +686,9 @@ export class RaceAudio {
       shiftCuts: this._shiftCuts,
       layers: e ? { rumble: +(e.o1.gain.gain.value).toFixed(2), sub: +(e.o5.gain.gain.value).toFixed(2), mid: +(e.o3.gain.gain.value).toFixed(2), punch: +(e.o4.gain.gain.value).toFixed(2), pulseBase: +e.pulse.gain.value.toFixed(2) } : null,
       pops: this._pops, chimes: this._chimes, crashes: this._crashes,
+      carClass: this.carClass, finishMix: !!this.finishMix, nitroGain: this.nitro ? +this.nitro.gain.gain.value.toFixed(3) : 0,
+      rivalGain: this.rival ? +this.rival.out.gain.value.toFixed(3) : 0, rivalUpdates: this._rivalUpdates,
+      blowoffs: this._blowoffs, uiSfx: this._uiSfx,
     };
   }
 }
