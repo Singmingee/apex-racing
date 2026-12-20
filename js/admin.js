@@ -1,8 +1,8 @@
 // APEX RACING — v8 admin console + live config (car names / ticker) + activity log
 // Only the account whose login id is "singmingee" gets isAdmin() === true.
 // Uses ONLY the /racing/ namespace of the shared Firebase RTDB.
-import * as garage from './garage.js?v=12';
-import * as cloud from './cloud.js?v=12';
+import * as garage from './garage.js?v=13';
+import * as cloud from './cloud.js?v=13';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;
@@ -263,11 +263,19 @@ async function renderUsers(body) {
   body.innerHTML = `<div class="adm-sec-head"><b>유저 관리</b><span>${list.length}명 · /racing/users</span><button class="adm-btn" type="button" data-act="refresh">새로고침</button></div>${rows || '<p class="adm-empty">유저가 없어요.</p>'}`;
 }
 
+// 운영자·테스터 계정은 상세 활동 로그에서 제외한다 (실제 유저 기록만 보이도록)
+export function isHiddenLogAccount(uid) {
+  const u = String(uid || '').trim().replace(/^@+/, '').toLowerCase();
+  return !u || isAdminId(u) || u === 'guest' || /^(tester|test[-_]|qa[-_]|dev[-_])/.test(u) || u === 'test' || u === 'qa';
+}
 async function renderLogs(body) {
   const logs = await req('/activityLogs');
-  const list = Object.entries(logs || {}).map(([k, v]) => ({ k, ...(v || {}) })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 60);
-  const rows = list.map((l) => `<div class="adm-log"><span class="al-type t-${esc(l.type || 'event')}">${esc(l.type || 'event')}</span><span class="al-main"><b>${esc(l.nick || l.uid || '?')}</b> <em>@${esc(l.uid || '')}</em> · ${esc(l.detail || '')}</span><span class="al-at">${timeAgo(l.at)}</span></div>`).join('');
-  body.innerHTML = `<div class="adm-sec-head"><b>활동 로그</b><span>최근 ${list.length}건 · /racing/activityLogs</span><button class="adm-btn" type="button" data-act="refresh">새로고침</button></div><div class="adm-logs">${rows || '<p class="adm-empty">활동 기록이 없어요.</p>'}</div>`;
+  const all = Object.entries(logs || {}).map(([k, v]) => ({ k, ...(v || {}) }));
+  const hidden = all.filter((l) => isHiddenLogAccount(l.uid)).length;
+  const list = all.filter((l) => !isHiddenLogAccount(l.uid)).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 80);
+  const src = { login: '접속', buy: '차량 구매', tune: '튜닝', cosmetic: '스타일', charge: '충전', race: '레이스', career: '스테이지', mp: '멀티', friend: '친구', mailClaim: '우편' };
+  const rows = list.map((l) => `<div class="adm-log"><span class="al-type t-${esc(l.type || 'event')}">${esc(src[l.type] || l.type || 'event')}</span><span class="al-main"><b>${esc(l.nick || l.uid || '?')}</b> <em>@${esc(l.uid || '')}</em> · ${esc(l.detail || '')}</span><span class="al-at">${timeAgo(l.at)}</span></div>`).join('');
+  body.innerHTML = `<div class="adm-sec-head"><b>활동 로그</b><span>최근 ${list.length}건 · 운영/테스터 ${hidden}건 제외</span><button class="adm-btn" type="button" data-act="refresh">새로고침</button></div><div class="adm-logs">${rows || '<p class="adm-empty">표시할 유저 활동 기록이 없어요.</p>'}</div>`;
 }
 
 async function renderMailCompose(body) {

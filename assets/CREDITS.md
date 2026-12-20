@@ -1,13 +1,16 @@
-# APEX RACING v11 · Credits & Licenses
+# APEX RACING v12 · Credits & Licenses
 
 All third-party `.glb` models, recorded audio, props and track data used in APEX RACING are credited below under
 their original licenses. Models were texture-optimised (≤512px), normalised for in-game use (forward +Z, ground y=0,
 wheel rigging) and — where noted — trimmed of non-essential clutter before shipping; original licenses are preserved.
 
-## Vehicles (23 curated real `.glb` cars)
+## Vehicles (26 curated real `.glb` cars)
 
 | Model file | Size | Car in game | Class | Original title | Author | Source | License |
 |---|---|---|---|---|---|---|---|
+| `assets/models/bmw_m4.glb` | 3.89 MB | BMW M4 COMPETITION | CLASS B | BMW M4 Competition (M Package) | Vidheendu / AutoVerse | github.com/Vidheendu/AutoVerse | CC BY 4.0 |
+| `assets/models/camaro_19.glb` | 1.16 MB | CHEVROLET CAMARO SS 2019 | CLASS C | 2019 Chevrolet Camaro | neon1llc | github.com/neon1llc/neon1-site | CC BY 4.0 |
+| `assets/models/dg_macan.glb` | 1.12 MB | PORSCHE MACAN 2022 | CLASS B | Porsche Macan | Chen931222 / dream-car-garage | github.com/Chen931222/dream-car-garage | CC BY 4.0 |
 | `assets/models/cc_endurance.glb` | 0.39 MB | CONCEPT ENDURANCE | CLASS S | Concept Endurance Prototype | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
 | `assets/models/cc_hypercar.glb` | 0.32 MB | CONCEPT HYPERCAR | CLASS S | Concept Hypercar | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
 | `assets/models/cc_rally.glb` | 0.73 MB | CONCEPT RALLY-RAID | CLASS B | Concept Rally-Raid | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
@@ -32,6 +35,8 @@ wheel rigging) and — where noted — trimmed of non-essential clutter before s
 | `assets/models/tr_v8_69.glb` | 1.58 MB | APEX V8 '69 MUSCLE | CLASS C | V8 '69 Muscle Car | tevy.dev | tevy.dev/models/muscle-car | CC0 1.0 |
 | `assets/models/tr_vxr12.glb` | 6.62 MB | APEX VXR-12 SUPERCAR | CLASS S | VXR-12 Mid-Engine Supercar | tevy.dev | tevy.dev/models/supercar | CC0 1.0 |
 
+- **v12 additions (3)**: `camaro_19`, `bmw_m4`, `dg_macan` — rescued via quantised-attribute dequantisation + rotated-instance-aware 4-quadrant wheel splitting (`rigDelta 0.000 m`), texture-optimised ≤512px. `tr_bmw_gt3.glb` normal-map UV channel corrected (texCoord 1 → 0).
+- **v12 retired**: `assets/models/env/hangar.glb` is no longer mounted — the showroom is now a 100% procedural luxury studio (`js/showroom.js`, © APEX RACING).
 - **v11 additions (3)**: `ferrari_laferrari` (CC BY 4.0 — vertex-cluster decimated 4 tire treads + removed bolt/brake-drill/logo/wireframe clutter: 587k → 266k tris), `tr_bmw_gt3` (CC BY-NC-SA 4.0, non-commercial free project — redistributable under the same license), `tr_f1_2025` (CC BY 4.0).
 - **v11 retired**: `tr_gt` ("APEX SPORT COUPE" — toy-like red convertible) and merged-mesh candidates `bmw_m4`, `camaro_19`, `dg_macan` (their baked single-mesh wheels failed the strict wheel-rig audit), `dg_mx5` (522k tris), `dg_w202` (402k tris), `tr_amg_gt3` (497k tris). `rh_boxer` became the free STREET CLASS D starter (saves referencing `tr_gt` migrate automatically).
 - **v10.1 retired**: `dg_q50`, `cc_streamliner`, `rh_beetle`, `rh_knight`, `zj_bluehour`, `zj_broadside`, `zj_longnote`, `zj_quickstep`, `zj_skipjack`, `zj_windshift`.
@@ -53,6 +58,7 @@ wheel rigging) and — where noted — trimmed of non-essential clutter before s
 |---|---|---|
 | `assets/audio/engines/eng_*.ogg` — 4-layer real recorded supercar exhaust/RPM stems (V12, V10, V8 cross-plane, V8 flat-plane, flat-6, V6 twin-turbo, twin-turbo I6, rotary) + `exhaust_backfire_pop.ogg`, `exhaust_antilag_pop2/3.ogg`, `turbo_spool_loop.ogg`, `turbo_flutter_bov.ogg`, `tyre_scrub_dry.ogg`, `gear_whine_straightcut.ogg` (41 files, decoded lazily — only the active car's engine family on iOS) | Konstantinos Chatzistavrou / `Konstantinos-Chatzistavrou/Open-Grid` (real recordings from Wikimedia Commons) | CC BY 3.0 |
 | `assets/audio/sfx/sfx_*.ogg` — 16 CC0 racing SFX (beep, go, boost, bump_0/1/2, hit, pickup, finish, lap, finallap, select, cancel, tick, pop, gotitem) | `koshikai/TurboCircuit` | CC0 1.0 |
+| `assets/audio/sfx/sfx_skid.ogg`, `sfx_nitro.ogg`, `sfx_crash.ogg`, `sfx_crash2.ogg`, `sfx_crash3.ogg` — recorded tire squeal loop, nitro burst, crash impacts (lazy-loaded at race start) | `skid.ogg` © 2009 Tom "audible-edge" Haigh / 2012 Iwan "qubodup" Gabovitch (opengameart.org/content/car-tire-squeal-skid-loop) · `nitro.ogg` © 2012 Nic3_one / 2015 Marianne "Auria" Gagnon · `crash*.ogg` © 2017 The Audio Monkey — via `Pttn/stk-assets` (`Fouks0/stk-assets`, sfx/) | CC BY 3.0 (skid) · CC0 1.0 (nitro) · CC BY-SA 4.0 (crash\*) |
 | BGM playlists (`assets/audio/home_*.mp3`, `assets/audio/race_*.mp3`, 27 tracks) | original / licensed for APEX RACING | © APEX RACING |
 
 ## Runtime Libraries

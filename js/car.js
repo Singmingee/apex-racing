@@ -3,7 +3,7 @@
 // LatheGeometry tyres, TubeGeometry halos/flares, CatmullRomCurve3 + MeshPhysicalMaterial
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
-import { createGLBCar, initModels, setModelEnvMap } from './models.js?v=12';
+import { createGLBCar, initModels, setModelEnvMap } from './models.js?v=13';
 
 let shared = null;
 let savedRenderer = null;

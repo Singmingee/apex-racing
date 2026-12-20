@@ -1,23 +1,23 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=12';
-import { buildWorld } from './world.js?v=12';
-import { buildCar, buildAnyCar, disposeCarModel, initCarEnvironment } from './car.js?v=12';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=12';
-import { getModelStats, preloadModel, RIG_REPORT, auditCarGeometry } from './models.js?v=12';
-import { RaceAudio } from './audio.js?v=12';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS } from './util.js?v=12';
-import * as garage from './garage.js?v=12';
-import { createShowroom } from './showroom.js?v=12';
-import { BgmPlayer } from './bgm.js?v=12';
-import * as cloud from './cloud.js?v=12';
-import * as mp from './multiplayer.js?v=12';
-import * as admin from './admin.js?v=12';
-import * as mail from './mail.js?v=12';
-import * as career from './career.js?v=12';
-import * as pad from './pad.js?v=12';
-import * as presence from './presence.js?v=12';
-import { buildProps } from './props.js?v=12';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=13';
+import { buildWorld } from './world.js?v=13';
+import { buildCar, buildAnyCar, disposeCarModel, initCarEnvironment } from './car.js?v=13';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=13';
+import { getModelStats, preloadModel, RIG_REPORT, auditCarGeometry } from './models.js?v=13';
+import { RaceAudio } from './audio.js?v=13';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS } from './util.js?v=13';
+import * as garage from './garage.js?v=13';
+import { createShowroom } from './showroom.js?v=13';
+import { BgmPlayer } from './bgm.js?v=13';
+import * as cloud from './cloud.js?v=13';
+import * as mp from './multiplayer.js?v=13';
+import * as admin from './admin.js?v=13';
+import * as mail from './mail.js?v=13';
+import * as career from './career.js?v=13';
+import * as pad from './pad.js?v=13';
+import * as presence from './presence.js?v=13';
+import { buildProps } from './props.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -102,7 +102,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 12; // keep in sync with version.json (update banner compares the server's version.json against this)
+const APP_VERSION = 13; // keep in sync with version.json (update banner compares the server's version.json against this)
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -641,16 +641,33 @@ function initGL() {
         if (renderer && renderer.debug) renderer.debug.checkShaderErrors = false;
         try { if (showroom && typeof showroom.onContextRestored === 'function') showroom.onContextRestored(); } catch (e) {}
       }, false);
+      // v12: single-finger / mouse drag orbits, two-finger pinch zooms (manual only in SHOP/GARAGE/TUNE)
+      const gcPointers = new Map();
+      let pinchDist = 0;
+      const gcDist = () => { const p = [...gcPointers.values()]; return p.length >= 2 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0; };
       gc.addEventListener('pointerdown', (e) => {
         if (state.screen !== 'home' || !showroom) return;
-        showroom.dragStart(e.clientX, e.clientY);
+        gcPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (gcPointers.size === 1) { showroom.dragStart(e.clientX, e.clientY); }
+        else if (gcPointers.size === 2) { if (showroom.dragEnd) showroom.dragEnd(); pinchDist = gcDist(); }
         try { gc.setPointerCapture(e.pointerId); } catch (err) {}
       });
       gc.addEventListener('pointermove', (e) => {
         if (state.screen !== 'home' || !showroom) return;
+        if (gcPointers.has(e.pointerId)) gcPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (gcPointers.size >= 2) {
+          const d = gcDist();
+          if (pinchDist > 0 && d > 0 && showroom.dragPinch) showroom.dragPinch(d / pinchDist);
+          pinchDist = d;
+          return;
+        }
         showroom.dragMove(e.clientX, e.clientY);
       });
-      const endDrag = () => { if (showroom) showroom.dragEnd(); };
+      const endDrag = (e) => {
+        if (e && e.pointerId != null) gcPointers.delete(e.pointerId);
+        pinchDist = 0;
+        if (showroom) showroom.dragEnd();
+      };
       gc.addEventListener('pointerup', endDrag);
       gc.addEventListener('pointercancel', endDrag);
       gc.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1483,10 +1500,13 @@ function updateShowroomShift() {
   const tuneOpen = !$('tuning').classList.contains('hidden');
   const garageOpen = $('garageView') && !$('garageView').classList.contains('hidden');
   let shift = 0;
-  if (shopOpen) shift = -Math.round(window.innerWidth * 0.05);
-  else if (tuneOpen) shift = -Math.round(window.innerWidth * 0.055);
+  if (shopOpen) shift = -Math.round(window.innerWidth * 0.085);
+  else if (tuneOpen) shift = -Math.round(window.innerWidth * 0.075);
   else if (garageOpen) shift = Math.round(window.innerWidth * 0.06);
   showroom.setViewShift(shift);
+  // v12 (user): cinematic auto-camera ONLY on HOME — SHOP / GARAGE / TUNE hold a steady view with manual drag only
+  const inspectOpen = shopOpen || tuneOpen || garageOpen || !!($('preRaceModal') && !$('preRaceModal').classList.contains('hidden'));
+  if (showroom.setSceneMode) showroom.setSceneMode(inspectOpen ? 'inspect' : 'home');
 }
 function openShop(tab, focusCarId) {
   if (tab && garage.CATEGORY_INFO[tab]) ui.shopTab = tab;
@@ -3171,9 +3191,12 @@ function updateIntroCamera(race, dt) {
     const lat = Math.sin(u * Math.PI * 2.0) * (tr.halfWidth + 4.5) * 0.65;
     const h = 21 - e * 11 + Math.sin(u * Math.PI) * 3.5;
     const pt = tr.pointAt(sPos, lat, tmpP);
-    camera.position.set(pt.x, eY + h, pt.z);
-    const ahead = tr.pointAt(sPos + 30, 0, tmpP2);
-    camLookCur.set(ahead.x, eY + 1.4, ahead.z);
+    const ptElev = (tr.hasElev && tr.elevAt) ? tr.elevAt(sPos) : eY;
+    camera.position.set(pt.x, ptElev + h, pt.z);
+    const aheadS = tr.sprint ? Math.min(tr.L, sPos + 30) : mod(sPos + 30, tr.L);
+    const ahead = tr.pointAt(aheadS, 0, tmpP2);
+    const aheadElev = (tr.hasElev && tr.elevAt) ? tr.elevAt(aheadS) : eY;
+    camLookCur.set(ahead.x, aheadElev + 1.4, ahead.z);
     camera.lookAt(camLookCur);
     camera.rotateZ(Math.sin(u * Math.PI * 3.0) * 0.035);
     camera.fov = 55 + Math.sin(u * Math.PI) * 9;
@@ -3214,8 +3237,8 @@ function updateCamera(race, dt) {
     // QA orbit camera: az = 0 looks from the front (+z), az = PI from behind
     const c = race.qaCam;
     const fxc = Math.sin(p.yaw), fzc = Math.cos(p.yaw), rxc = Math.cos(p.yaw), rzc = -Math.sin(p.yaw);
-    camera.position.set(p.x + (fxc * Math.cos(c.az) + rxc * Math.sin(c.az)) * c.dist, c.y, p.z + (fzc * Math.cos(c.az) + rzc * Math.sin(c.az)) * c.dist);
-    camLookCur.set(p.x, c.look, p.z);
+    camera.position.set(p.x + (fxc * Math.cos(c.az) + rxc * Math.sin(c.az)) * c.dist, (race.track.elevAt ? race.track.elevAt(p.s) : 0) + c.y, p.z + (fzc * Math.cos(c.az) + rzc * Math.sin(c.az)) * c.dist);
+    camLookCur.set(p.x, (race.track.elevAt ? race.track.elevAt(p.s) : 0) + c.look, p.z);
     camera.lookAt(camLookCur);
     camera.fov = c.fov; camera.updateProjectionMatrix();
     if (playerCar) playerCar.group.visible = true;
@@ -3291,13 +3314,14 @@ function updateCamera(race, dt) {
     const back = c.dist + boost * 0.45;
     const tx = p.x - fx * back, tz = p.z - fz * back;
     camera.position.x = damp(camera.position.x, tx, 9, dt);
-    camera.position.y = damp(camera.position.y, camElev + c.h + p.y * 0.85, 7, dt);
-    camera.position.z = damp(camera.position.z, tz, 9, dt);
+    // v12: elevation is tracked INSTANTLY (no vertical lag under an elevated deck) — only the body bob is damped
     const amp = (0.002 + Math.max(0, speedRatio - 0.55) * 0.018 + boost * 0.03 + race.shake * 0.1 + (p.kmh > 280 ? 0.004 : 0));
+    const relY = damp(camera.position.y - camElev, c.h + p.y * 0.85, 7, dt);
+    camera.position.y = camElev + relY + Math.sin(t * 47.3) * amp;
+    camera.position.z = damp(camera.position.z, tz, 9, dt);
     camera.position.x += rx * Math.sin(t * 33.1) * amp;
-    camera.position.y += Math.sin(t * 47.3) * amp;
     camLookCur.x = damp(camLookCur.x, p.x + fx * c.lookAhead, 12, dt);
-    camLookCur.y = damp(camLookCur.y, camElev + 1.1 + p.y * 0.9, 12, dt);
+    camLookCur.y = camElev + damp(camLookCur.y - camElev, 1.1 + p.y * 0.9, 12, dt);
     camLookCur.z = damp(camLookCur.z, p.z + fz * c.lookAhead, 12, dt);
     targetRoll = -p.steer * 0.016;
     targetFov = cfg.chaseFov + Math.min(1, speedRatio) * cfg.fovRange * 0.8 + boost * 2 + race.fovPunch;
@@ -3307,10 +3331,10 @@ function updateCamera(race, dt) {
     const back = c.dist + boost * 0.5;
     const tx = p.x - fx * back, tz = p.z - fz * back;
     camera.position.x = damp(camera.position.x, tx, 5.5, dt);
-    camera.position.y = damp(camera.position.y, camElev + c.h + p.y * 0.9, 5, dt);
+    camera.position.y = camElev + damp(camera.position.y - camElev, c.h + p.y * 0.9, 5, dt);
     camera.position.z = damp(camera.position.z, tz, 5.5, dt);
     camLookCur.x = damp(camLookCur.x, p.x + fx * c.lookAhead, 9, dt);
-    camLookCur.y = damp(camLookCur.y, camElev + 0.85 + p.y * 0.9, 9, dt);
+    camLookCur.y = camElev + damp(camLookCur.y - camElev, 0.85 + p.y * 0.9, 9, dt);
     camLookCur.z = damp(camLookCur.z, p.z + fz * c.lookAhead, 9, dt);
     targetRoll = -p.steer * 0.01;
     targetFov = cfg.chaseFov + 3 + Math.min(1, speedRatio) * cfg.fovRange * 0.6 + boost * 2 + race.fovPunch;
@@ -3321,13 +3345,16 @@ function updateCamera(race, dt) {
     const dist = c.dist + 1.8 - Math.min(1.0, race.countdownT * 0.25);
     const tx = p.x - Math.sin(ang) * dist, tz = p.z - Math.cos(ang) * dist;
     camera.position.x = damp(camera.position.x, tx, 4, dt);
-    camera.position.y = damp(camera.position.y, c.h + 0.45, 4, dt);
+    camera.position.y = camElev + damp(camera.position.y - camElev, c.h + 0.45, 4, dt);
     camera.position.z = damp(camera.position.z, tz, 4, dt);
     camLookCur.x = damp(camLookCur.x, p.x + fx * 10, 6, dt);
-    camLookCur.y = damp(camLookCur.y, 1.6, 6, dt);
+    camLookCur.y = camElev + damp(camLookCur.y - camElev, 1.6, 6, dt);
     camLookCur.z = damp(camLookCur.z, p.z + fz * 10, 6, dt);
     targetFov = cfg.chaseFov + 4;
   }
+  // hard guard: the chase camera can never dip below the road surface (elevated decks / steep climbs)
+  const minCamY = camElev + 0.42;
+  if (camera.position.y < minCamY) camera.position.y = minCamY;
   camera.lookAt(camLookCur);
   race.roll = damp(race.roll, targetRoll, 8, dt);
   camera.rotateZ(race.roll);
@@ -3652,59 +3679,67 @@ function updateCinematic(race, dt) {
 }
 
 function updateCineCamera(race, dt) {
-  const p = race.player, t = race.cine.t;
+  const p = race.player, tr = race.track, t = race.cine.t;
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
-  const cut = t < 2.4 ? 0 : t < 4.8 ? 1 : 2;
-  const cutStart = cut === 0 ? 0 : cut === 1 ? 2.4 : 4.8;
+  // v12: the finish cinematic camera is LOCKED to the winner's exact world position + elevation.
+  const trackY = (tr.hasElev && tr.elevAt) ? tr.elevAt(p.s) : 0;
+  const carY = trackY + (p.y || 0);
+  const cut = t < 3.4 ? 0 : t < 6.8 ? 1 : 2;
+  const cutStart = cut === 0 ? 0 : cut === 1 ? 3.4 : 6.8;
   const newCut = race.cine.cut !== cut;
   race.cine.cut = cut;
   const u = t - cutStart;
-  let tx, ty, tz, lx, ly, lz, fovT = 42;
+  let offF, offR, h, lookF, lookH, fovT = 42;   // all offsets relative to the car
   if (cut === 0) {
-    // 1) ultra-low rear 3/4 hero tracking — exhaust flames + ground reflection
-    const ang = -0.62 + u * 0.05;
-    const dist = 6.4 - u * 0.22;
-    tx = p.x - fx * Math.cos(ang) * dist + rx * Math.sin(ang) * dist;
-    tz = p.z - fz * Math.cos(ang) * dist + rz * Math.sin(ang) * dist;
-    ty = 0.74 + Math.sin(u * 0.9) * 0.05;
-    lx = p.x + fx * 0.25; ly = 0.72; lz = p.z + fz * 0.25; fovT = 42;
+    // 1) hero FRONT 3/4 low rolling shot — 4.8 m ahead · 2.6 m lateral · 1.1 m above the car
+    const k = clamp(u / 3.4, 0, 1);
+    offF = 4.8 - k * 0.5; offR = 2.6 - k * 0.5; h = 1.1 + Math.sin(u * 0.9) * 0.04;
+    lookF = 0.2; lookH = 0.75; fovT = 40;
   } else if (cut === 1) {
-    // 2) low-angle front pass-by — headlights + clearcoat reflections
-    const k = u / 2.4;
-    const lead = 8.2 - k * 5.4;
-    const side = 1.7 - k * 1.2;
-    tx = p.x + fx * lead + rx * side;
-    tz = p.z + fz * lead + rz * side;
-    ty = 0.58 + 0.06 * Math.sin(u * 2.4);
-    lx = p.x + fx * 0.2; ly = 0.66; lz = p.z + fz * 0.2; fovT = 44;
+    // 2) graceful REAR 3/4 exhaust cruise — 5.2 m behind · 2.2 m lateral · 1.4 m above the car
+    const k = clamp(u / 3.4, 0, 1);
+    offF = -(5.2 - k * 0.4); offR = 2.2 - k * 0.3; h = 1.4 + Math.sin(u * 0.8) * 0.05;
+    lookF = 0.25; lookH = 0.85; fovT = 41;
   } else {
-    // 3) wide high sweeping orbit zooming out — hero centered & grand
-    const ang = 0.7 + (t - 4.8) * 0.24;
-    const dist = 6.6 + Math.min(1.7, (t - 4.8) * 0.35);
-    tx = p.x - fx * Math.cos(ang) * dist + rx * Math.sin(ang) * dist;
-    tz = p.z - fz * Math.cos(ang) * dist + rz * Math.sin(ang) * dist;
-    ty = 4.0 + 0.6 * Math.sin((t - 4.8) * 0.4);
-    lx = p.x + fx * 0.3; ly = 0.62; lz = p.z + fz * 0.3; fovT = 40;
+    // 3) gentle wide 3/4 pull-back orbit (stays well above the deck & inside the corridor)
+    const k = Math.min(1, (t - 6.8) / 3.2);
+    const ang = 0.85 + k * 0.5;
+    offF = -Math.cos(ang) * (6.2 + k * 1.2); offR = Math.sin(ang) * (6.2 + k * 1.2);
+    h = 2.3 + 0.35 * Math.sin(k * Math.PI); lookF = 0.2; lookH = 0.75; fovT = 40;
   }
-  // position & look target are rigidly car-relative (zero lag at 40 m/s → hero stays dead-center)
+  // clamp inside the road corridor (lateral <= halfWidth - 0.5) so it can never sit behind a wall
+  const maxLat = Math.max(0.6, tr.halfWidth - 0.5);
+  const carLat = p.lat || 0;
+  const relLat = clamp(carLat + offR, -maxLat, maxLat) - carLat;
+  const tx = p.x + fx * offF + rx * relLat;
+  const tz = p.z + fz * offF + rz * relLat;
+  let ty = carY + h;
+  // hard floor: never dip below the road surface under the camera (min 0.8 m clearance)
+  const nr = tr.nearest(tx, tz, p.idx, 24, tmpN);
+  const camTrackY = (tr.hasElev && tr.elevAt) ? tr.elevAt(nr.s) : 0;
+  const minY = camTrackY + 0.8;
+  if (ty < minY) ty = minY;
+  const lx = p.x + fx * lookF, ly = carY + lookH, lz = p.z + fz * lookF;
   camera.position.set(tx, ty, tz);
   camLookCur.set(lx, ly, lz);
   camera.lookAt(camLookCur);
-  race.roll = damp(race.roll, -p.steer * 0.01, 4, dt);
+  race.roll = damp(race.roll, -p.steer * 0.01 + (cut === 0 ? 0.012 : 0), 4, dt);
   camera.rotateZ(race.roll);
-  race.fov = damp(race.fov, fovT + Math.min(6, p.speed * 0.1), 4, dt);
+  race.fov = damp(race.fov, fovT + Math.min(5, p.speed * 0.08), 4, dt);
   if (Math.abs(camera.fov - race.fov) > 0.02) { camera.fov = race.fov; camera.updateProjectionMatrix(); }
-  race.fxIntensity = damp(race.fxIntensity || 0, 0.12, 4, dt);
+  race.fxIntensity = damp(race.fxIntensity || 0, 0.10, 4, dt);
   race.fovPunch = damp(race.fovPunch || 0, 0, 3, dt);
   if (playerCar) playerCar.group.visible = true;
   if (bumperPool) bumperPool.visible = false;
+  // hero key/rim/warm lights locked to the car's elevation → winning paint & taillights glow
   if (cineLights) {
     const C = cineLights;
-    C.key.position.set(p.x + rx * 2.8 + fx * 2.6, 3.6, p.z + rz * 2.8 + fz * 2.6);
-    C.key.target.position.set(p.x, 0.55, p.z);
-    C.rim.position.set(p.x - rx * 3.4 - fx * 2.2, 2.4, p.z - rz * 3.4 - fz * 2.2);
-    C.rim.target.position.set(p.x, 0.6, p.z);
-    C.warm.position.set(p.x - fx * 2.6, 1.2, p.z - fz * 2.6);
+    C.key.position.set(p.x + rx * 2.8 + fx * (cut === 0 ? 3.2 : 2.6), carY + 2.9, p.z + rz * 2.8 + fz * (cut === 0 ? 3.2 : 2.6));
+    C.key.target.position.set(p.x, carY + 0.55, p.z);
+    C.rim.position.set(p.x - rx * 3.4 - fx * 2.4, carY + 2.0, p.z - rz * 3.4 - fz * 2.4);
+    C.rim.target.position.set(p.x, carY + 0.6, p.z);
+    C.warm.position.set(p.x - fx * 2.8, carY + 1.1, p.z - fz * 2.8);
+    C.warm.intensity = cut === 1 ? 14 : 8;
   }
 }
 
@@ -4455,6 +4490,7 @@ async function joinMultiByCode(code) {
     $('multiLobby').classList.remove('hidden');
     renderLobby(room);
     setMultiMsg('multiMsg', '');
+    admin.logActivity('mp', `방 ${code} 참가 · ${(room && room.mode ? room.mode : 'multi').toUpperCase()}`);
   } catch (e) { setMultiMsg('multiMsg', e.message || '방에 입장하지 못했어요.', true); }
 }
 function initMultiplayer() {
@@ -4521,6 +4557,7 @@ async function requestRaceInvite(targetPid) {
       code = room.code; mode = room.mode;
       multiUI.inRoom = true; multiUI.open = true;
       presence.setRoomInfo(code, mode);
+      admin.logActivity('mp', `비공개 방 ${code} 생성 (${String(mode || cat).toUpperCase()})`);
       showHomeToast(`비공개 방 <b>${code}</b> 생성 · <b>${escHtml(p.nick)}</b>님께 레이싱 신청을 보냈어요!`);
     } catch (e) { showHomeToast('방을 만들지 못했어요 · ' + escHtml(e && e.message ? e.message : '오류')); return; }
   } else {
@@ -4528,11 +4565,13 @@ async function requestRaceInvite(targetPid) {
     mode = room ? room.mode : null;
   }
   await presence.sendInvite(targetPid, code, mode);
+  admin.logActivity('mp', `레이싱 신청 → ${p.nick} (방 ${code})`);
   if (audio && audio.ui) audio.ui('confirm');
   showHomeToast(`<b>${escHtml(p.nick)}</b>님께 레이싱 신청 전송! 방 코드 <b>${escHtml(code)}</b>`);
   if (multiUI.inRoom && $('multi').classList.contains('hidden')) { openMultiModal(true); }
 }
 function onRaceInvite(inv) {
+  admin.logActivity('mp', `레이싱 신청 받음 ← ${(inv && inv.fromNick) || 'RACER'} (방 ${(inv && inv.code) || '------'})`);
   // direct friend-room invite toast with accept / decline
   const el = $('inviteToast'); if (!el) return;
   el.classList.remove('hidden');
@@ -4583,7 +4622,7 @@ function renderPassModal() {
     claimAll.textContent = `모두 수령 (${avail})`; claimAll.disabled = avail === 0;
   }
   // tier rows (tier 30 at top → 1 at bottom, like a battle pass hero track)
-  let html = '<div class="pass-tracks"><div class="pt-col free"><span>FREE</span></div><div class="pt-col prem"><span>PREMIUM</span></div></div><div class="pass-rows">';
+  let html = '<div class="pass-tracks"><div class="pt-col tier-h"><span>TIER</span></div><div class="pt-col free"><span>FREE</span></div><div class="pt-col prem"><span>PREMIUM</span></div></div><div class="pass-rows">';
   for (let t = garage.PASS_TIERS; t >= 1; t--) {
     const r = garage.PASS_REWARDS[t - 1];
     const reached = t <= st.tier;
@@ -4676,8 +4715,9 @@ function openPreRace(stage) {
   renderPreRace();
   if (audio && audio.ui) audio.ui('switch');
   if (showroom && list.length) { const def = list[0]; if (garage.isOwned(def.id)) { showroom.setCar(garage.getAppearance(def.id)); } }
+  updateShowroomShift();
 }
-function closePreRace() { const m = $('preRaceModal'); if (m) m.classList.add('hidden'); preRaceUI.stage = null; }
+function closePreRace() { const m = $('preRaceModal'); if (m) m.classList.add('hidden'); preRaceUI.stage = null; updateShowroomShift(); }
 function renderPreRace() {
   const stage = preRaceUI.stage; if (!stage) return;
   const list = career.eligibleCarsForStage(stage);
@@ -4705,9 +4745,13 @@ function renderPreRace() {
         const spec = garage.getCarSpec(c.id);
         const on = c.id === preRaceUI.carId;
         const rec = i === 0;
-        const cci = garage.CLASS_INFO[c.cls] || { color: '#9fb0c6' };
+        const cci = garage.CLASS_INFO[c.cls] || { color: '#9fb0c6', label: 'CLASS ' + c.cls };
         return `<button class="prr-card ${on ? 'on' : ''}" type="button" data-prerace-car="${c.id}" style="--cc:${cci.color}">
-          <span class="prr-card-top"><span class="cls-badge c-${c.cls}" style="--cc:${cci.color}"><b>${c.cls}</b>${c.cls}</span>${rec ? '<em class="prr-rec">★ 추천</em>' : ''}${garage.isEquipped(c.id) ? '<em class="prr-eq">장착 중</em>' : ''}</span>
+          <span class="prr-thumb" aria-hidden="true">
+            <svg viewBox="0 0 64 28"><path d="M4 19 L7.5 12.5 Q12.5 8.2 22 7.2 L32 4.6 Q40 3.6 46 7.2 L56 9.2 Q60 10.6 60 14.6 L59 19 H49.2 A5.4 5.4 0 0 0 38.4 19 H27.2 A5.4 5.4 0 0 0 16.4 19 Z" /><circle cx="21.8" cy="19.4" r="4.4" /><circle cx="43.8" cy="19.4" r="4.4" /></svg>
+            <i>${escHtml(c.brand || 'APEX')}</i>
+          </span>
+          <span class="prr-card-top"><span class="cls-badge c-${c.cls}" style="--cc:${cci.color}"><b>${c.cls}</b>${escHtml(cci.label)}</span>${rec ? '<em class="prr-rec">★ 추천</em>' : ''}${garage.isEquipped(c.id) ? '<em class="prr-eq">장착 중</em>' : ''}</span>
           <b class="prr-name">${escHtml(c.name)}</b>
           <span class="prr-stats"><span>PR <b>${st.pr}</b></span><span>MAX ${spec.maxPr}</span></span>
           <span class="prr-bars"><i style="width:${clamp(st.ratings.topSpeed, 0, 100)}%"></i></span>
@@ -5078,7 +5122,7 @@ function bindUI() {
     if (fb) {
       unlockAudio();
       const pid = fb.dataset.onFriend; const pl = presence.getOnline().find((x) => x.pid === pid);
-      if (pl && presence.addFriend(pl)) { showHomeToast(`<b>${escHtml(pl.nick)}</b>님을 친구로 추가했어요!`); if (audio && audio.ui) audio.ui('confirm'); renderOnlineList(presence.getOnline()); }
+      if (pl && presence.addFriend(pl)) { admin.logActivity('friend', `${pl.nick}님을 친구로 추가`); showHomeToast(`<b>${escHtml(pl.nick)}</b>님을 친구로 추가했어요!`); if (audio && audio.ui) audio.ui('confirm'); renderOnlineList(presence.getOnline()); }
       return;
     }
     const ib = e.target.closest('[data-on-invite]');

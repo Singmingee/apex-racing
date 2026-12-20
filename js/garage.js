@@ -1,7 +1,7 @@
 // APEX RACING — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 24 cars (DRIFT / STREET / F1 × 8), performance tuning and cosmetics.
-import { clamp } from './util.js?v=12';
-import { MODEL_DB } from './modeldb.js?v=12';
+import { clamp } from './util.js?v=13';
+import { MODEL_DB } from './modeldb.js?v=13';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 3;
@@ -240,6 +240,11 @@ export const CARS = [
     defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
+    id: 'camaro_19', cat: 'street', cls: 'C', modelKey: 'camaro_19', name: 'CHEVROLET CAMARO SS 2019', brand: 'CHEVROLET', model: 'CAMARO SS', price: 84000, tier: 1, bodyKit: 'stock',
+    tagline: '섀도우 그레이 · 6.2L V8 아메리칸 머슬', stats: { topSpeed: 66, accel: 64, grip: 66, boost: 64 }, accent: 0x111318, decal: null,
+    defaults: { body: 'black', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
     id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'APEX E-GT ELECTRIC', brand: 'APEX', model: 'E-GT ELECTRIC', price: 78000, tier: 2, bodyKit: 'stock',
     tagline: '딥 틸 · 일렉트릭 그랜드 투어러', stats: { topSpeed: 67, accel: 66, grip: 72, boost: 67 }, accent: 0x2ad8ff, decal: null,
     defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
@@ -248,6 +253,16 @@ export const CARS = [
     id: 'cc_rally', cat: 'street', cls: 'B', modelKey: 'cc_rally', name: 'CONCEPT RALLY-RAID', brand: 'CONCEPT', model: 'RALLY-RAID', price: 150000, tier: 2, bodyKit: 'stock',
     tagline: '그래파이트 · 올터레인 랠리 레이드', stats: { topSpeed: 75, accel: 73, grip: 79, boost: 75 }, accent: 0xffb020, decal: null,
     defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'bmw_m4', cat: 'street', cls: 'B', modelKey: 'bmw_m4', name: 'BMW M4 COMPETITION', brand: 'BMW', model: 'M4 COMPETITION', price: 280000, tier: 2, bodyKit: 'stock',
+    tagline: '알파인 화이트 · M 트윈터보 6기통 쿠페', stats: { topSpeed: 79, accel: 78, grip: 82, boost: 79 }, accent: 0x111318, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'dg_macan', cat: 'street', cls: 'B', modelKey: 'dg_macan', name: 'PORSCHE MACAN 2022', brand: 'PORSCHE', model: 'MACAN 2022', price: 210000, tier: 2, bodyKit: 'stock',
+    tagline: '크림슨 레드 · 퍼포먼스 SUV', stats: { topSpeed: 75, accel: 73, grip: 80, boost: 76 }, accent: 0x111318, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
     id: 'dg_gt43', cat: 'street', cls: 'B', modelKey: 'dg_gt43', name: 'MERCEDES-AMG GT 43 4-DOOR', brand: 'MERCEDES-AMG', model: 'GT 43 4-DOOR', price: 240000, tier: 2, bodyKit: 'stock',

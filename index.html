@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=12" />
+<link rel="stylesheet" href="css/style.css?v=13" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -211,10 +211,13 @@
   <section id="frontTitle" class="front-title hidden" aria-label="메인 타이틀">
     <button class="ft-settings" id="ftSettings" type="button" aria-label="설정">⚙ 설정</button>
     <div class="ft-center">
-      <div class="ft-slash" aria-hidden="true">///</div>
-      <h1 class="ft-logo">APEX <b>RACING</b></h1>
+      <div class="ft-kicker"><span>EST. 2026</span><i></i><span>PRIVATE MOTORSPORT</span></div>
+      <div class="ft-lockup">
+        <div class="ft-slash" aria-hidden="true">///</div>
+        <h1 class="ft-logo"><span class="ft-l1">APEX</span> <b class="ft-l2">RACING</b></h1>
+      </div>
       <p class="ft-tag">3D WEBGL ARCADE RACING · DRIFT · F1 · STREET</p>
-      <div class="ft-tap" id="ftStart" role="button" tabindex="0"><span>게임 시작 ▶</span><em>화면을 터치하여 시작 · ENTER</em></div>
+      <div class="ft-tap" id="ftStart" role="button" tabindex="0"><span>게임 시작 <i>▶</i></span><em>화면을 터치하여 시작 · ENTER</em></div>
     </div>
     <div class="ft-foot">© APEX RACING · 3D WEBGL ARCADE RACING</div>
   </section>
@@ -417,7 +420,6 @@
             <button class="seg-btn" data-ctrl="gyro" type="button">기울이기 자이로</button>
           </div>
         </div>
-        <button class="btn" id="setXmas" type="button">🎄 크리스마스 가라지 테마 · OFF</button>
         <button class="btn" id="setTouch" type="button">터치 컨트롤 · 자동</button>
         <button class="btn pad-set-btn" id="setPad" type="button">📱 스마트폰 패드 (APEX PAD)</button>
         <button class="btn" id="setCredits" type="button">모델 출처 · 크레딧</button>
@@ -923,6 +925,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=12"></script>
+<script type="module" src="js/game.js?v=13"></script>
 </body>
 </html>

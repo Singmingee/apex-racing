@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=12';
-import { IS_IOS } from './util.js?v=12';
+import { MODEL_DB } from './modeldb.js?v=13';
+import { IS_IOS } from './util.js?v=13';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -267,7 +267,10 @@ function splitMergedWheels(inst, group, boxLocal) {
     const pos = geo.attributes.position;
     const idxAttr = geo.index;
     const triCount = idxAttr ? idxAttr.count / 3 : pos.count / 3;
+    // v12: two separate transforms — geometry is rebuilt in INST-local space (child of inst, identity local),
+    // while triangle centroids are classified in GROUP-local space (handles yaw rotation + scale-normalised insts)
     const mat = new THREE.Matrix4().multiplyMatrices(invInst, o.matrixWorld);
+    const matG = new THREE.Matrix4().multiplyMatrices(invG, o.matrixWorld);
     // group triangles into 4 wheels by centroid quadrant in GROUP-local space
     const buckets = { FL: [], FR: [], RL: [], RR: [] };
     const v = new THREE.Vector3();
@@ -275,7 +278,7 @@ function splitMergedWheels(inst, group, boxLocal) {
     for (let t = 0; t < triCount; t++) {
       const ia = gi ? gi[t * 3] : t * 3, ib = gi ? gi[t * 3 + 1] : t * 3 + 1, ic = gi ? gi[t * 3 + 2] : t * 3 + 2;
       let x = 0, y = 0, z = 0;
-      for (const ii of [ia, ib, ic]) { v.fromBufferAttribute(pos, ii).applyMatrix4(mat).applyMatrix4(invG); x += v.x; y += v.y; z += v.z; }
+      for (const ii of [ia, ib, ic]) { v.fromBufferAttribute(pos, ii).applyMatrix4(matG); x += v.x; y += v.y; z += v.z; }
       x /= 3; y /= 3; z /= 3;
       const q = (z > ctr.z ? 'F' : 'R') + (x > ctr.x ? 'L' : 'R');
       buckets[q].push(t);
@@ -295,14 +298,24 @@ function splitMergedWheels(inst, group, boxLocal) {
         }
       }
       const ng = new THREE.BufferGeometry();
+      // v12: dequantize attributes (KHR_mesh_quantization / normalized int16) into real Float32 values —
+      // copying raw quantized arrays into Float32 corrupted the split wheels (the v11 rescue blocker).
       for (const [an, attr] of Object.entries(geo.attributes)) {
         const itemSize = attr.itemSize;
         const arr = new Float32Array(order.length * itemSize);
+        const isNorm = !!attr.normalized || !(attr.array instanceof Float32Array);
         for (let i = 0; i < order.length; i++) {
           const oi = order[i];
-          for (let k = 0; k < itemSize; k++) arr[i * itemSize + k] = attr.array[oi * itemSize + k];
+          if (isNorm && attr.getX) {
+            arr[i * itemSize] = attr.getX(oi);
+            if (itemSize > 1) arr[i * itemSize + 1] = attr.getY(oi);
+            if (itemSize > 2) arr[i * itemSize + 2] = attr.getZ(oi);
+            if (itemSize > 3) arr[i * itemSize + 3] = attr.getW(oi);
+          } else {
+            for (let k = 0; k < itemSize; k++) arr[i * itemSize + k] = attr.array[oi * itemSize + k];
+          }
         }
-        ng.setAttribute(an, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
+        ng.setAttribute(an, new THREE.BufferAttribute(arr, itemSize));
       }
       if (mat.elements.some((e, i) => Math.abs(e - (i % 5 === 0 ? 1 : 0)) > 1e-5)) ng.applyMatrix4(mat);
       ng.setIndex(newIdx);
@@ -629,29 +642,54 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
           const sideSign = w.pivot.position.x >= 0 ? 1 : -1;      // +X = driver's left
           const stockHidden = spin.children.slice();
           for (const ch of stockHidden) ch.visible = false;
-          const g = new THREE.Group();
-          const tireGeo = new THREE.CylinderGeometry(R, R, width, 24, 1, false);
-          tireGeo.rotateZ(Math.PI / 2); tireGeo.__wheelInst = true;
-          const tireMat = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.95, metalness: 0.02 });
+          const g = new THREE.Group(); g.__wheelInst = true;
+          const wTire = Math.max(0.16, Math.min(0.30, width));
+          const tireMat = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.92, metalness: 0.02 });
           tireMat.__wheelInst = true;
+          // v12: open-ended tyre barrel (NO solid caps — the spoked alloy face & sidewall rings stay visible)
+          const tireGeo = new THREE.CylinderGeometry(R, R, wTire, 32, 1, true);
+          tireGeo.rotateZ(Math.PI / 2); tireGeo.__wheelInst = true;
           g.add(new THREE.Mesh(tireGeo, tireMat));
+          // rubber sidewall rings on both faces (hole = alloy radius) — realistic tyre profile
+          const rimR = R * 0.70;
+          const wallGeo = new THREE.RingGeometry(rimR * 0.95, R * 0.995, 32);
+          wallGeo.rotateY(Math.PI / 2); wallGeo.__wheelInst = true;
+          const wallMat = new THREE.MeshStandardMaterial({ color: 0x111319, roughness: 0.88, metalness: 0.04, side: THREE.DoubleSide });
+          wallMat.__wheelInst = true;
+          for (const sx of [-1, 1]) {
+            const ring = new THREE.Mesh(wallGeo, wallMat);
+            ring.position.x = sx * (wTire * 0.5 - 0.002);
+            g.add(ring);
+          }
+          // dark inner barrel + brake disc so the wheel never looks see-through
+          const barrelGeo = new THREE.CylinderGeometry(R * 0.66, R * 0.66, wTire * 0.86, 20, 1, true); barrelGeo.rotateZ(Math.PI / 2); barrelGeo.__wheelInst = true;
+          const barrelMat = new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.85, metalness: 0.2, side: THREE.BackSide }); barrelMat.__wheelInst = true;
+          g.add(new THREE.Mesh(barrelGeo, barrelMat));
+          const discGeo = new THREE.CylinderGeometry(R * 0.52, R * 0.52, 0.028, 24); discGeo.rotateZ(Math.PI / 2); discGeo.__wheelInst = true;
+          const discMat = new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.42, metalness: 0.85 }); discMat.__wheelInst = true;
+          const disc = new THREE.Mesh(discGeo, discMat); disc.position.x = -sideSign * 0.02; g.add(disc);
+          // v12 OEM alloy face — all 8 dream-car-garage packs share: X axis, outer face at x=0, body extends to -X
           const rim = src.clone(true);
           const rbox = new THREE.Box3().setFromObject(rim);
           const rsize = rbox.getSize(new THREE.Vector3());
           const rRad = Math.max(rsize.y, rsize.z) * 0.5 || 0.27;
-          const sc = (R * 0.64) / rRad;
+          const sc = (rimR / rRad) * 1.02;
           const mats = [];
           rim.traverse((o) => {
             if (!o.isMesh) return;
+            o.frustumCulled = true;
             const ms = Array.isArray(o.material) ? o.material : [o.material];
             const cl = ms.map((mm) => {
               if (!mm) return mm;
               const c = mm.clone(); c.__wheelInst = true;
-              const dark = /black|rubber|tire|tyre|disc|dark|plastic|trim/i.test(String(mm.name || ''));
+              if ('transmission' in c && c.transmission > 0) { c.transmission = 0; c.transparent = false; c.opacity = 1; }
+              const dark = /black|rubber|tire|tyre|disc|dark|plastic|trim|mirror|glass|lens|badge/i.test(String(mm.name || ''));
               if (c.color && !dark) c.color.setHex(curRim);
-              if ('metalness' in c) c.metalness = Math.max(c.metalness ?? 0.6, 0.55);
-              if ('roughness' in c) c.roughness = Math.min(c.roughness ?? 0.4, 0.46);
-              if (c.envMap !== undefined && envMap) { c.envMap = envMap; c.envMapIntensity = 1.1; }
+              if ('metalness' in c) c.metalness = dark ? Math.min(c.metalness ?? 0.3, 0.35) : Math.max(c.metalness ?? 0.6, 0.82);
+              if ('roughness' in c) c.roughness = dark ? Math.max(c.roughness ?? 0.5, 0.52) : Math.min(c.roughness ?? 0.4, 0.30);
+              if (c.envMap !== undefined && envMap) { c.envMap = envMap; c.envMapIntensity = 1.25; }
+              c.side = THREE.DoubleSide;
+              c.needsUpdate = true;
               mats.push(c); return c;
             });
             o.material = Array.isArray(o.material) ? cl : cl[0];
@@ -659,9 +697,9 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
           const rimWrap = new THREE.Group();
           rimWrap.add(rim);
           rimWrap.scale.setScalar(sc);
-          // OEM rim geometry: hub at origin, outer face at x=0, extends to -X (inward)
-          if (sideSign > 0) rimWrap.position.x = width * 0.48;
-          else { rimWrap.rotation.y = Math.PI; rimWrap.position.x = -width * 0.48; }
+          // alloy face flush with the outer tyre sidewall, body reaching inward
+          if (sideSign > 0) { rimWrap.position.x = wTire * 0.5 - 0.004; }
+          else { rimWrap.rotation.y = Math.PI; rimWrap.position.x = -(wTire * 0.5 - 0.004); }
           g.add(rimWrap);
           spin.add(g);
           wheelMounts.push({ spin, group: g, mats, stockHidden });

@@ -1,20 +1,20 @@
-// APEX RACING v11 — 3D HANGAR showroom (home / shop / garage / tuning backdrop)
-// * Real .glb hangar stage (devvinish/ai-parabellum-game "SCI FI HANGAR" by Kerem Kavalci, CC BY 4.0) over the dark mirror floor.
-// * Limited-time CHRISTMAS GARAGE theme (2026-12-20 → 2026-12-31, auto-reverts 2027-01-01; optional Settings toggle):
-//   decorated tree, twinkling fairy lights, gift boxes, gently falling snow, warm gold / crimson / emerald rim lighting.
-// * MULTI-SHOT CINEMATIC SHOWROOM CAMERA: hero front 3/4 push-in → hood/roof flyover → low wheel-to-taillight pan → rear 3/4,
-//   with gentle blended cross-cuts, immediately yielding to manual drag / wheel orbit.
-// * v11 loading fix: the previous car stays visible (dimmed) while the next .glb streams in — a sleek centered loading ring +
-//   % overlay sits on the turntable, then the new car eases/slides in. Stale loads (fast clicking) are cancelled by token.
+// APEX RACING v12 — luxury architectural studio showroom (home / shop / garage / tuning backdrop)
+// * Pure luxury automotive-studio aesthetic: wide flat dark satin-concrete floor with a soft mirror reflection,
+//   overhead linear softbox light strips, dark ribbed perimeter architecture with cool-white light slits and an
+//   "APEX RACING" wall feature — ZERO pedestal/bowl clipping, ZERO festive colour cast.
+// * SINGLE-CAR INVARIANT: every car lives inside ONE dedicated `carSlot` Group. Mounting a car unconditionally
+//   purges (scene-remove + dispose) EVERY previous child first — rapid car clicks in SHOP can never stack cars.
+// * CALM CINEMATIC CAMERA on HOME only: one continuous, silky 26-second orbit (3 eased 8–9 s sweeps, no cuts).
+//   In SHOP / GARAGE / TUNE the scene switches to `inspect` mode: a steady 3/4 view with manual drag / wheel /
+//   pinch control and NO auto-return while inspecting.
+// * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
+//   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=12';
-import { getLoadProgress, preloadModel } from './models.js?v=12';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=12';
-import { clamp, damp, IS_IOS } from './util.js?v=12';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=13';
+import { getLoadProgress, preloadModel } from './models.js?v=13';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=13';
+import { clamp, IS_IOS } from './util.js?v=13';
 
-const MIRROR_HEAVY = false;
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 
 function canvasTex(w, h, draw, opts = {}) {
@@ -33,22 +33,25 @@ function canvasTex(w, h, draw, opts = {}) {
   return t;
 }
 
+// dark polished satin-concrete / obsidian studio floor
 function floorTex() {
   return canvasTex(1024, 1024, (ctx, w, h) => {
-    ctx.fillStyle = '#080b12'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#0a0d14'; ctx.fillRect(0, 0, w, h);
     const rnd = (() => { let s = 91; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
     const n = 4, sz = w / n;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const v = 10 + Math.floor(rnd() * 10);
-      ctx.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
-      ctx.fillRect(i * sz + 1, j * sz + 1, sz - 2, sz - 2);
+      const v = 11 + Math.floor(rnd() * 9);
+      ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+      ctx.fillRect(i * sz + 1.5, j * sz + 1.5, sz - 3, sz - 3);
     }
-    for (let i = 0; i < 900; i++) {
-      const v = 30 + Math.floor(rnd() * 90);
-      ctx.fillStyle = `rgba(${v},${v + 6},${v + 14},${0.025 + rnd() * 0.04})`;
-      ctx.beginPath(); ctx.arc(rnd() * w, rnd() * h, 2 + rnd() * 16, 0, Math.PI * 2); ctx.fill();
+    // subtle polished aggregate haze
+    for (let i = 0; i < 700; i++) {
+      const v = 40 + Math.floor(rnd() * 90);
+      ctx.fillStyle = `rgba(${v},${v + 5},${v + 12},${0.018 + rnd() * 0.028})`;
+      ctx.beginPath(); ctx.arc(rnd() * w, rnd() * h, 3 + rnd() * 22, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(120,140,170,0.16)'; ctx.lineWidth = 3;
+    // hairline slab joints
+    ctx.strokeStyle = 'rgba(150,172,210,0.13)'; ctx.lineWidth = 2.4;
     for (let i = 0; i <= n; i++) {
       ctx.beginPath(); ctx.moveTo(i * sz, 0); ctx.lineTo(i * sz, h); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i * sz); ctx.lineTo(w, i * sz); ctx.stroke();
@@ -56,260 +59,223 @@ function floorTex() {
   }, { repeat: [3, 3], aniso: 8 });
 }
 
-function softboxTex() {
-  return canvasTex(256, 64, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#f4f8ff'); g.addColorStop(1, '#cfd8ea');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    const lip = ctx.createLinearGradient(0, 0, w, 0);
-    lip.addColorStop(0, 'rgba(0,0,0,0.45)'); lip.addColorStop(0.12, 'rgba(0,0,0,0)'); lip.addColorStop(0.88, 'rgba(0,0,0,0)'); lip.addColorStop(1, 'rgba(0,0,0,0.45)');
-    ctx.fillStyle = lip; ctx.fillRect(0, 0, w, h);
-  });
-}
 function softShadowTex() {
   return canvasTex(256, 256, (ctx, w, h) => {
     const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(0.42, 'rgba(0,0,0,0.55)'); g.addColorStop(0.78, 'rgba(0,0,0,0.16)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(0,0,0,0.92)'); g.addColorStop(0.42, 'rgba(0,0,0,0.6)'); g.addColorStop(0.78, 'rgba(0,0,0,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   });
 }
-
-// ---- hangar environment GLB (loaded once, cached) ----
-const envCache = { loading: null, gltf: null };
-function loadHangar() {
-  if (envCache.gltf) return Promise.resolve(envCache.gltf);
-  if (envCache.loading) return envCache.loading;
-  envCache.loading = new Promise((resolve, reject) => {
-    const ld = new GLTFLoader();
-    ld.setMeshoptDecoder(MeshoptDecoder);
-    ld.load('assets/models/env/hangar.glb', (gltf) => { envCache.gltf = gltf; resolve(gltf); }, undefined, (e) => { envCache.loading = null; reject(e); });
+function softGlowTex() {
+  return canvasTex(128, 128, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(230,240,255,0.5)'); g.addColorStop(1, 'rgba(210,228,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   });
-  return envCache.loading;
+}
+function brandWallTex() {
+  return canvasTex(1024, 224, (ctx, w, h) => {
+    ctx.fillStyle = '#070a11'; ctx.fillRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(190,214,255,0.10)'); g.addColorStop(0.5, 'rgba(190,214,255,0.02)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(92, h * 0.58);
+    ctx.transform(1, 0, -0.16, 1, 0, 0);
+    ctx.font = `italic 900 118px ${FONT}`; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#dfe9ff'; ctx.shadowColor = 'rgba(140,190,255,0.45)'; ctx.shadowBlur = 26;
+    ctx.fillText('/// APEX', 0, 0);
+    const tw = ctx.measureText('/// APEX').width;
+    ctx.fillStyle = '#ffb23a';
+    ctx.fillText('RACING', tw + 34, 0);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(216,180,119,0.85)'; ctx.fillRect(92, h * 0.80, w * 0.46, 3);
+    ctx.font = `700 24px ${FONT}`; ctx.fillStyle = 'rgba(178,198,228,0.75)'; ctx.letterSpacing = '10px';
+    ctx.fillText('PRIVATE AUTOMOTIVE STUDIO · EST. 2026', 96, h * 0.90);
+  }, { redrawOnFonts: true, aniso: 8 });
 }
 
-// ---- Christmas date gate: active 2026-12-20 → 2026-12-31 (auto reverts 2027-01-01) ----
-export function christmasDateActive(now = new Date()) {
-  const y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate();
-  return (y === 2026 && m === 12 && d >= 20 && d <= 31);
-}
-export function christmasEnabled() {
-  try {
-    const pref = localStorage.getItem('apex.xmas.theme');
-    if (pref === 'off') return false;
-    if (pref === 'on') return christmasDateActive();
-  } catch (e) {}
-  return christmasDateActive();
-}
+export function christmasDateActive() { return false; }
+export function christmasEnabled() { return false; }
 
 export function createShowroom(renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05070c);
+  scene.fog = new THREE.Fog(0x06080e, 20, 54);
   const envMap = getCarEnvMap();
   if (envMap) scene.environment = envMap;
 
-  const camera = new THREE.PerspectiveCamera(36, 4 / 3, 0.05, 160);
+  const camera = new THREE.PerspectiveCamera(34, 4 / 3, 0.05, 160);
   camera.position.set(6, 1.5, 4);
 
   const disposables = [];
   const track = (o) => { disposables.push(o); return o; };
+  const studio = new THREE.Group();
+  studio.name = 'studio';
+  scene.add(studio);
 
-  // ---------------- lighting ----------------
-  const hemi = new THREE.HemisphereLight(0x8fa6cc, 0x0a0c12, 0.46); scene.add(hemi);
-  const key = new THREE.SpotLight(0xffffff, 440, 36, 0.62, 0.72, 1.7);
-  key.position.set(4.2, 7.6, 4.6); key.target.position.set(0, 0.45, 0); scene.add(key); scene.add(key.target);
-  const rimA = new THREE.SpotLight(0x35c8ff, 380, 32, 0.7, 0.8, 1.6);
-  rimA.position.set(-5.6, 3.4, -4.4); rimA.target.position.set(0, 0.55, 0); scene.add(rimA); scene.add(rimA.target);
-  const rimB = new THREE.SpotLight(0xffa63c, 320, 32, 0.75, 0.85, 1.6);
-  rimB.position.set(5.4, 2.6, -5.2); rimB.target.position.set(0, 0.5, 0); scene.add(rimB); scene.add(rimB.target);
-  const fill = new THREE.SpotLight(0xbcd4ff, 160, 32, 0.7, 0.9, 1.8);
-  fill.position.set(-4.8, 4.4, 5.2); fill.target.position.set(0, 0.6, 0); scene.add(fill); scene.add(fill.target);
-  const spotLights = [{ sp: key, base: 440 }, { sp: rimA, base: 380 }, { sp: rimB, base: 320 }, { sp: fill, base: 160 }];
-  const THEMES = {
-    standard: { hemiS: 0x8fa6cc, hemiG: 0x0a0c12, rimA: 0x35c8ff, rimB: 0xffa63c, fill: 0xbcd4ff, key: 0xffffff, ring: 0x6fdcff, ring2: 0xffb14a, band: 0.55 },
-    christmas: { hemiS: 0xd8c0a8, hemiG: 0x140c0c, rimA: 0x35d27a, rimB: 0xff3a44, fill: 0xffd27a, key: 0xfff0d8, ring: 0x39e07d, ring2: 0xffcc55, band: 0.72 },
-  };
-  let themeName = 'standard';
+  // ---------------- lighting: neutral luxury automotive studio (no festive colour cast) ----------------
+  const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x0a0c12, 0.55); studio.add(hemi);
+  const key = new THREE.SpotLight(0xffffff, 520, 42, 0.70, 0.90, 1.65);
+  key.position.set(3.6, 7.2, 4.4); key.target.position.set(0, 0.5, 0); studio.add(key); studio.add(key.target);
+  const top = new THREE.SpotLight(0xf2f6ff, 300, 42, 0.80, 0.95, 1.65);
+  top.position.set(0, 8.4, -0.6); top.target.position.set(0, 0.5, 0); studio.add(top); studio.add(top.target);
+  const rimA = new THREE.SpotLight(0xcfe0ff, 340, 38, 0.75, 0.90, 1.65);
+  rimA.position.set(-5.4, 3.2, -4.8); rimA.target.position.set(0, 0.55, 0); studio.add(rimA); studio.add(rimA.target);
+  const rimB = new THREE.SpotLight(0xffe6c8, 230, 38, 0.80, 0.90, 1.65);
+  rimB.position.set(5.0, 2.6, -5.2); rimB.target.position.set(0, 0.55, 0); studio.add(rimB); studio.add(rimB.target);
+  const fill = new THREE.SpotLight(0xd8e4ff, 150, 38, 0.75, 0.95, 1.85);
+  fill.position.set(-4.4, 3.8, 4.8); fill.target.position.set(0, 0.6, 0); studio.add(fill); studio.add(fill.target);
+  const spotLights = [{ sp: key, base: 520 }, { sp: top, base: 300 }, { sp: rimA, base: 340 }, { sp: rimB, base: 230 }, { sp: fill, base: 150 }];
 
-  // ---------------- dark studio architecture (mirror floor stays — hangar rises around it) ----------------
-  const voidMat = track(new THREE.MeshBasicMaterial({ color: 0x030409 }));
-  const voidPlane = new THREE.Mesh(track(new THREE.PlaneGeometry(70, 70)), voidMat);
-  voidPlane.rotation.x = -Math.PI / 2; voidPlane.position.y = -6.5; scene.add(voidPlane);
+  // ---------------- floor: wide flat satin-concrete slab with a soft car reflection ----------------
+  const deepMat = track(new THREE.MeshBasicMaterial({ color: 0x03050a }));
+  const deep = new THREE.Mesh(track(new THREE.CircleGeometry(48, 48)), deepMat);
+  deep.rotation.x = -Math.PI / 2; deep.position.y = -4.2; studio.add(deep);
 
-  const floorMat = track(new THREE.MeshBasicMaterial({ map: track(floorTex()), color: 0x2c384a, transparent: true, opacity: 0.42, depthWrite: false }));
-  const floor = new THREE.Mesh(track(new THREE.PlaneGeometry(40, 40)), floorMat);
-  floor.rotation.x = -Math.PI / 2; floor.position.y = 0.012; floor.renderOrder = 2; scene.add(floor);
-
-  const cyMat = track(new THREE.MeshBasicMaterial({ color: 0x070a12, side: THREE.BackSide }));
-  const cy = new THREE.Mesh(track(new THREE.CylinderGeometry(18, 18, 16, 48, 1, true)), cyMat);
-  cy.position.y = 5; scene.add(cy);
-
-  const bandTex = track(canvasTex(1024, 64, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, 'rgba(60,120,180,0)'); g.addColorStop(0.48, 'rgba(70,150,220,0.55)'); g.addColorStop(0.52, 'rgba(255,170,80,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  const floorT = track(floorTex());
+  const floorMat = track(new THREE.MeshStandardMaterial({
+    map: floorT, color: 0xaebbd0, roughness: 0.30, metalness: 0.52,
+    envMap: envMap || null, envMapIntensity: 0.95,
+    transparent: true, opacity: 0.74, depthWrite: false,
   }));
-  const bandMat = track(new THREE.MeshBasicMaterial({ map: bandTex, transparent: true, opacity: 0.5, side: THREE.BackSide, depthWrite: false }));
-  const band = new THREE.Mesh(track(new THREE.CylinderGeometry(17.4, 17.4, 2.8, 48, 1, true)), bandMat);
-  band.position.y = 2.6; scene.add(band);
+  const floor = new THREE.Mesh(track(new THREE.CircleGeometry(30, 72)), floorMat);
+  floor.rotation.x = -Math.PI / 2; floor.position.y = 0.012; floor.renderOrder = 2; studio.add(floor);
 
-  const sbTex = track(softboxTex());
-  const sbMat = track(new THREE.MeshBasicMaterial({ map: sbTex, toneMapped: false, transparent: true, opacity: 0.85 }));
-  for (const [x, z, w, d, rot] of [[0, 0, 5.6, 2.0, 0], [-4.6, -3.2, 4.4, 1.7, 0.5], [4.8, -2.6, 4.4, 1.7, -0.5], [0, 4.6, 5.0, 1.6, 0]]) {
-    const sb = new THREE.Mesh(track(new THREE.BoxGeometry(w, 0.08, d)), sbMat);
-    sb.position.set(x, 7.4, z); sb.rotation.y = rot; scene.add(sb);
+  // subtle inlaid floor rings (champagne / cool silver) — thin, architectural, never neon
+  const inlayMat = track(new THREE.MeshBasicMaterial({ color: 0xd9b77c, transparent: true, opacity: 0.62 }));
+  const inlay = new THREE.Mesh(track(new THREE.RingGeometry(3.58, 3.635, 128)), inlayMat);
+  inlay.rotation.x = -Math.PI / 2; inlay.position.y = 0.016; inlay.renderOrder = 3; studio.add(inlay);
+  const inlay2Mat = track(new THREE.MeshBasicMaterial({ color: 0xbcd0ee, transparent: true, opacity: 0.22 }));
+  const inlay2 = new THREE.Mesh(track(new THREE.RingGeometry(6.1, 6.135, 128)), inlay2Mat);
+  inlay2.rotation.x = -Math.PI / 2; inlay2.position.y = 0.016; inlay2.renderOrder = 3; studio.add(inlay2);
+  const spokeMat = track(new THREE.MeshBasicMaterial({ color: 0x9fb6da, transparent: true, opacity: 0.16 }));
+  const spokeGeo = track(new THREE.BoxGeometry(0.03, 0.005, 2.5));
+  for (let k = 0; k < 4; k++) {
+    const sp = new THREE.Mesh(spokeGeo, spokeMat);
+    const a = k * Math.PI / 2 + Math.PI / 4;
+    sp.position.set(Math.sin(a) * 4.85, 0.018, Math.cos(a) * 4.85);
+    sp.rotation.y = a; sp.renderOrder = 3; studio.add(sp);
   }
 
-  const ringMat = track(new THREE.MeshBasicMaterial({ color: 0x6fdcff, transparent: true, opacity: 0.55 }));
-  const ring = new THREE.Mesh(track(new THREE.TorusGeometry(3.35, 0.016, 8, 120)), ringMat);
-  ring.rotation.x = Math.PI / 2; ring.position.y = 0.026; ring.renderOrder = 3; scene.add(ring);
-  const ring2Mat = track(new THREE.MeshBasicMaterial({ color: 0xffb14a, transparent: true, opacity: 0.35 }));
-  const ring2 = new THREE.Mesh(track(new THREE.TorusGeometry(4.1, 0.012, 8, 120)), ring2Mat);
-  ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.02; ring2.renderOrder = 3; scene.add(ring2);
+  // ---------------- architecture: curved dark ribbed showroom wall + light slits + columns ----------------
+  const wallMat = track(new THREE.MeshBasicMaterial({ color: 0x090c14, side: THREE.BackSide, fog: true }));
+  const wall = new THREE.Mesh(track(new THREE.CylinderGeometry(18.5, 18.5, 15, 72, 1, true)), wallMat);
+  wall.position.y = 5.4; studio.add(wall);
+  const capMat = track(new THREE.MeshBasicMaterial({ color: 0x05070c, side: THREE.DoubleSide }));
+  const cap = new THREE.Mesh(track(new THREE.CircleGeometry(18.6, 48)), capMat);
+  cap.rotation.x = Math.PI / 2; cap.position.y = 12.6; studio.add(cap);
 
-  const carShadowMat = track(new THREE.MeshBasicMaterial({ map: track(softShadowTex()), transparent: true, opacity: 0.85, depthWrite: false }));
-  const carShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(3.6, 6.4)), carShadowMat);
-  carShadow.rotation.x = -Math.PI / 2; carShadow.position.y = 0.022; carShadow.renderOrder = 3; scene.add(carShadow);
-
-  // ---------------- v11 real 3D HANGAR environment stage ----------------
-  let hangarGroup = null, hangarMats = [];
-  loadHangar().then((gltf) => {
-    try {
-      const inst = gltf.scene.clone(true);
-      // the source hangar carries a 213k-triangle surface-detail plane; the 16k-triangle base structure is the stage we need
-      const rm = [];
-      inst.traverse((o) => { if (o.isMesh && /Details_Cevre/i.test(o.name || '')) rm.push(o); });
-      for (const o of rm) if (o.parent) o.parent.remove(o);
-      inst.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(inst);
-      const size = box.getSize(new THREE.Vector3());
-      const ctr = box.getCenter(new THREE.Vector3());
-      const s = 9.6 / Math.max(size.x, size.z);       // hangar deck ~9.6 m across (frames the 4.6 m hero car)
-      const wrap = new THREE.Group();
-      wrap.add(inst);
-      inst.position.set(-ctr.x, -ctr.y, -ctr.z);        // center at origin
-      wrap.scale.setScalar(s);
-      wrap.position.y = -box.max.y * s - 0.14;          // deck top sits slightly below the glass floor (car wheels rest ON it)
-      wrap.rotation.y = Math.PI * 0.25;
-      inst.traverse((o) => {
-        if (!o.isMesh) return;
-        const ms = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of ms) {
-          if (!m) continue;
-          m.envMap = envMap; if ('envMapIntensity' in m) m.envMapIntensity = 0.85;
-          if (m.emissive) { m.emissiveIntensity = Math.max(m.emissiveIntensity || 0, 1.15); }
-          hangarMats.push(m);
-        }
-      });
-      hangarGroup = wrap;
-      scene.add(wrap);
-    } catch (e) {}
-  }).catch(() => {});
-
-  // ---------------- v11 Christmas garage props (tree / gifts / fairy lights / snow) ----------------
-  const xmas = new THREE.Group();
-  xmas.visible = false; scene.add(xmas);
-  let fairyLights = [], fairyBase = [], snowPts = null, snowVel = null, starMesh = null, xmasTrees = [];
-  (function buildChristmas() {
-    const g = new THREE.Group();
-    // decorated tree (layered cones + trunk + star + baubles)
-    function makeTree(x, z, sc, rot) {
-      const t = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * sc, 0.12 * sc, 0.55 * sc, 10), new THREE.MeshLambertMaterial({ color: 0x4a2e1a }));
-      trunk.position.y = 0.27 * sc; t.add(trunk);
-      const green = [0x0f6b3a, 0x0c5a30, 0x0a4a28];
-      for (let i = 0; i < 3; i++) {
-        const r = (0.72 - i * 0.17) * sc, h = 0.78 * sc;
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 14), new THREE.MeshStandardMaterial({ color: green[i], roughness: 0.82, metalness: 0.05, emissive: 0x062a14, emissiveIntensity: 0.5 }));
-        cone.position.y = (0.55 + i * 0.42) * sc + h * 0.32; t.add(cone);
+  // perimeter fins (instanced) + cool-white LED slits on every third fin
+  {
+    const FIN = 48, R = 17.9;
+    const finGeo = track(new THREE.BoxGeometry(0.5, 11.4, 0.34));
+    const finMat = track(new THREE.MeshLambertMaterial({ color: 0x111724 }));
+    const fins = new THREE.InstancedMesh(finGeo, finMat, FIN);
+    const slitGeo = track(new THREE.BoxGeometry(0.06, 8.6, 0.12));
+    const slitMat = track(new THREE.MeshBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.34, fog: false }));
+    const slits = new THREE.InstancedMesh(slitGeo, slitMat, Math.ceil(FIN / 3));
+    const dummy = new THREE.Object3D();
+    let si = 0;
+    for (let i = 0; i < FIN; i++) {
+      const a = (i / FIN) * Math.PI * 2;
+      dummy.position.set(Math.sin(a) * R, 5.5, Math.cos(a) * R);
+      dummy.rotation.set(0, a, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      fins.setMatrixAt(i, dummy.matrix);
+      if (i % 3 === 0) {
+        dummy.position.set(Math.sin(a) * (R - 0.22), 5.1, Math.cos(a) * (R - 0.22));
+        dummy.updateMatrix(); slits.setMatrixAt(si++, dummy.matrix);
       }
-      // star
-      const starMat = new THREE.MeshBasicMaterial({ color: 0xffe27a });
-      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.13 * sc, 0), starMat);
-      star.position.y = 2.28 * sc; t.add(star);
-      // baubles
-      const cols = [0xff3a44, 0xffcc44, 0x3ad6ff, 0xff69b4, 0xffffff];
-      for (let i = 0; i < 14; i++) {
-        const a = i * 2.4, hh = (0.55 + (i % 3) * 0.4 + (i % 2) * 0.1) * sc;
-        const rr = (0.68 - (i % 3) * 0.16) * sc;
-        const b = new THREE.Mesh(new THREE.SphereGeometry(0.055 * sc, 8, 6), new THREE.MeshBasicMaterial({ color: cols[i % cols.length] }));
-        b.position.set(Math.cos(a) * rr, hh + 0.12 * sc, Math.sin(a) * rr); t.add(b);
-      }
-      t.position.set(x, 0, z); t.rotation.y = rot || 0; t.userData.star = star;
-      return t;
     }
-    const treeA = makeTree(-5.4, -3.9, 1.3, 0.3); g.add(treeA);
-    const treeB = makeTree(5.5, -4.0, 0.95, 1.2); g.add(treeB);
-    xmasTrees = [treeA, treeB];
-    starMesh = treeA.userData.star;
-    // gift boxes
-    const giftDefs = [
-      [-4.3, -2.9, 0.62, 0.46, 0.58, 0xd81f2a, 0xffd24a], [-4.85, -2.15, 0.44, 0.36, 0.44, 0x1f8f4a, 0xffffff],
-      [4.45, -3.0, 0.6, 0.42, 0.56, 0xffb020, 0xd81f2a], [4.95, -2.3, 0.42, 0.34, 0.42, 0x2a63d8, 0xffd24a],
-      [-4.4, 2.6, 0.5, 0.38, 0.48, 0x1f8f4a, 0xffd24a], [4.5, 2.5, 0.56, 0.42, 0.52, 0xd81f2a, 0xffffff],
+    fins.instanceMatrix.needsUpdate = true; slits.instanceMatrix.needsUpdate = true;
+    fins.frustumCulled = false; slits.frustumCulled = false;
+    studio.add(fins); studio.add(slits);
+  }
+  // horizontal cool light band around the perimeter
+  const bandMat = track(new THREE.MeshBasicMaterial({ color: 0x9dbbe4, transparent: true, opacity: 0.30, side: THREE.BackSide, fog: false }));
+  const band = new THREE.Mesh(track(new THREE.CylinderGeometry(17.5, 17.5, 0.09, 72, 1, true)), bandMat);
+  band.position.y = 2.35; studio.add(band);
+
+  // slender columns inside the hall (never between camera and car)
+  {
+    const colMat = track(new THREE.MeshLambertMaterial({ color: 0x141a26 }));
+    const colGeo = track(new THREE.BoxGeometry(0.34, 9.6, 0.34));
+    const stripMat = track(new THREE.MeshBasicMaterial({ color: 0xdce8ff, transparent: true, opacity: 0.30, fog: false }));
+    const stripGeo = track(new THREE.BoxGeometry(0.045, 7.6, 0.37));
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4 + Math.PI / 8;
+      const r = 11.6;
+      const col = new THREE.Mesh(colGeo, colMat);
+      col.position.set(Math.sin(a) * r, 4.8, Math.cos(a) * r); col.rotation.y = a; studio.add(col);
+      const st = new THREE.Mesh(stripGeo, stripMat);
+      st.position.set(Math.sin(a) * (r - 0.02), 4.4, Math.cos(a) * (r - 0.02)); st.rotation.y = a; studio.add(st);
+    }
+  }
+  // APEX RACING feature walls (two opposite brand panels)
+  {
+    const bwTex = track(brandWallTex());
+    const bwMat = track(new THREE.MeshBasicMaterial({ map: bwTex, transparent: false, fog: true }));
+    for (const a of [3.76, 0.62 + Math.PI / 2 + Math.PI]) {
+      const pn = new THREE.Mesh(track(new THREE.PlaneGeometry(8.6, 1.9)), bwMat);
+      const r = 17.2;
+      pn.position.set(Math.sin(a) * r, 3.35, Math.cos(a) * r);
+      pn.rotation.y = a + Math.PI;
+      studio.add(pn);
+    }
+  }
+  // overhead linear softbox fixtures + glow halos
+  {
+    const glowT = track(softGlowTex());
+    const barMat = track(new THREE.MeshBasicMaterial({ color: 0xf1f6ff, toneMapped: false, fog: false }));
+    const houseMat = track(new THREE.MeshBasicMaterial({ color: 0x0b0e15 }));
+    const fixtures = [
+      [0, 6.5, 0.3, 9.2, 0.40, 0],
+      [-3.3, 6.3, -3.6, 5.6, 0.30, 0.42],
+      [3.3, 6.3, -3.6, 5.6, 0.30, -0.42],
+      [0, 6.3, 5.0, 5.2, 0.30, 0],
     ];
-    for (const [x, z, w, h, d, col, rib] of giftDefs) {
-      const bg = new THREE.Group();
-      const bx = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.55, metalness: 0.15 }));
-      bx.position.y = h / 2; bg.add(bx);
-      const r1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.18, h * 1.02, d * 1.02), new THREE.MeshStandardMaterial({ color: rib, roughness: 0.4, metalness: 0.4 }));
-      r1.position.y = h / 2; bg.add(r1);
-      const r2 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.02, h * 1.02, d * 0.18), new THREE.MeshStandardMaterial({ color: rib, roughness: 0.4, metalness: 0.4 }));
-      r2.position.y = h / 2; bg.add(r2);
-      const bow = new THREE.Mesh(new THREE.TorusGeometry(w * 0.14, w * 0.045, 6, 12), new THREE.MeshStandardMaterial({ color: rib, roughness: 0.4, metalness: 0.4 }));
-      bow.rotation.x = Math.PI / 2; bow.position.y = h + 0.02; bg.add(bow);
-      bg.position.set(x, 0, z); bg.rotation.y = (x + z) * 0.7; g.add(bg);
+    for (const [x, y, z, w, d, rot] of fixtures) {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot;
+      const house = new THREE.Mesh(track(new THREE.BoxGeometry(w + 0.35, 0.22, d + 0.42)), houseMat);
+      house.position.y = 0.08; g.add(house);
+      const bar = new THREE.Mesh(track(new THREE.BoxGeometry(w, 0.05, d)), barMat);
+      g.add(bar);
+      const halo = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: glowT, transparent: true, opacity: 0.30, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+      halo.position.y = -0.28; halo.scale.set(w * 1.15, 2.1, 1); g.add(halo);
+      studio.add(g);
     }
-    // fairy lights — strings of twinkling bulbs around the hangar ring
-    const bulbGeo = new THREE.SphereGeometry(0.055, 6, 5);
-    const pal = [0xffd24a, 0xff3a44, 0x3ad6ff, 0x39e07d, 0xff7ad9, 0xffffff];
-    for (let k = 0; k < 3; k++) {
-      const R = 5.3 + k * 1.35, n = 30;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        const y = 2.6 + k * 1.15 + Math.sin(a * 5 + k) * 0.28;
-        const m = new THREE.MeshBasicMaterial({ color: pal[(i + k) % pal.length] });
-        const b = new THREE.Mesh(bulbGeo, m);
-        b.position.set(Math.cos(a) * R, y, Math.sin(a) * R);
-        g.add(b);
-        fairyLights.push({ mat: m, base: pal[(i + k) % pal.length], phase: i * 0.72 + k * 1.9 });
-      }
-    }
-    // gently falling snow particles
-    const SN = IS_IOS ? 150 : 420;
-    const pos = new Float32Array(SN * 3);
-    snowVel = new Float32Array(SN * 3);
-    for (let i = 0; i < SN; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 22; pos[i * 3 + 1] = Math.random() * 11; pos[i * 3 + 2] = (Math.random() - 0.5) * 22;
-      snowVel[i * 3] = (Math.random() - 0.5) * 0.32; snowVel[i * 3 + 1] = -(0.35 + Math.random() * 0.55); snowVel[i * 3 + 2] = (Math.random() - 0.5) * 0.32;
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const snowTex = canvasTex(32, 32, (ctx, w, h) => {
-      const rg = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-      rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.5, 'rgba(255,255,255,0.65)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
-    });
-    const sm = new THREE.PointsMaterial({ map: snowTex, color: 0xffffff, size: 0.16, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
-    snowPts = new THREE.Points(sg, sm); snowPts.frustumCulled = false;
-    g.add(snowPts);
-    xmas.add(g);
-  })();
+    // faint cool light pools on the floor from the overhead rig
+    const poolMat = track(new THREE.MeshBasicMaterial({ map: glowT, color: 0xcfe0ff, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const pool = new THREE.Mesh(track(new THREE.PlaneGeometry(16, 16)), poolMat);
+    pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.02, 0); pool.renderOrder = 3; studio.add(pool);
+  }
 
-  // ---------------- car instance + mirror reflection + LOADING TRANSITION (v11) ----------------
-  const CAR_Y = 0.16;   // wheels rest on top of the hangar deck
+  const carShadowMat = track(new THREE.MeshBasicMaterial({ map: track(softShadowTex()), transparent: true, opacity: 0.88, depthWrite: false }));
+  const carShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(3.8, 6.6)), carShadowMat);
+  carShadow.rotation.x = -Math.PI / 2; carShadow.position.y = 0.022; carShadow.renderOrder = 3; studio.add(carShadow);
+
+  // ---------------- SINGLE-CAR SLOT (all showroom cars live here — nothing else may) ----------------
+  const carSlot = new THREE.Group();
+  carSlot.name = 'carSlot';
+  scene.add(carSlot);
+  // WeakMap (NOT userData — Object3D.clone() JSON-stringifies userData, which would walk the whole car!)
+  const carRefs = new WeakMap();
+
+  // ---------------- car instance + mirror reflection + LOADING TRANSITION ----------------
+  const CAR_Y = 0.014;   // wheels rest directly on the flat studio floor
   let car = null, carId = null, carAppearance = null, carZoom = 1;
   let mirrorWrap = null, mirrorClone = null, mirrorMats = [];
-  let swap = null, swapOut = null, pulse = 0;
-  const SLIDE_OUT_DUR = 0.2, SLIDE_IN_DUR = 0.34;
+  let swap = null, pulse = 0;
+  const SLIDE_IN_DUR = 0.55;
   const fadedMats = [];
-  // v11 loading state: pending car while its GLB streams in (token cancels stale loads)
-  let pending = null;         // { appearance, token, dir, animate, startedAt }
+  // loading state: pending car while its GLB streams in (token cancels stale loads)
+  let pending = null;
   let loadToken = 0;
-  let loaderShown = false, loaderFrac = 0, loaderLabel = '';
+  let loaderShown = false, loaderFrac = 0;
   const loaderEl = () => (typeof document !== 'undefined' ? document.getElementById('showroomLoader') : null);
   function setLoaderUI(show, frac, label) {
     const el = loaderEl(); if (!el) return;
-    if (show) { el.classList.remove('hidden'); } else { el.classList.add('hidden'); }
+    if (show) el.classList.remove('hidden'); else el.classList.add('hidden');
     const bar = el.querySelector('.srl-fill');
     const pct = el.querySelector('#srlPct');
     const lb = el.querySelector('#srlLabel');
@@ -335,9 +301,8 @@ export function createShowroom(renderer) {
     disposeMirror();
     if (!source || !source.group) return;
     if (IS_IOS) return;   // v11 iOS Safari Jetsam guard: never double-render the car (no mirror clone on iOS/iPadOS)
-    // perf guard: the mirrored clone doubles triangle count — skip for very heavy chassis (keeps iPad Safari smooth)
     const heavy = source.isGLB && source.modelKey && source.tris > 140000;
-    if (heavy && !MIRROR_HEAVY) return;
+    if (heavy) return;
     const clone = source.group.clone(true);
     mirrorWrap = new THREE.Group();
     mirrorWrap.scale.set(1, -1, 1);
@@ -355,7 +320,7 @@ export function createShowroom(renderer) {
           const mm = m.clone();
           mm.__mirrorMat = true;
           mm.transparent = true;
-          mm.opacity = Math.min(0.56, (m.transparent ? m.opacity : 0.62) * 0.7 + 0.2);
+          mm.opacity = Math.min(0.24, (m.transparent ? m.opacity : 0.62) * 0.34 + 0.05);
           mm.depthWrite = false;
           mm.envMapIntensity = (m.envMapIntensity || 1) * 0.6;
           if (mm.color && m.color) mm.color.copy(m.color);
@@ -366,7 +331,6 @@ export function createShowroom(renderer) {
       }
       o.renderOrder = 1;
     });
-    clone.children.forEach((c) => { if (c.isMesh && c.geometry && c.geometry.type === 'PlaneGeometry') c.visible = false; });
     mirrorClone = clone;
     scene.add(mirrorWrap);
   }
@@ -404,22 +368,50 @@ export function createShowroom(renderer) {
     }
     fadedMats.length = 0;
   }
-  function disposeStage() {
-    unfadeAll();
-    disposeMirror();
-    if (swapOut) { scene.remove(swapOut.group); disposeCarModel(swapOut); swapOut = null; }
-    if (car) { scene.remove(car.group); disposeCarModel(car); car = null; }
-    swap = null;
+
+  function disposeObjectTree(obj) {
+    try {
+      obj.traverse((o) => {
+        if (o.geometry && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) {} }
+        if (o.material) {
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of ms) { if (m && m.dispose) { try { m.dispose(); } catch (e) {} } }
+        }
+      });
+    } catch (e) {}
   }
 
-  function buildAndPlace(appearance, enter, dir = 1, dur = SLIDE_IN_DUR, token) {
+  // HARD INVARIANT: empties the slot completely (remove + dispose), plus any stray showroom car groups.
+  function purgeSlot() {
+    unfadeAll();
+    disposeMirror();
+    for (const ch of [...carSlot.children]) {
+      carSlot.remove(ch);
+      const ref = carRefs.get(ch);
+      if (ref) { try { disposeCarModel(ref); } catch (e) {} carRefs.delete(ch); }
+      else { disposeObjectTree(ch); }
+    }
+    // defensive sweep: any previously-leaked car group tagged by us still attached directly to the scene
+    for (const ch of [...scene.children]) {
+      const ref = carRefs.get(ch);
+      if (ch !== carSlot && ref) {
+        scene.remove(ch);
+        try { disposeCarModel(ref); } catch (e) {}
+        carRefs.delete(ch);
+      }
+    }
+    car = null; swap = null;
+  }
+
+  function buildAndPlace(appearance, enter, dir = 1, dur = SLIDE_IN_DUR) {
+    purgeSlot();                            // ← unconditional: one car in the studio, ever
     carId = appearance.carId;
     carAppearance = { ...appearance };
     carZoom = appearance.kind === 'f1' ? 1.15 : 1.0;
     const built = buildAnyCar(appearance, {
       studio: true, roadPool: false, night: false,
       onReady: () => {
-        if (built !== car || token !== loadToken) return;   // stale load → ignore
+        if (built !== car || built.disposed) return;   // stale / replaced → ignore
         hideLoaderIfIdle();
         buildMirror(car); syncMirror();
         pulse = 1;
@@ -432,15 +424,14 @@ export function createShowroom(renderer) {
     if (built.headPool) built.headPool.visible = false;
     built.group.userData.basePos = built.group.position.clone();
     built.group.userData.baseScale = built.group.scale.clone();
-    car = built;
+    carRefs.set(built.group, built);
     if (enter) {
-      car.group.position.set(dir * 0.45, CAR_Y, -dir * 8.4);
-      car.group.scale.copy(car.group.userData.baseScale).multiplyScalar(0.9);
-      car.group.rotation.x = 0.06;
-      swap = { phase: 'in', t: 0, dir, outDur: SLIDE_OUT_DUR, inDur: dur };
-      pulse = 1;
+      built.group.position.set(dir * 0.5, CAR_Y, -dir * 6.8);
+      built.group.scale.copy(built.group.userData.baseScale).multiplyScalar(0.95);
     }
-    scene.add(car.group);
+    carSlot.add(built.group);
+    car = built;
+    if (enter) { swap = { t: 0, dur, dir }; pulse = 1; }
     spinAngle = 0;
   }
 
@@ -453,40 +444,34 @@ export function createShowroom(renderer) {
     if (!appearance) return;
     const dir = opts.dir || 1;
     // fast path: same car, only look change → live update (no reload)
-    if (!pending && !swap && car && carId === appearance.carId && !opts.force) {
+    if (car && carId === appearance.carId && !opts.force && !pending) {
       const prev = carAppearance || {};
-      const geomSame = prev.kind === appearance.kind && prev.neonId === appearance.neonId;
-      if (geomSame) { updateAppearance(appearance); return; }
+      if (prev.kind === appearance.kind && prev.neonId === appearance.neonId) { updateAppearance(appearance); return; }
     }
     const token = ++loadToken;
-    // If the requested model is already cached & ready, swap immediately (zero wait, no loader flash)
     const wantKey = appearance.modelKey;
     const curReady = car && car.ready && car.modelKey === wantKey && !opts.force && carId === appearance.carId;
-    if (curReady) { pending = null; setLoaderUI(false, 1, ''); if (opts.animate !== false && dir) { /* no-op */ } updateAppearance(appearance); return; }
-    // v11: keep the previous car visible while the next .glb streams in; show ring + % overlay
-    pending = { appearance: { ...appearance }, token, dir, animate: !!opts.animate && dir !== 0, outDur: opts.outDur || SLIDE_OUT_DUR, inDur: opts.inDur || SLIDE_IN_DUR };
+    if (curReady) { pending = null; setLoaderUI(false, 1, ''); updateAppearance(appearance); return; }
+    pending = { appearance: { ...appearance }, token, dir, animate: opts.animate !== false && dir !== 0, inDur: opts.inDur || SLIDE_IN_DUR };
     loaderFrac = 0;
     if (wantKey) {
       const cached = getLoadProgress(wantKey);
-      if (cached && cached.done) { /* cached glb resolves in microtask — still show slide-in */ }
-      else { try { preloadModel(wantKey); } catch (e) {} }   // actually kick off the GLB stream so progress % advances
+      if (!(cached && cached.done)) { try { preloadModel(wantKey); } catch (e) {} }
       setLoaderUI(true, cached && cached.done ? 1 : 0, opts.label || '');
+      if (!car) { /* nothing on stage yet → pumpPending mounts as soon as the glb resolves */ }
     } else {
+      // procedural car: mount right away (purges any previous car)
+      pending = null;
       setLoaderUI(false, 1, '');
-    }
-    if (!car) {
-      // nothing on stage yet → mount right away (loader overlay covers the empty pedestal)
-      const p = pending; pending = null;
-      buildAndPlace(p.appearance, p.animate, p.dir || 1, p.inDur, p.token);
+      buildAndPlace(appearance, !!opts.animate && dir !== 0, dir, SLIDE_IN_DUR);
     }
   }
 
-  // called every frame: watch the pending load, then run the slide-out/slide-in once ready
+  // called every frame: watch the pending load, then purge + mount the new car
   function pumpPending(dt) {
     if (!pending) return;
     const tok = pending.token;
     const app = pending.appearance;
-    // progress % of the pending GLB
     const pr = app.modelKey ? getLoadProgress(app.modelKey) : null;
     const targetFrac = pr ? (pr.done ? 1 : clamp(pr.frac || 0, 0, 0.96)) : 0;
     loaderFrac = loaderFrac + (targetFrac - loaderFrac) * Math.min(1, dt * 8);
@@ -499,33 +484,13 @@ export function createShowroom(renderer) {
         if (pct) pct.textContent = shown + '%';
       }
     }
-    // poll readiness (car.readyPromise resolves via onReady, but we also check car.ready for the cached path)
-    if (pr && pr.failed) { pending = null; setLoaderUI(false, 1, ''); return; }   // load failed → keep the current car on stage
-    const ready = pr && pr.done;
-    if (!ready) return;
-    if (pending.token !== tok) return;
+    if (pr && pr.failed) { pending = null; setLoaderUI(false, 1, ''); return; }
+    if (!(pr && pr.done)) return;
+    if (pending.token !== tok || tok !== loadToken) return;
     const p = pending; pending = null;
-    loaderFrac = 1;
-    if (el_resetIfNoPending()) {}
-    if (car && p.animate) {
-      // slide the previous car out, then mount the new one sliding in
-      swapOut = car; car = null;
-      disposeMirror();
-      swapOut.group.userData.basePos = swapOut.group.position.clone();
-      swapOut.group.userData.baseScale = swapOut.group.scale.clone();
-      swapOut.group.userData.baseRotX = swapOut.group.rotation.x;
-      fadeCar(swapOut, 1);
-      swap = {
-        phase: 'out', t: 0, dir: p.dir, outDur: p.outDur, inDur: p.inDur, appearance: p.appearance, token: tok,
-      };
-      pulse = 1;
-    } else {
-      disposeStage();
-      buildAndPlace(p.appearance, !!p.animate, p.dir || 1, p.inDur, tok);
-      if (!p.appearance.modelKey) setLoaderUI(false, 1, '');
-    }
+    loaderFrac = 1; setLoaderUI(false, 1, '');
+    buildAndPlace(p.appearance, !!p.animate, p.dir || 1, p.inDur);
   }
-  function el_resetIfNoPending() { if (!pending) setLoaderUI(false, 1, ''); }
 
   // fast-path live preview updates (paint / wheel colour / wheel style / neon / accent)
   function updateAppearance(appearance) {
@@ -553,82 +518,53 @@ export function createShowroom(renderer) {
     }
   }
 
-  // ---------------- v11 MULTI-SHOT CINEMATIC CAMERA CHOREOGRAPHY ----------------
-  // Each shot defines a function u∈[0,1] → { theta, r, h, lookY, lookZ, fov }. Shots blend with a short cross-cut.
-  const SHOTS = [
-    { name: 'hero-front', dur: 5.2 },      // front 3/4 hero push-in
-    { name: 'hood-flyover', dur: 4.6 },    // hood → roof flyover sweep
-    { name: 'wheel-taillight', dur: 5.0 }, // low front-wheel → taillight pan along the side
-    { name: 'rear-hero', dur: 4.4 },       // low rear 3/4 hero pull-out
+  // ---------------- CALM CINEMATIC HOME CAMERA (one continuous silky orbit, 3 eased 8–9 s sweeps) ----------------
+  const HOME_SHOTS = [
+    { name: 'hero-front-sweep', dur: 8.5 },   // wide front 3/4 → gentle push-in while drifting around the nose
+    { name: 'profile-glide', dur: 8.0 },      // slow side-profile glide along the flank
+    { name: 'rear-orbit', dur: 9.0 },         // low rear 3/4 orbit pulling gently back to the hero angle
   ];
-  const SHOT_TOTAL = SHOTS.reduce((a, s) => a + s.dur, 0);
+  const SHOT_TOTAL = HOME_SHOTS.reduce((a, s) => a + s.dur, 0);
+  const TAU = Math.PI * 2;
+  const TH0 = 0.35;
   const shotEval = (i, u) => {
-    const e = u * u * (3 - 2 * u);
-    const base = baseR * carZoom;
+    const e = u * u * (3 - 2 * u);            // smooth ease-in-out for every sweep
+    const b = baseR * carZoom;
     if (i === 0) {
-      // front 3/4 push-in: starts wide at theta≈+0.62 front-left, pushes toward the hood
-      const th = 0.62 - 0.30 * e;
-      const r = base * (1.18 - 0.36 * e);
-      const h = 1.66 - 0.42 * e;
-      return { theta: th, r, h, lookY: 0.58, lookZ: 0.18 * e, fov: 35 + 2 * e };
+      // θ: TH0 → TH0 + 1.85  (≈106°) while the camera eases in toward the car
+      return { theta: TH0 + 1.85 * e, r: b * (1.16 - 0.13 * e), h: 1.60 - 0.18 * e, lookY: 0.56, lookZ: 0.10 * (1 - e), fov: 35 - 1.6 * e };
     }
     if (i === 1) {
-      // hood → roof flyover: high sweep from front over the roof to the rear
-      const th = 0.18 - 0.55 * e;
-      const r = base * (0.86 - 0.20 * e);
-      const h = 2.15 - 0.35 * e + Math.sin(u * Math.PI) * 0.45;
-      return { theta: th, r, h, lookY: 0.42 + 0.5 * e, lookZ: 0.55 - 1.05 * e, fov: 39 };
+      // θ: TH0 + 1.85 → TH0 + 3.70  — gliding around the side at steady framing
+      return { theta: TH0 + 1.85 + 1.85 * e, r: b * (1.03 + 0.05 * Math.sin(Math.PI * u)), h: 1.42 - 0.10 * e, lookY: 0.58, lookZ: -0.04 * e, fov: 33.4 + 0.9 * e };
     }
-    if (i === 2) {
-      // low wheel-to-taillight pan: low camera tracking from front wheel back to the taillight
-      const th = 1.46 - 0.62 * e;        // sweeping around driver's-left side to rear-left
-      const r = base * (0.74 + 0.05 * e);
-      const h = 0.62 + 0.12 * Math.sin(u * Math.PI);
-      return { theta: th, r, h, lookY: 0.62, lookZ: 0.42 - 0.95 * e, fov: 33 };
-    }
-    // rear 3/4 low hero pull-out
-    const th = 2.52 + 0.42 * e;
-    const r = base * (0.86 + 0.26 * e);
-    const h = 1.02 + 0.4 * e;
-    return { theta: th, r, h, lookY: 0.62, lookZ: -0.25 * (1 - e), fov: 36 };
+    // θ: TH0 + 3.70 → TH0 + 2π (loops seamlessly back into shot 0)
+    return { theta: TH0 + 3.70 + (TAU - 3.70) * e, r: b * (1.03 + 0.13 * e), h: 1.32 + 0.28 * e, lookY: 0.58, lookZ: -0.04 + 0.14 * e, fov: 34.3 + 0.7 * e };
   };
-  const BLEND = 0.55;
+  const INSPECT = { theta: 0.66, h: 1.30, rMul: 1.04, lookY: 0.56, lookZ: 0.04, fov: 33.5 };
+
   let time = 0;
-  let theta = 0.6, camH = 1.4, camR = 8.4, lookY = 0.62, lookZ = 0, camFov = 36;
-  // manual orbit (drag / wheel) — immediately overrides the cinematic shots; returns after 4.5 s idle
+  let theta = 0.62, camH = 1.45, camR = 8.6, lookY = 0.58, lookZ = 0.05, camFov = 34;
+  let sceneMode = 'home';          // 'home' = calm cinematic loop · 'inspect' = static + manual only (SHOP/GARAGE/TUNE)
+  // manual orbit (drag / wheel / pinch)
   let dragging = false, manual = false;
-  let manualTheta = 0.62, manualH = 1.48, manualR = 8.4, manualVel = 0, returnBlend = 0;
+  let manualTheta = 0.62, manualH = 1.45, manualR = 8.6, manualVel = 0, returnBlend = 0;
   let lastTouch = -99;
   const wallNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
   let dragX = 0, dragY = 0, dragT = -1;
   const DRAG_SENS = 0.75, MAX_VEL = 1.7, VEL_DECAY = 3.4;
-  const THETA_MIN = -2.6, THETA_MAX = 3.05;
+  const THETA_MIN = -6.5, THETA_MAX = 6.5;
   let baseR = 8.4, viewW = 1024, viewH = 768, shiftY = 0, shiftXPx = 0, spinAngle = 0;
-  const lookTarget = new THREE.Vector3(0, 0.62, 0);
+  const lookTarget = new THREE.Vector3(0, 0.58, 0);
 
   function shotAt(t) {
     let tt = ((t % SHOT_TOTAL) + SHOT_TOTAL) % SHOT_TOTAL;
     let i = 0;
-    for (; i < SHOTS.length; i++) { if (tt < SHOTS[i].dur) break; tt -= SHOTS[i].dur; }
-    const u = clamp(tt / SHOTS[i].dur, 0, 1);
-    const cur = shotEval(i, u);
-    // gentle cross-cut blend with the next shot at the very end / previous shot at the start
-    if (u > 1 - BLEND / SHOTS[i].dur) {
-      const k = (u - (1 - BLEND / SHOTS[i].dur)) / (BLEND / SHOTS[i].dur);
-      const ks = k * k * (3 - 2 * k);
-      const nx = shotEval((i + 1) % SHOTS.length, 0);
-      // linear blend of polar-ish params (theta wrap-safe since adjacent shots share similar angles)
-      const mix = (a, b) => a + (b - a) * ks;
-      return { theta: mix(cur.theta, nx.theta), r: mix(cur.r, nx.r), h: mix(cur.h, nx.h), lookY: mix(cur.lookY, nx.lookY), lookZ: mix(cur.lookZ, nx.lookZ), fov: mix(cur.fov, nx.fov) };
-    }
-    if (u < BLEND / SHOTS[i].dur) {
-      const k = u / (BLEND / SHOTS[i].dur);
-      const ks = k * k * (3 - 2 * k);
-      const pv = shotEval((i - 1 + SHOTS.length) % SHOTS.length, 1);
-      const mix = (a, b) => a + (b - a) * ks;
-      return { theta: mix(pv.theta, cur.theta), r: mix(pv.r, cur.r), h: mix(pv.h, cur.h), lookY: mix(pv.lookY, cur.lookY), lookZ: mix(pv.lookZ, cur.lookZ), fov: mix(pv.fov, cur.fov) };
-    }
-    return cur;
+    for (; i < HOME_SHOTS.length; i++) { if (tt < HOME_SHOTS[i].dur) break; tt -= HOME_SHOTS[i].dur; }
+    return shotEval(i, clamp(tt / HOME_SHOTS[i].dur, 0, 1));
+  }
+  function inspectTarget() {
+    return { theta: INSPECT.theta, h: INSPECT.h, r: baseR * carZoom * INSPECT.rMul, lookY: INSPECT.lookY, lookZ: INSPECT.lookZ, fov: INSPECT.fov };
   }
 
   function applyCamera() {
@@ -644,7 +580,7 @@ export function createShowroom(renderer) {
     viewW = Math.max(1, width); viewH = Math.max(1, height);
     const aspect = viewW / viewH;
     camera.aspect = aspect;
-    baseR = clamp(8.1 + (aspect - 1.333) * 3.4, 8.1, 11.6);
+    baseR = clamp(8.1 + (aspect - 1.333) * 3.0, 8.1, 10.4);
     const phone = aspect > 1.8 || viewH < 480;
     shiftY = Math.round(viewH * (phone ? 0.035 : 0.03));
     applyViewOffset();
@@ -656,128 +592,99 @@ export function createShowroom(renderer) {
     applyViewOffset();
   }
 
+  // SHOP / GARAGE / TUNE enter `inspect`: steady 3/4 view, manual drag/wheel/pinch only, never auto-returns.
+  function setSceneMode(mode) {
+    const next = mode === 'inspect' ? 'inspect' : 'home';
+    if (next === sceneMode) return;
+    sceneMode = next;
+    dragging = false; manual = false; manualVel = 0; returnBlend = 0;
+  }
+
   function update(dt) {
     time += dt;
     pumpPending(dt);
 
-    // camera: cinematic choreography, or manual orbit
-    const shot = shotAt(time);
-    if (manual) {
-      const idleWall = wallNow() - lastTouch;
-      if (!dragging && idleWall > 4.5) {
-        returnBlend = Math.min(1, returnBlend + dt / 1.1);
-        const k = returnBlend * returnBlend * (3 - 2 * returnBlend);
-        theta = manualTheta + (shot.theta - manualTheta) * k;
-        camH = manualH + (shot.h - manualH) * k;
-        camR = manualR + (shot.r - manualR) * k;
-        lookY = 0.62; lookZ = shot.lookZ * k; camFov = 36 + (shot.fov - 36) * k;
-        manualVel = 0;
-        if (returnBlend >= 1) { manual = false; returnBlend = 0; }
+    if (sceneMode === 'inspect') {
+      const tg = inspectTarget();
+      if (manual) {
+        // user is inspecting: hold exactly what they dragged/zoomed to — no auto-snap
+        theta = manualTheta; camH = manualH; camR = manualR;
+        lookY = tg.lookY; lookZ = tg.lookZ; camFov = tg.fov;
       } else {
-        if (!dragging && Math.abs(manualVel) > 0.0004) {
-          manualTheta = clamp(manualTheta + manualVel * dt, THETA_MIN, THETA_MAX);
-          manualVel *= Math.exp(-VEL_DECAY * dt);
-        }
-        theta = manualTheta; camH = manualH; camR = manualR; lookY = 0.62; lookZ = 0.0; camFov = 36;
+        // gentle glide from wherever the camera is to the steady inspect pose
+        const k = 1 - Math.exp(-dt * 3.2);
+        theta += (tg.theta - theta) * k;
+        camH += (tg.h - camH) * k;
+        camR += (tg.r - camR) * k;
+        lookY += (tg.lookY - lookY) * k;
+        lookZ += (tg.lookZ - lookZ) * k;
+        camFov += (tg.fov - camFov) * k;
       }
     } else {
-      // smooth approach to the choreographed shot (handles cross-cut blends smoothly)
-      const k = 1 - Math.exp(-dt * 7.5);
-      theta += (shot.theta - theta) * k;
-      camH += (shot.h - camH) * k;
-      camR += (shot.r - camR) * k;
-      lookY += (shot.lookY - lookY) * k;
-      lookZ += (shot.lookZ - lookZ) * k;
-      camFov += (shot.fov - camFov) * k;
+      const shot = shotAt(time);
+      if (manual) {
+        const idleWall = wallNow() - lastTouch;
+        if (!dragging && idleWall > 6.5) {
+          returnBlend = Math.min(1, returnBlend + dt / 1.8);
+          const k = returnBlend * returnBlend * (3 - 2 * returnBlend);
+          theta = manualTheta + (shot.theta - manualTheta) * k;
+          camH = manualH + (shot.h - manualH) * k;
+          camR = manualR + (shot.r - manualR) * k;
+          lookY = 0.56 + (shot.lookY - 0.56) * k; lookZ = shot.lookZ * k; camFov = 34 + (shot.fov - 34) * k;
+          manualVel = 0;
+          if (returnBlend >= 1) { manual = false; returnBlend = 0; }
+        } else {
+          if (!dragging && Math.abs(manualVel) > 0.0004) {
+            manualTheta = clamp(manualTheta + manualVel * dt, THETA_MIN, THETA_MAX);
+            manualVel *= Math.exp(-VEL_DECAY * dt);
+          }
+          theta = manualTheta; camH = manualH; camR = manualR; lookY = shot.lookY; lookZ = 0.0; camFov = 34;
+        }
+      } else {
+        // silky follow of the continuous eased orbit
+        const k = 1 - Math.exp(-dt * 4.2);
+        theta += (shot.theta - theta) * k;
+        camH += (shot.h - camH) * k;
+        camR += (shot.r - camR) * k;
+        lookY += (shot.lookY - lookY) * k;
+        lookZ += (shot.lookZ - lookZ) * k;
+        camFov += (shot.fov - camFov) * k;
+      }
     }
-    camH = clamp(camH, 0.42, 3.6);
+    camH = clamp(camH, 0.45, 3.5);
+    camR = clamp(camR, baseR * 0.45, baseR * 1.7);
     applyCamera();
 
-    // swap slide animation (old car out → new car in)
-    if (swap) {
+    // gentle slide-in of a newly mounted car (old car was already purged from the slot)
+    if (swap && car) {
       swap.t += dt;
-      if (swap.phase === 'out') {
-        if (!swapOut) {
-          const app = swap.appearance, d = swap.dir, dur = swap.inDur, tk = swap.token;
-          swap = null;
-          buildAndPlace(app, true, d, dur, tk);
-        } else {
-          const k = Math.min(1, swap.t / swap.outDur);
-          const dir = swap.dir;
-          const eIn = k * k;
-          const g = swapOut.group;
-          const bp = g.userData.basePos, bs = g.userData.baseScale;
-          g.position.z = (bp ? bp.z : 0) + dir * 9.2 * eIn;
-          g.position.x = dir * 0.55 * eIn;
-          if (bs) g.scale.copy(bs).multiplyScalar(1 - 0.14 * eIn);
-          g.rotation.x = (g.userData.baseRotX || 0) + 0.05 * eIn;
-          fadeCar(swapOut, 1 - k * k);
-          if (k >= 1) {
-            unfadeAll();
-            scene.remove(g); disposeCarModel(swapOut); swapOut = null;
-            const app = swap.appearance, d = swap.dir, dur = swap.inDur, tk = swap.token;
-            swap = null;
-            buildAndPlace(app, true, d, dur, tk);
-          }
-        }
-      } else if (swap.phase === 'in') {
-        const k = Math.min(1, swap.t / swap.inDur);
-        if (car) {
-          const dir = swap.dir;
-          const eOut = 1 - Math.pow(1 - k, 3);
-          car.group.position.z = -dir * 8.4 * (1 - eOut);
-          car.group.position.x = dir * 0.45 * (1 - eOut);
-          if (car.group.userData.baseScale) {
-            car.group.scale.copy(car.group.userData.baseScale)
-              .multiplyScalar(0.9 + 0.1 * eOut + 0.018 * Math.sin(Math.PI * k));
-          }
-          car.group.rotation.x = 0.06 * (1 - eOut) * Math.max(0, 1 - k);
-        }
-        if (k >= 1) {
-          if (car) {
-            const bp = car.group.userData.basePos;
-            car.group.position.set(bp ? bp.x : 0, CAR_Y, bp ? bp.z : 0);
-            if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale);
-            car.group.rotation.x = 0;
-          }
-          swap = null;
-        }
+      const k = Math.min(1, swap.t / swap.dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      const dir = swap.dir;
+      car.group.position.x = dir * 0.5 * (1 - e);
+      car.group.position.z = -dir * 6.8 * (1 - e);
+      if (car.group.userData.baseScale) {
+        car.group.scale.copy(car.group.userData.baseScale).multiplyScalar(0.95 + 0.05 * e + 0.01 * Math.sin(Math.PI * k));
+      }
+      if (k >= 1) {
+        const bp = car.group.userData.basePos;
+        car.group.position.set(bp ? bp.x : 0, CAR_Y, bp ? bp.z : 0);
+        if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale);
+        swap = null;
       }
     }
     if (pulse > 0) {
       pulse = Math.max(0, pulse - dt * 1.9);
-      const bump = 1 + 0.5 * pulse * pulse + 0.05 * Math.sin(time * 20) * pulse;
+      const bump = 1 + 0.35 * pulse * pulse;
       for (const L of spotLights) L.sp.intensity = L.base * bump;
     }
     if (car) {
-      spinAngle += dt * 0.35;
-      for (const wh of car.wheels) wh.spin.rotation.x = Math.sin(spinAngle) * 0.02;
+      spinAngle += dt * 0.30;
+      for (const wh of car.wheels) wh.spin.rotation.x = Math.sin(spinAngle) * 0.015;
     }
     syncMirror();
-    ringMat.opacity = 0.45 + 0.2 * Math.sin(time * 1.1) + 0.25 * pulse;
-    ring2Mat.opacity = 0.28 + 0.14 * Math.sin(time * 0.9 + 1.2);
-    // Christmas animation: twinkling fairy lights, star pulse, falling snow, tree sway
-    if (xmas.visible) {
-      for (const fl of fairyLights) {
-        const tw = 0.55 + 0.45 * Math.sin(time * 3.1 + fl.phase);
-        fl.mat.color.setHex(fl.base);
-        fl.mat.opacity = tw; fl.mat.transparent = true;
-        if (fl.mat.__baseCol === undefined) fl.mat.__baseCol = fl.base;
-        if (fl.mat.color.multiplyScalar) fl.mat.color.multiplyScalar(0.55 + 0.55 * tw);
-      }
-      if (starMesh) { const s = 1 + 0.35 * Math.sin(time * 4.2); starMesh.scale.setScalar(s); starMesh.rotation.y = time * 1.6; }
-      if (snowPts) {
-        const pos = snowPts.geometry.attributes.position.array;
-        for (let i = 0; i < pos.length / 3; i++) {
-          pos[i * 3] += (snowVel[i * 3] + Math.sin(time * 0.7 + i) * 0.12) * dt;
-          pos[i * 3 + 1] += snowVel[i * 3 + 1] * dt;
-          pos[i * 3 + 2] += (snowVel[i * 3 + 2] + Math.cos(time * 0.6 + i * 0.7) * 0.12) * dt;
-          if (pos[i * 3 + 1] < 0) { pos[i * 3 + 1] = 11; pos[i * 3] = (Math.random() - 0.5) * 22; pos[i * 3 + 2] = (Math.random() - 0.5) * 22; }
-        }
-        snowPts.geometry.attributes.position.needsUpdate = true;
-      }
-      for (const t of xmasTrees) t.rotation.y += dt * 0.06;
-    }
+    inlayMat.opacity = 0.52 + 0.12 * Math.sin(time * 0.9) + 0.18 * pulse;
+    bandMat.opacity = 0.26 + 0.05 * Math.sin(time * 0.6 + 1.2);
   }
 
   function dragStart(x, y) { dragging = true; manual = true; returnBlend = 0; manualVel = 0; dragT = -1; manualTheta = theta; manualH = camH; manualR = camR; dragX = x; dragY = y; lastTouch = wallNow(); }
@@ -806,44 +713,37 @@ export function createShowroom(renderer) {
   }
   function dragWheel(delta) {
     manual = true; dragging = false; returnBlend = 0;
-    manualTheta = clamp(manualTheta - (Number(delta) || 0) * 0.0008, THETA_MIN, THETA_MAX);
-    manualVel = 0; theta = manualTheta; camH = manualH; lastTouch = wallNow(); applyCamera();
+    const d = Number(delta) || 0;
+    manualR = clamp(manualR * Math.exp(d * 0.0011), baseR * 0.5, baseR * 1.55);
+    lastTouch = wallNow(); camR = manualR;
+    applyCamera();
+  }
+  function dragPinch(scale) {
+    if (!scale || !isFinite(scale)) return;
+    manual = true; dragging = false; returnBlend = 0;
+    manualR = clamp(manualR / scale, baseR * 0.5, baseR * 1.55);
+    lastTouch = wallNow(); camR = manualR;
+    applyCamera();
   }
 
-  // ---------------- theme (standard / limited Christmas) ----------------
-  function setChristmas(on) {
-    xmas.visible = !!on;
-    themeName = on ? 'christmas' : 'standard';
-    const T = THEMES[themeName];
-    hemi.color.setHex(T.hemiS); hemi.groundColor.setHex(T.hemiG);
-    rimA.color.setHex(T.rimA); rimB.color.setHex(T.rimB); fill.color.setHex(T.fill); key.color.setHex(T.key);
-    ringMat.color.setHex(T.ring); ring2Mat.color.setHex(T.ring2);
-    bandMat.opacity = T.band;
-    // warm gold / crimson / emerald rim positions for Christmas
-    if (on) {
-      rimA.position.set(-5.6, 3.6, -4.4); rimB.position.set(5.4, 3.0, -5.2);
-      rimA.intensity = 430; rimB.intensity = 380; fill.intensity = 220; key.intensity = 470;
-    } else {
-      rimA.position.set(-5.6, 3.4, -4.4); rimB.position.set(5.4, 2.6, -5.2);
-      rimA.intensity = 380; rimB.intensity = 320; fill.intensity = 160; key.intensity = 440;
-    }
-    spotLights[0].base = key.intensity; spotLights[1].base = rimA.intensity; spotLights[2].base = rimB.intensity; spotLights[3].base = fill.intensity;
-  }
-  setChristmas(christmasEnabled());
+  // ---------------- theme API kept for compatibility (no festive theme in v12) ----------------
+  function setChristmas() { /* removed in v12 — pure luxury studio only */ return 'standard'; }
 
   function render() { renderer.render(scene, camera); }
 
   function getState() {
     const shotInfo = shotAt(time);
     return {
-      theta: Math.round(theta * 1000) / 1000, manual, dragging,
-      swap: swap ? Math.round(Math.min(1, swap.t / (swap.phase === 'out' ? swap.outDur : swap.inDur)) * 100) / 100 : null,
-      swapDir: swap ? swap.dir : 0, swapPhase: swap ? swap.phase : null,
-      stageCars: (car ? 1 : 0) + (swapOut ? 1 : 0),
+      theta: Math.round(theta * 1000) / 1000, manual, dragging, sceneMode,
+      autoCamera: sceneMode === 'home' && !manual,
+      swap: swap ? Math.round(Math.min(1, swap.t / swap.dur) * 100) / 100 : null,
+      swapDir: swap ? swap.dir : 0, swapPhase: swap ? 'in' : null,
+      stageCars: carSlot.children.length,
+      carSlotChildren: carSlot.children.length,
       loading: !!pending, loadingFrac: Math.round(loaderFrac * 100) / 100, loaderShown,
       shot: shotInfo ? Math.round(shotInfo.theta * 100) / 100 : 0, shotFov: Math.round(camFov * 10) / 10,
       height: Math.round(camH * 1000) / 1000, camR: Math.round(camR * 100) / 100,
-      theme: themeName, christmas: xmas.visible, hangar: !!hangarGroup,
+      theme: 'standard', christmas: false, hangar: false, studio: true,
       carId, kind: car ? car.kind : null, isGLB: !!(car && car.isGLB), modelReady: !!(car && car.isGLB && car.ready), modelKey: car && car.modelKey || null,
       bodyHex: car ? '#' + car.bodyMat.color.getHexString() : null,
       wheelHex: car && car.rimMat ? '#' + car.rimMat.color.getHexString() : null,
@@ -856,15 +756,11 @@ export function createShowroom(renderer) {
   }
 
   function dispose() {
-    unfadeAll();
-    disposeMirror();
-    if (swapOut) { scene.remove(swapOut.group); disposeCarModel(swapOut); swapOut = null; }
-    if (car) { scene.remove(car.group); disposeCarModel(car); car = null; }
-    swap = null;
+    purgeSlot();
     for (const d of disposables) { if (d && d.dispose) d.dispose(); }
     disposables.length = 0;
   }
 
   applyCamera();
-  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, dragStart, dragMove, dragEnd, dragWheel, getState, getCar: () => car, dispose, setChristmas, getTheme: () => themeName };
+  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, setSceneMode, dragStart, dragMove, dragEnd, dragWheel, dragPinch, getState, getCar: () => car, dispose, setChristmas, getTheme: () => 'standard', carSlot };
 }

@@ -4,7 +4,7 @@
 //   Transport: 1) WebRTC DataChannel (ordered:false, maxRetransmits:0) via /racing/pads/{code} signaling
 //              2) automatic fallback after ~4s: Firebase REST /racing/pads/{code}/input
 // 100% optional — the game keeps working with touch / keyboard when no pad is connected.
-import { drawQR } from './qr.js?v=12';
+import { drawQR } from './qr.js?v=13';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;

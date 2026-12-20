@@ -2,8 +2,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=12';
-import { getCarEnvMap } from './car.js?v=12';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=13';
+import { getCarEnvMap } from './car.js?v=13';
 
 const DS = 2.0;
 
@@ -348,13 +348,15 @@ function moonTexture() {
 // ---------------------------------------------------------------------------
 function closedRibbon(track, latA, latB, y, material, uvLen) {
   const n = track.n;
-  const pos = new Float32Array((n + 1) * 2 * 3);
-  const uv = new Float32Array((n + 1) * 2 * 2);
+  const sprint = !!track.sprint;                 // v12: open sprint tracks never wrap back to the start
+  const last = sprint ? n - 1 : n;
+  const pos = new Float32Array((last + 1) * 2 * 3);
+  const uv = new Float32Array((last + 1) * 2 * 2);
   const idx = [];
   const tmp = {};
   const hasEy = !!track.elevY;
-  for (let i = 0; i <= n; i++) {
-    const ii = i % n;
+  for (let i = 0; i <= last; i++) {
+    const ii = sprint ? i : (i % n);
     const ey = hasEy ? track.elevY[ii] : 0;
     const a = track.at(ii, latA, tmp);
     const ax = a.x, az = a.z;
@@ -365,7 +367,7 @@ function closedRibbon(track, latA, latB, y, material, uvLen) {
     uv[i * 4] = 0; uv[i * 4 + 1] = (i * DS) / uvLen;
     uv[i * 4 + 2] = 1; uv[i * 4 + 3] = (i * DS) / uvLen;
   }
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < last; i++) {
     const a = i * 2, b = i * 2 + 1, c = i * 2 + 2, d = i * 2 + 3;
     idx.push(a, d, b, a, c, d);
   }
@@ -381,13 +383,15 @@ function closedRibbon(track, latA, latB, y, material, uvLen) {
 
 function segmentedRibbon(track, latA, latB, y, material, uvLen, pred) {
   const n = track.n;
+  const sprint = !!track.sprint;
+  const segCount = sprint ? n - 1 : n;
   const pos = [], uv = [], idx = [];
   const tmp = {};
   let v = 0;
   const hasEy = !!track.elevY;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < segCount; i++) {
     if (!pred(i)) continue;
-    const i2 = (i + 1) % n;
+    const i2 = sprint ? i + 1 : (i + 1) % n;
     const e0 = hasEy ? track.elevY[i] : 0, e1 = hasEy ? track.elevY[i2] : 0;
     const a = track.at(i, latA, tmp); const ax = a.x, az = a.z;
     const b = track.at(i, latB, tmp); const bx = b.x, bz = b.z;
@@ -411,13 +415,15 @@ function segmentedRibbon(track, latA, latB, y, material, uvLen, pred) {
 
 function verticalRibbon(track, lat, y0, y1, material, uvLen, pred) {
   const n = track.n;
+  const sprint = !!track.sprint;
+  const segCount = sprint ? n - 1 : n;
   const pos = [], uv = [], idx = [];
   const tmp = {};
   let v = 0;
   const hasEy = !!track.elevY;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < segCount; i++) {
     if (pred && !pred(i)) continue;
-    const i2 = (i + 1) % n;
+    const i2 = sprint ? i + 1 : (i + 1) % n;
     const e0 = hasEy ? track.elevY[i] : 0, e1 = hasEy ? track.elevY[i2] : 0;
     const a = track.at(i, lat, tmp); const ax = a.x, az = a.z;
     const c = track.at(i2, lat, tmp); const cx = c.x, cz = c.z;
@@ -452,24 +458,110 @@ function loadNordGlb() {
   });
   return nordGlbCache.loading;
 }
+function alpineRidgeTex(seed, topCol, botCol, scale, alpha) {
+  // seamless (periodic) alpine mountain silhouette strip
+  return canvasTex(1024, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.beginPath(); ctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += 4) {
+      const t = (x / w) * Math.PI * 2;
+      let y = 0;
+      for (const [f, amp, ph] of scale) y += Math.sin(t * f + ph + seed) * amp;
+      y += Math.sin(t * 19 + seed * 1.3) * 4 + Math.sin(t * 31 + seed) * 2;
+      ctx.lineTo(x, h - Math.max(10, 92 + y * 2.6));
+    }
+    ctx.lineTo(w, h); ctx.closePath();
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, topCol); g.addColorStop(0.55, topCol); g.addColorStop(1, botCol);
+    ctx.globalAlpha = alpha; ctx.fillStyle = g; ctx.fill();
+    ctx.globalAlpha = 1;
+  }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping });
+}
+
 function buildNordWorld(scene, track, mode) {
   const group = new THREE.Group();
-  scene.fog = new THREE.Fog(0x1a2636, 160, 2200);
-  const skyMat = new THREE.ShaderMaterial({
+  // v12: crisp Alpine DAWN — bright blue zenith, pale warm horizon, cool-blue haze & layered mountain ridgelines
+  const ownGeos = [], ownMats = [], ownTexs = [];
+  const own = (o) => { if (o && o.isTexture) ownTexs.push(o); else if (o && o.isMaterial) ownMats.push(o); else if (o) ownGeos.push(o); return o; };
+  scene.fog = new THREE.Fog(0xbdd3e8, 240, 2500);
+  const skyMat = own(new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { cTop: { value: new THREE.Color(0x0a1a38) }, cMid: { value: new THREE.Color(0x7a6b76) }, cBot: { value: new THREE.Color(0x121821) } },
+    uniforms: {
+      cTop: { value: new THREE.Color(0x1e5fae) },
+      cMid: { value: new THREE.Color(0xdfe9f3) },
+      cBot: { value: new THREE.Color(0x8ba1b6) },
+      cSun: { value: new THREE.Color(0xfff0d2) },
+      sunDir: { value: new THREE.Vector3(-0.62, 0.26, 0.74).normalize() },
+    },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot; varying vec3 vP; void main(){ float t = normalize(vP).y; vec3 c = t > 0.0 ? mix(cMid, cTop, pow(clamp(t,0.0,1.0), 0.55)) : mix(cMid, cBot, clamp(-t*4.0,0.0,1.0)); gl_FragColor = vec4(c, 1.0); }',
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 12), skyMat);
-  sky.frustumCulled = false; group.add(sky);
-  const hemi = new THREE.HemisphereLight(0xa9c2e8, 0x263326, 1.9); group.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffd6a8, 1.9); sun.position.set(-1400, 700, 900); group.add(sun);
-  const amb = new THREE.AmbientLight(0x3a4a60, 0.55); group.add(amb);
-  // distant hills silhouette ring so the horizon is never empty while the GLB streams in
-  const hillMat = new THREE.MeshBasicMaterial({ color: 0x18271f, side: THREE.BackSide, fog: false });
-  const hills = new THREE.Mesh(new THREE.CylinderGeometry(3600, 3600, 520, 48, 1, true), hillMat);
-  hills.position.y = 90; group.add(hills);
+    fragmentShader: 'uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot; uniform vec3 cSun; uniform vec3 sunDir; varying vec3 vP; void main(){ vec3 d = normalize(vP); float t = d.y; vec3 c = t > 0.0 ? mix(cMid, cTop, pow(clamp(t,0.0,1.0), 0.42)) : mix(cMid, cBot, clamp(-t*5.0,0.0,1.0)); float s = max(dot(d, sunDir), 0.0); c += cSun * (pow(s, 14.0) * 0.34 + pow(s, 90.0) * 0.28); gl_FragColor = vec4(c, 1.0); }',
+  }));
+  // everything sky/horizon lives in skyRoot which FOLLOWS the camera (the Nordschleife sits far from the world origin,
+  // and the race camera far plane is 1500 m — so the dome must travel with the camera)
+  const skyRoot = new THREE.Group(); skyRoot.name = 'nordSky'; group.add(skyRoot);
+  const sky = new THREE.Mesh(own(new THREE.SphereGeometry(1300, 24, 12)), skyMat);   // inside the 1500 m camera far plane
+  sky.frustumCulled = false; skyRoot.add(sky);
+  const hemi = new THREE.HemisphereLight(0xdcebff, 0x3c4d35, 1.5); group.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff0d4, 2.35); sun.position.set(-1400, 800, 1000); group.add(sun);
+  const amb = new THREE.AmbientLight(0x6a84a4, 0.38); group.add(amb);
+
+  // sun glow + drifting alpine clouds
+  const sunTex = own(new THREE.CanvasTexture(makeGlowCanvas(128, 'rgba(255,252,240,1)', 'rgba(255,232,180,0.55)')));
+  sunTex.colorSpace = THREE.SRGBColorSpace;
+  const sunMat = own(new THREE.SpriteMaterial({ map: sunTex, transparent: true, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const sunSp = new THREE.Sprite(sunMat); sunSp.position.set(-620, 300, 860); sunSp.scale.setScalar(180); skyRoot.add(sunSp);
+  const clTex = own(cloudTexture());
+  const clMat = own(new THREE.SpriteMaterial({ map: clTex, transparent: true, opacity: 0.62, fog: false, depthWrite: false, color: 0xffffff }));
+  const crnd = mulberry32(5150);
+  for (let i = 0; i < 14; i++) {
+    const sp = new THREE.Sprite(clMat);
+    const az = (i / 14) * Math.PI * 2 + crnd() * 0.35;
+    const d = 850 + crnd() * 300;
+    sp.position.set(Math.sin(az) * d, 190 + crnd() * 200, Math.cos(az) * d);
+    sp.scale.set(220 + crnd() * 160, 68 + crnd() * 44, 1);
+    skyRoot.add(sp);
+  }
+  // layered mountain ridgelines (far → near) — always visible while the GLB streams in
+  const ridgeDefs = [
+    [1340, 430, alpineRidgeTex(1.3, '#9bbbd8', '#c3d7e8', [[1, 6, 0.3], [2, 4.5, 1.2], [5, 2.6, 0.4]], 0.92)],
+    [1210, 350, alpineRidgeTex(2.1, '#6c93b9', '#a6c2db', [[2, 5, 0.8], [3, 3.6, 2.0], [7, 2.2, 1.1]], 0.95)],
+    [1090, 290, alpineRidgeTex(3.7, '#41709a', '#7f9fbd', [[1, 4, 2.2], [3, 3.0, 0.5], [4, 2.4, 1.8], [9, 1.6, 0.9]], 0.97)],
+  ];
+  for (const [r, h, tex] of ridgeDefs) {
+    own(tex);
+    const mat = own(new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    const ring = new THREE.Mesh(own(new THREE.CylinderGeometry(r, r, h, 72, 1, true)), mat);
+    ring.position.y = h * 0.5 - 55; ring.rotation.y = r * 0.01; ring.renderOrder = -2;
+    skyRoot.add(ring);
+  }
+  // near forested hill band (deep green-blue) for depth under the ridge line
+  const hillMat = own(new THREE.MeshBasicMaterial({ color: 0x3f6046, side: THREE.BackSide, fog: true }));
+  const hills = new THREE.Mesh(own(new THREE.CylinderGeometry(990, 990, 190, 48, 1, true)), hillMat);
+  hills.position.y = 40; skyRoot.add(hills);
+
+  // v12 crisp road paint + kerbs riding the real centreline/elevation (visible immediately, aligned to the GLB road)
+  const half = track.halfWidth;
+  {
+    const edgeMat = own(new THREE.MeshBasicMaterial({ color: 0xf4f6fa, transparent: true, opacity: 0.9, depthWrite: false }));
+    const ctrMat = own(new THREE.MeshBasicMaterial({ color: 0xf2f4f8, transparent: true, opacity: 0.72, depthWrite: false }));
+    const curbMat = own(new THREE.MeshBasicMaterial({ map: own(curbTexture()), transparent: true, opacity: 0.96 }));
+    const pEdge = 0.075;
+    for (const sx of [-1, 1]) {
+      const a = sx > 0 ? half - 0.42 : -(half - 0.20), b = sx > 0 ? half - 0.20 : -(half - 0.42);
+      const line = closedRibbon(track, a, b, pEdge, edgeMat, 8);
+      line.renderOrder = 1; group.add(line);
+    }
+    const centre = segmentedRibbon(track, -0.09, 0.09, pEdge, ctrMat, 8, (i) => (i % 24) < 12);
+    centre.renderOrder = 1; group.add(centre);
+    // red/white kerbs hugging the inside & outside of corners
+    const predK = (i) => Math.abs(track.kappa[i]) > 0.0085 || Math.abs(track.kappa[(i + 4) % track.n]) > 0.0085;
+    for (const sx of [-1, 1]) {
+      const a = sx > 0 ? half + 0.02 : -(half + 0.46), b = sx > 0 ? half + 0.46 : -(half + 0.02);
+      const kerb = segmentedRibbon(track, a, b, 0.085, curbMat, 3, predK);
+      kerb.renderOrder = 1; group.add(kerb);
+    }
+  }
+
   let loaded = null;
   loadNordGlb().then((gltf) => {
     const inst = gltf.scene.clone(true);
@@ -480,15 +572,25 @@ function buildNordWorld(scene, track, mode) {
       for (const m of ms) {
         if (!m) continue;
         if (m.isMeshStandardMaterial || m.isMeshPhongMaterial) {
-          m.envMap = null; m.metalness = Math.min(m.metalness ?? 0, 0.25); m.roughness = Math.max(m.roughness ?? 1, 0.72);
+          m.envMap = null; m.metalness = Math.min(m.metalness ?? 0, 0.22); m.roughness = Math.max(m.roughness ?? 1, 0.70);
+          // richer dawn-lit Eifel palette (material-name based; safe no-op for unknown names)
+          const mn = String(m.name || '');
+          if (m.color) {
+            if (mn === 'Grass') m.color.multiplyScalar(1.0).lerp(new THREE.Color(0x477a3a), 0.45);
+            else if (mn === 'Ground') m.color.lerp(new THREE.Color(0x3f6f37), 0.45);
+            else if (mn === 'Foliage') m.color.lerp(new THREE.Color(0x3f7a3a), 0.6);
+            else if (mn === 'Trunk') m.color.lerp(new THREE.Color(0x5c4632), 0.5);
+            else if (mn === 'Asphalt') m.color.lerp(new THREE.Color(0x3a3e46), 0.45);
+            else if (mn === 'Gravel') m.color.lerp(new THREE.Color(0xa8946f), 0.4);
+            else if (mn === 'KerbRed') m.color.lerp(new THREE.Color(0xd4362e), 0.4);
+            else if (mn === 'Armco') m.color.lerp(new THREE.Color(0xd3dbe4), 0.35);
+          }
           m.needsUpdate = true;
         }
       }
     });
     loaded = inst; group.add(inst);
-    // v11: our centreline elevation is real altitude (m above sea level, ~285m at the start), while the GLB mesh is
-    // authored around its own local datum. Raycast the GLB terrain at the start/finish line and shift the mesh so the
-    // visual road surface lines up exactly with the physics elevation profile (car & chase camera ride on top of it).
+    // align the GLB terrain elevation to the centreline altitude using a raycast at the start/finish line
     try {
       inst.updateMatrixWorld(true);
       const rc = new THREE.Raycaster();
@@ -505,21 +607,18 @@ function buildNordWorld(scene, track, mode) {
       const e0 = track.elevAt ? track.elevAt(0) : 0;
       if (by != null && isFinite(by)) {
         inst.position.y += (e0 - by);
-        // also keep a debug hook for QA / diagnostics
         const bb = new THREE.Box3().setFromObject(inst);
         window.__nordDbg = { glbStartY: Math.round(by * 10) / 10, elev0: Math.round(e0 * 10) / 10, shift: Math.round((e0 - by) * 10) / 10, minY: Math.round(bb.min.y), maxY: Math.round(bb.max.y) };
-        // QA probe: which lat offset at s=120 / 400 hits asphalt-ish material?
         try {
           const probe = {};
           for (const sQ of [120, 400, 900]) {
-            const pt = track.pointAt(sQ, 0, {});
             const y0 = (track.elevAt ? track.elevAt(sQ) : 0) + 40;
             const row = [];
             for (let lat = -6; lat <= 6; lat += 2) {
               const q = track.pointAt(sQ, lat, {});
               rc.set(new THREE.Vector3(q.x, y0 + 200, q.z), new THREE.Vector3(0, -1, 0));
               const hs = rc.intersectObject(inst, true);
-              row.push(hs.length ? (hs[0].object.material && hs[0].object.material.name || '?') + '@' + Math.round((hs[0].point.y - y0 + 40) * 10) / 10 : 'none');
+              row.push(hs.length ? (hs[0].object.material && hs[0].object.material.name || '?') + '@' + Math.round((hs[0].point.y - y0) * 10) / 10 : 'none');
             }
             probe[sQ] = row;
           }
@@ -532,11 +631,13 @@ function buildNordWorld(scene, track, mode) {
   return {
     mode, theme: 'nord', group, hero: true,
     setGantry(n) {},
-    update(dt, elapsed, camPos) {},
+    update(dt, elapsed, camPos) { if (camPos) skyRoot.position.set(camPos.x, camPos.y - 1.5, camPos.z); },
     dispose() {
       scene.remove(group);
-      group.traverse((o) => { if (o.geometry && o !== sky && o !== hills && !(loaded && loaded.getObjectById && false)) { /* cached gltf geometry kept alive for reuse */ } if (o.material && o.material !== skyMat && o.material !== hillMat && o.material && !(o.material && o.material.userData && o.material.userData.__glbCache)) { /* shared glb mats kept alive */ } });
-      sky.geometry.dispose(); skyMat.dispose(); hillMat.dispose(); hills.geometry.dispose();
+      // GLB geometries/materials stay cached in nordGlbCache (reused on the next race) — free only our own resources
+      for (const g of ownGeos) { try { g.dispose(); } catch (e) {} }
+      for (const m of ownMats) { try { m.dispose(); } catch (e) {} }
+      for (const t of ownTexs) { try { t.dispose(); } catch (e) {} }
       scene.fog = null;
     },
   };
@@ -569,6 +670,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
     apexgp: { top: 0x135fc4, mid: 0xb9dcf8, bot: 0x6b9cc0, fog: 0xc2dcf4, near: 150, far: 520, hemiS: 0xdff0ff, hemiG: 0x4d7a44, hemiI: 2.0, dir: 0xfff2dc, dirI: 2.4 },
     monaco: { top: 0x0d1440, mid: 0xff8a5c, bot: 0x1b2244, fog: 0x4a3a58, near: 80, far: 420, hemiS: 0xffc9a3, hemiG: 0x1a2038, hemiI: 1.7, dir: 0xffa470, dirI: 1.55 },
   }[theme] || { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x8fa8ff, hemiG: 0x12151f, hemiI: 1.6, dir: 0xaec4ff, dirI: 1.0 };
+  // v12: SKYLINE EXPRESS gets its own richer night-city atmosphere (deeper blue zenith, brighter haze, stronger lights)
+  if (isMetro) Object.assign(skyCfg, { top: 0x06132b, mid: 0x2f5484, bot: 0x0b1322, fog: 0x162a46, near: 80, far: 460, hemiS: 0xbad4f6, hemiG: 0x152030, hemiI: 1.85, dir: 0xc8dcf6, dirI: 1.45 });
   scene.fog = new THREE.Fog(skyCfg.fog, skyCfg.near, skyCfg.far);
 
   const skyMat = new THREE.ShaderMaterial({
@@ -688,11 +791,11 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const roadStyle = ROAD_STYLE[theme] || ROAD_STYLE.touge;
   const roadMat = trackD(new THREE.MeshStandardMaterial({
     map: trackD(roadTexture(theme)),
-    roughness: roadStyle.wet > 0 ? 0.34 : 0.72,
-    metalness: roadStyle.wet > 0 ? 0.42 : 0.12,
+    roughness: isMetro ? 0.28 : roadStyle.wet > 0 ? 0.34 : 0.72,
+    metalness: isMetro ? 0.48 : roadStyle.wet > 0 ? 0.42 : 0.12,
     envMap: getCarEnvMap() || null,
-    envMapIntensity: roadStyle.wet > 0 ? 0.85 : 0.32,
-    color: 0xffffff,
+    envMapIntensity: isMetro ? 1.15 : roadStyle.wet > 0 ? 0.85 : 0.32,
+    color: isMetro ? 0xd9e6fa : 0xffffff,
   }));
   add(closedRibbon(track, -half, half, 0, roadMat, 8));
 
@@ -1673,7 +1776,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
     // shared giant glowing portal arch helper (frames placed across the road)
     const addRoadArch = (sPos, w, h, colorHex, thickness = 0.55) => {
       const p = track.pointAt(sPos, 0, {});
-      const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw;
+      // v12: arches ride the track elevation (elevated SKYLINE EXPRESS decks & rolling maps) instead of sinking under the road
+      const g = new THREE.Group(); g.position.set(p.x, p.y || 0, p.z); g.rotation.y = p.yaw;
       const m = trackD(new THREE.MeshBasicMaterial({ color: colorHex }));
       const frameM = trackD(new THREE.MeshLambertMaterial({ color: 0x11151d }));
       for (const sx of [-1, 1]) {

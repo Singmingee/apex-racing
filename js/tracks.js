@@ -4,8 +4,8 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=12';
-import { NORD_DATA } from './norddata.js?v=12';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=13';
+import { NORD_DATA } from './norddata.js?v=13';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -124,7 +124,7 @@ export const TRACK_DEFS = {
     id: 'nord',
     name: 'NORDSCHLEIFE',
     theme: 'nord',
-    width: 10.6, laps: 1, drs: true, wallMargin: 1.35,
+    width: 8.9, laps: 1, drs: true, wallMargin: 1.35,
     ramp: [], ramps: [],
     nord: true,
     credit: 'Centreline © OpenStreetMap contributors (ODbL) · Elevation Copernicus EU-DEM · Mesh by Mr.xu (CC BY-SA 4.0)',
@@ -411,9 +411,14 @@ function attachTrackApi(track, elev, sprint) {
   track.hasElev = !!elev;
   track.elevAt = function (s) {
     if (!elev) return 0;
-    const f = mod(s / ds, n);
-    const i0 = Math.floor(f) % n, i1 = sprint ? Math.min(n - 1, i0 + 1) : (i0 + 1) % n;
-    const t = f - Math.floor(f);
+    let i0, i1, t;
+    if (sprint) {
+      const f = clamp(s / ds, 0, n - 1);
+      i0 = Math.floor(f); i1 = Math.min(n - 1, i0 + 1); t = f - i0;
+    } else {
+      const f = mod(s / ds, n);
+      i0 = Math.floor(f) % n; i1 = (i0 + 1) % n; t = f - Math.floor(f);
+    }
     return elev[i0] + (elev[i1] - elev[i0]) * t;
   };
   track.elevIndex = function (i) { return elev ? elev[((i % n) + n) % n] : 0; };

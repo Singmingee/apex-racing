@@ -3602,3 +3602,156 @@ body.garage-open .home-screen { visibility: hidden; }
 /* v11 small polish: keep the online counter on one line everywhere */
 .online-badge { white-space: nowrap !important; }
 @media (max-height: 460px) and (orientation: landscape) { .online-badge { padding: 3px 8px !important; } .online-badge span { white-space: nowrap !important; } }
+
+/* ============================================================================
+   v12 — VISUAL POLISH: luxury title typography · battle pass alignment ·
+   pre-race car select · home plate · readability pass
+   ============================================================================ */
+
+/* ---------------- FRONT MAIN TITLE — bold italic motorsport lockup ---------------- */
+.front-title {
+  background:
+    radial-gradient(ellipse at 50% 46%, rgba(4, 8, 18, 0.02) 0%, rgba(3, 6, 14, 0.34) 52%, rgba(2, 4, 10, 0.86) 100%),
+    linear-gradient(180deg, rgba(2, 5, 12, 0.55), rgba(2, 5, 12, 0.0) 28%, rgba(2, 5, 12, 0.0) 60%, rgba(2, 5, 12, 0.82));
+}
+.ft-center { gap: 12px; }
+.ft-kicker { display: flex; align-items: center; gap: 12px; font-family: var(--font-d); font-weight: 700; font-size: 11px; letter-spacing: 0.44em; color: #c3d3ea; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85); }
+.ft-kicker i { width: 38px; height: 1px; background: linear-gradient(90deg, rgba(255, 176, 32, 0), #ffb020, rgba(255, 176, 32, 0)); }
+.ft-lockup { position: relative; display: flex; align-items: flex-start; justify-content: center; gap: 0.02em; }
+.ft-lockup::after {
+  content: ''; position: absolute; inset: -10% -8%; pointer-events: none;
+  background: linear-gradient(104deg, transparent 39%, rgba(255, 255, 255, 0.34) 48%, rgba(255, 255, 255, 0.06) 54%, transparent 63%);
+  mix-blend-mode: screen; opacity: 0;
+  animation: ftSheen 6.4s ease-in-out infinite;
+}
+@keyframes ftSheen { 0%, 58% { transform: translateX(-30%); opacity: 0; } 68% { opacity: 0.95; } 100% { transform: translateX(34%); opacity: 0; } }
+.ft-slash {
+  margin-top: clamp(8px, 1.1vw, 16px); font-family: var(--font-d); font-style: italic; font-weight: 900;
+  font-size: clamp(30px, 4.8vw, 62px); letter-spacing: -0.08em; line-height: 1;
+  background: linear-gradient(180deg, #ffe9a6 0%, #ffb623 52%, #ff6c18 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: #ffb020;
+  filter: drop-shadow(0 0 18px rgba(255, 150, 20, 0.45)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+}
+.ft-logo {
+  display: flex; align-items: baseline; gap: 0.16em; margin: 0; padding: 0 0.04em;
+  font-family: var(--font-d); font-style: italic; font-weight: 900;
+  font-size: clamp(58px, 10.2vw, 136px); line-height: 0.86; letter-spacing: 0.005em;
+  color: transparent; text-shadow: none;
+}
+.ft-logo .ft-l1 {
+  background: linear-gradient(180deg, #ffffff 4%, #eef4ff 38%, #9cb3d3 52%, #ffffff 70%, #b6c8e2 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: #fff;
+  filter: drop-shadow(0 14px 34px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 26px rgba(150, 200, 255, 0.28));
+}
+.ft-logo b.ft-l2 {
+  background: linear-gradient(180deg, #c9f6ff 2%, #2ad8ff 44%, #0b86bb 58%, #8feaff 82%, #2ad8ff 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: #2ad8ff;
+  filter: drop-shadow(0 0 34px rgba(42, 216, 255, 0.42)) drop-shadow(0 14px 34px rgba(0, 0, 0, 0.85));
+}
+.ft-tag { margin: 4px 0 0; font-family: var(--font-d); font-weight: 700; font-size: clamp(10.5px, 1.45vw, 15px); letter-spacing: 0.42em; color: #d3e0f2; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9); }
+.ft-tap { margin-top: 26px; padding: 0; border: none; background: none; box-shadow: none; border-radius: 0; animation: none; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.ft-tap span {
+  display: inline-flex; align-items: center; gap: 11px; padding: 15px 46px; border-radius: 999px;
+  background: linear-gradient(100deg, #ffd35e 0%, #ff9c1f 52%, #ff5a18 100%);
+  color: #180c00; font-family: var(--font-d); font-style: italic; font-weight: 900;
+  font-size: clamp(19px, 2.3vw, 27px); letter-spacing: 0.07em;
+  border: 2px solid rgba(255, 242, 205, 0.9);
+  box-shadow: 0 16px 44px rgba(255, 130, 20, 0.42), 0 0 46px rgba(255, 150, 30, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.32);
+  animation: ftCtaGlow 2.4s ease-in-out infinite; transition: transform 0.12s, filter 0.12s;
+}
+.ft-tap span i { font-style: normal; font-size: 0.78em; transform: translateY(-1px); }
+.ft-tap:hover span { filter: brightness(1.08); transform: translateY(-2px); }
+.ft-tap:active span { transform: scale(0.97); }
+@keyframes ftCtaGlow {
+  0%, 100% { box-shadow: 0 16px 44px rgba(255, 130, 20, 0.42), 0 0 34px rgba(255, 150, 30, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+  50% { box-shadow: 0 16px 44px rgba(255, 130, 20, 0.5), 0 0 62px rgba(255, 165, 40, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.62); }
+}
+.ft-tap em { font-style: normal; font-family: var(--font-d); font-weight: 800; font-size: 11.5px; letter-spacing: 0.34em; color: #c2d2e8; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85); }
+@media (max-height: 480px) {
+  .ft-center { gap: 5px; }
+  .ft-kicker { font-size: 8px; letter-spacing: 0.34em; }
+  .ft-kicker i { width: 22px; }
+  .ft-slash { font-size: 22px; margin-top: 4px; }
+  .ft-logo { font-size: 52px; }
+  .ft-tag { font-size: 9px; letter-spacing: 0.28em; }
+  .ft-tap { margin-top: 10px; gap: 5px; }
+  .ft-tap span { padding: 8px 26px; font-size: 16px; }
+  .ft-tap em { font-size: 9px; letter-spacing: 0.24em; }
+}
+
+/* ---------------- HOME CAR PLATE: never clip long car names next to PLAY ---------------- */
+.home-plate { max-width: min(46%, calc(100% - 480px)); }
+.hp-name {
+  font-size: clamp(23px, 3.05vw, 42px); line-height: 1.0; white-space: normal; overflow: visible; text-overflow: clip;
+  overflow-wrap: break-word; text-shadow: 0 4px 26px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+.hp-info { font-size: 11.5px; letter-spacing: 0.16em; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8); }
+.hp-lower { text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8); }
+@media (max-height: 480px) {
+  .home-plate { max-width: 40%; bottom: calc(62px + env(safe-area-inset-bottom)) !important; }
+  .hp-name { font-size: 20px !important; }
+}
+
+/* ---------------- BATTLE PASS MODAL: × clear of tier counter, aligned headers ---------------- */
+.pass-panel > .modal-x, .style-panel > .modal-x, .online-panel > .modal-x { top: 12px; right: 12px; }
+.pass-top { padding-right: 58px; align-items: flex-end; }
+.pass-head { min-width: 200px; }
+.psh-lv b { font-size: 30px; text-shadow: 0 0 18px rgba(255, 190, 60, 0.4); }
+.psh-lv em { color: #c8d3e4; }
+.pass-tracks { grid-template-columns: 48px 1fr 1fr; gap: 6px; }
+.pt-col { font-size: 11.5px; letter-spacing: 0.18em; padding: 5px 0; }
+.pt-col.tier-h { color: #8b9ab1; background: rgba(255, 255, 255, 0.035); border: 1px dashed rgba(255, 255, 255, 0.14); font-size: 9.5px; letter-spacing: 0.1em; }
+.pr-cell { font-size: 12.5px; padding: 8px 11px; }
+.pr-cell em { font-size: 10px; }
+.pass-rows { gap: 6px; }
+.pr-tier b { font-size: 18px; }
+
+/* ---------------- PRE-RACE OWNED CAR SELECT: wide cards, crisp badges, no ellipsis ---------------- */
+#preRaceModal { background: rgba(6, 10, 18, 0.44); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.prr-body { padding: 0 10%; }
+.prr-grid { gap: 12px; padding: 8px; }
+.prr-card { width: 216px; gap: 7px; padding: 11px 13px 12px; background: linear-gradient(165deg, rgba(16, 23, 38, 0.92), rgba(8, 11, 18, 0.94)); border: 1.5px solid rgba(255, 255, 255, 0.16); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4); }
+.prr-card.on { border-color: #ffb020; box-shadow: 0 0 0 1.5px #ffb020, 0 16px 38px rgba(255, 150, 30, 0.3); }
+.prr-thumb { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 64px; border-radius: 11px; background: radial-gradient(ellipse at 50% 88%, color-mix(in srgb, var(--cc, #9fb0c6) 34%, transparent) 0%, rgba(10, 14, 24, 0.6) 62%, rgba(6, 8, 14, 0.85) 100%); border: 1px solid color-mix(in srgb, var(--cc, #9fb0c6) 34%, transparent); overflow: hidden; }
+.prr-thumb svg { width: 84%; height: 56%; margin-bottom: 7px; fill: color-mix(in srgb, var(--cc, #9fb0c6) 46%, #0b0f18); stroke: var(--cc, #9fb0c6); stroke-width: 1.4; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)); }
+.prr-thumb i { position: absolute; top: 5px; left: 8px; font-style: normal; font-family: var(--font-d); font-weight: 800; font-size: 8.5px; letter-spacing: 0.18em; color: #c7d4e6; opacity: 0.9; }
+.prr-card-top { gap: 6px; flex-wrap: wrap; }
+.prr-card-top .cls-badge { font-size: 9.5px; padding: 2px 8px; gap: 4px; }
+.prr-card-top .cls-badge b { font-size: 12px; }
+.prr-rec, .prr-eq { font-size: 9.5px; }
+.prr-name { font-family: var(--font-k); font-weight: 800; font-size: 13.5px; line-height: 1.22; color: #fff; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; min-height: 2.45em; }
+.prr-stats { font-size: 10.5px; }
+.prr-stats b { font-size: 14px; }
+.prr-bars { height: 5px; }
+.prr-head { border-color: rgba(255, 255, 255, 0.14); }
+.prr-meta { font-size: 11.5px; color: #c9d6e8; }
+.prr-det-main b { font-size: 15px; }
+.prr-det-main em { font-size: 11px; color: #a9b8ce; }
+.prr-actions .btn { height: 42px; padding: 0 16px; font-size: 13px; font-weight: 800; }
+@media (max-height: 480px) {
+  .prr-card { width: 176px !important; padding: 7px 9px !important; gap: 4px !important; }
+  .prr-thumb { height: 44px; }
+  .prr-name { font-size: 11.5px; min-height: 2.4em; }
+  .prr-body { padding: 0 8% !important; }
+}
+
+/* ---------------- READABILITY PASS: crisp labels, borders, contrast ---------------- */
+.panel-kicker { color: #a9c6ec; letter-spacing: 0.24em; }
+.prr-reward { color: #ffd98a; }
+.panel, .prr-head, .prr-foot, .prr-card, .dl-card, .gr-card, .titem, .sc-card, .stage-card { text-rendering: optimizeLegibility; }
+.prr-card-top .prr-rec { color: #ffd24a; }
+.acct-note { color: #a8b8cf; line-height: 1.5; }
+.dl-tag, .prr-meta, .hp-info, .on-info em, .sty-item em { text-shadow: none; }
+::selection { background: rgba(255, 176, 32, 0.35); }
+
+@media (max-height: 330px) and (orientation: landscape) {
+  body.is-touch .hud-br, .hud-br { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* v12 — online players modal: single-line title that never wraps mid-word */
+.online-panel { max-width: 640px; }
+.online-panel .panel-title { font-size: clamp(20px, 2.6vw, 32px); white-space: nowrap; letter-spacing: -0.01em; margin: 2px 0 12px; }
+.online-panel .panel-kicker { font-size: 12px; letter-spacing: .14em; }
+.online-panel .on-row { align-items: center; }
+@media (max-width: 700px) { .online-panel .panel-title { font-size: 19px; white-space: normal; } }

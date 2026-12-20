@@ -122,6 +122,22 @@ export const MODEL_DB = {
     paint: ['gtishka_body'], accent: ['stripe_paint'], rim: ['gtishka_zapekwheel2'], head: ['amg_headlight'], tail: ['amg_taillight'],
     credit: { title: 'AMG GT 4-Door Coupe (X290)', author: 'ZapupaNekra', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
+  // ---------------- v12 rescued real-world cars (wheel-split / quantised-bake fix) ----------------
+  camaro_19: {
+    file: 'camaro_19.glb', len: 4.90, tris: 58687, yaw: 0, eng: 'v8cross',
+    paint: ['paint'], accent: ['trim'], rim: ['rim'], head: ['lamp'], tail: ['tail'],
+    credit: { title: '2019 Chevrolet Camaro', author: 'neon1llc', source: 'github.com/neon1llc/neon1-site', license: 'CC BY 4.0' },
+  },
+  bmw_m4: {
+    file: 'bmw_m4.glb', len: 4.79, tris: 179033, yaw: 0, eng: 'tti6',
+    paint: ['Meshesbody151Mtl'], accent: ['Caliper1Mtl'], rim: ['Meshesm8rim1Mtl', 'Meshesm8rim0011Mtl'], head: ['Meshesheadlight51Mtl'], tail: ['Meshesredlight1Mtl'],
+    credit: { title: 'BMW M4 Competition (M Package)', author: 'Vidheendu / AutoVerse', source: 'github.com/Vidheendu/AutoVerse', license: 'CC BY 4.0' },
+  },
+  dg_macan: {
+    file: 'dg_macan.glb', len: 4.70, tris: 200456, yaw: Math.PI / 2, eng: 'v6tt',
+    paint: ['Color1Mtl', 'roof_paint'], accent: ['mirror_cap', 'stripe_paint'], rim: ['rim'], head: ['headlight_lens'], tail: ['taillight_lens'],
+    credit: { title: 'Porsche Macan', author: 'Chen931222 / dream-car-garage', source: 'github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
+  },
   // ---------------- RM-RAIN-MASTER (F1 2022, CC BY 4.0) ----------------
   rm_f1: {
     file: 'rm_f1.glb', len: 4.46, tris: 48966, yaw: 0, eng: 'f1',

@@ -99,6 +99,7 @@ export class RaceAudio {
     this._stemAssetReady = false;
     this._assetsLoading = false;
     this._sfxBuf = {};
+    this._skidBuf = null; this._nitroBuf = null; this._raceSamples = false;   // v12 real recorded skid/nitro/crash (lazy)
     this._sfxReady = false;
     this._popBuf = null;
     this._bovBuf = null;
@@ -168,7 +169,7 @@ export class RaceAudio {
 
     // master -> soft compressor -> speakers (loud but never clipped on tiny iPad speakers)
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.92;
+    this.master.gain.value = this.muted ? 0 : 0.80;   // v12: engine/FX bus trimmed so the racing BGM sits ~+20% higher in the mix
     this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -14; this.comp.knee.value = 22; this.comp.ratio.value = 4;
     this.comp.attack.value = 0.004; this.comp.release.value = 0.18;
@@ -355,6 +356,37 @@ export class RaceAudio {
       if (this.engType) this._ensureStem(this.engType);
     })();
   }
+  // v12 — lazy race-time recorded samples (stk-assets: skid.ogg CC-BY 3.0, nitro.ogg CC0, crash.ogg CC-BY-SA 4.0)
+  _loadRaceSamples() {
+    if (this._raceSamples || !this.ctx) return;
+    this._raceSamples = true;
+    this._decodeUrl('assets/audio/sfx/sfx_skid.ogg').then((b) => { if (b) { this._skidBuf = b; this._wireSkidSample(); } });
+    this._decodeUrl('assets/audio/sfx/sfx_nitro.ogg').then((b) => { if (b) { this._nitroBuf = b; this._wireNitroSample(); } });
+    ['sfx_crash.ogg', 'sfx_crash2.ogg', 'sfx_crash3.ogg'].forEach((f, i) => {
+      this._decodeUrl('assets/audio/sfx/' + f).then((b) => { if (b) this._sfxBuf['crash' + i] = b; });
+    });
+  }
+  _wireSkidSample() {
+    const ctx = this.ctx, sk = this.skid;
+    if (!ctx || !sk || !this._skidBuf || sk.sample) return;
+    try {
+      const src = ctx.createBufferSource(); src.buffer = this._skidBuf; src.loop = true;
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(g); g.connect(this.master); src.start(0);
+      sk.sample = { src, gain: g };
+    } catch (e) {}
+  }
+  _wireNitroSample() {
+    const ctx = this.ctx, nt = this.nitro;
+    if (!ctx || !nt || !this._nitroBuf || nt.sample) return;
+    try {
+      const src = ctx.createBufferSource(); src.buffer = this._nitroBuf; src.loop = true;
+      const g = ctx.createGain(); g.gain.value = 0.55;
+      src.connect(g); g.connect(nt.gain); src.start(0);
+      nt.sample = { src, gain: g };
+    } catch (e) {}
+  }
+
   // load ONLY the requested engine family (4 short RPM layers), cached per family
   _ensureStem(type) {
     if (!this.ctx || !type || type === 'synth' || type === 'f1' || type === 'ev') return;
@@ -401,7 +433,7 @@ export class RaceAudio {
   setMuted(m) {
     this.muted = !!m;
     try { localStorage.setItem('apex.muted', this.muted ? '1' : '0'); } catch (e) {}
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.92, this.ctx.currentTime, 0.03);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.80, this.ctx.currentTime, 0.03);
   }
 
   _params(mode) {
@@ -478,13 +510,14 @@ export class RaceAudio {
     };
     try {
       if (this.eng) { zero(this.eng.out); zero(this.eng.noiseGain); }
-      zero(this.skid); zero(this.wind); zero(this.drs); zero(this.turbo); zero(this.nitro); zero(this.rival);
+      zero(this.skid); if (this.skid && this.skid.sample) zero(this.skid.sample); zero(this.wind); zero(this.drs); zero(this.turbo); zero(this.nitro); zero(this.rival);
       if (this.stem) zero(this.stem.out);
       if (this.ev) zero(this.ev.out);
     } catch (e) {}
     // hard cut: detach every race output from the master bus so not a single residual sample can leak
     try { this.eng.out.disconnect(); } catch (e) {}
     try { this.skid.gain.disconnect(); } catch (e) {}
+    try { if (this.skid.sample) this.skid.sample.gain.disconnect(); } catch (e) {}
     try { this.wind.gain.disconnect(); } catch (e) {}
     try { this.drs.gain.disconnect(); } catch (e) {}
     try { this.turbo.gain.disconnect(); } catch (e) {}
@@ -500,6 +533,7 @@ export class RaceAudio {
     this._disconnected = false;
     try { this.eng.out.connect(this.master); } catch (e) {}
     try { this.skid.gain.connect(this.master); } catch (e) {}
+    try { if (this.skid.sample) this.skid.sample.gain.connect(this.master); } catch (e) {}
     try { this.wind.gain.connect(this.master); } catch (e) {}
     try { this.drs.gain.connect(this.master); } catch (e) {}
     try { this.turbo.gain.connect(this.master); } catch (e) {}
@@ -516,6 +550,7 @@ export class RaceAudio {
     if (on) {
       this.finishMix = false;
       this._reconnect();
+      this._loadRaceSamples();     // v12: lazy recorded skid / nitro / crash samples
     } else {
       this.stopRace();
     }
@@ -696,6 +731,7 @@ export class RaceAudio {
       // skid
       const skid = Math.max(0, Math.min(1, v.skid || 0));
       this.skid.gain.gain.setTargetAtTime(skid * p.skid.vol * mix, t, 0.045);
+      if (this.skid.sample) this.skid.sample.gain.gain.setTargetAtTime(skid * p.skid.vol * mix * 0.95, t, 0.05);
       this.skid.bp.frequency.setTargetAtTime(p.skid.f * (0.85 + rpm * 0.35), t, 0.06);
 
       // wind bed scales with speed (quadratic) + boost push (kept lower than before so the BGM shines)
@@ -825,8 +861,12 @@ export class RaceAudio {
     if (!this.ctx || this.muted) return;
     try {
       // v11: crisp recorded bump / smash samples (CC0 TurboCircuit) layered under the low thud
-      const bump = intensity > 0.72 ? this._sfxBuf.hit : this._sfxBuf['bump' + (Math.floor(Math.random() * 3))];
-      if (bump) this._playBuf(bump, Math.min(0.9, 0.45 + intensity * 0.5), 0.9 + Math.random() * 0.18);
+      const recCrash = this._sfxBuf.crash0 && intensity > 0.55 ? this._sfxBuf['crash' + Math.floor(Math.random() * 3)] : null;
+      if (recCrash) this._playBuf(recCrash, Math.min(0.95, 0.42 + intensity * 0.5), 0.92 + Math.random() * 0.18);
+      else {
+        const bump = intensity > 0.72 ? this._sfxBuf.hit : this._sfxBuf['bump' + (Math.floor(Math.random() * 3))];
+        if (bump) this._playBuf(bump, Math.min(0.9, 0.45 + intensity * 0.5), 0.9 + Math.random() * 0.18);
+      }
       const ctx = this.ctx, t0 = ctx.currentTime;
       const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
@@ -893,6 +933,8 @@ export class RaceAudio {
       engineGain: e ? +e.out.gain.value.toFixed(3) : 0,
       exhaustNoiseGain: e ? +e.noiseGain.gain.value.toFixed(3) : 0,
       skidGain: this.skid ? +this.skid.gain.gain.value.toFixed(3) : 0,
+      skidSample: !!(this.skid && this.skid.sample), nitroSample: !!(this.nitro && this.nitro.sample),
+      crashSamples: [0, 1, 2].filter((i) => !!this._sfxBuf['crash' + i]).length,
       turboGain: this.turbo ? +this.turbo.gain.gain.value.toFixed(3) : 0,
       turboFreq: this.turbo ? +this.turbo.osc.frequency.value.toFixed(0) : 0,
       windGain: this.wind ? +this.wind.gain.gain.value.toFixed(3) : 0,
