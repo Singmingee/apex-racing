@@ -1,0 +1,19 @@
+{
+  "name": "APEX RACING — 3D 드리프트 · F1 · 스트리트",
+  "short_name": "APEX RACING",
+  "description": "3모드 3D 웹 아케이드 레이싱 — 야간 산악 드리프트, F1 그랑프리(DRS), 황혼 스트리트 서킷.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#060810",
+  "theme_color": "#070910",
+  "categories": ["games", "racing"],
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
