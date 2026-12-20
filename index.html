@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=7" />
+<link rel="stylesheet" href="css/style.css?v=8" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -182,6 +182,18 @@
     </div>
   </div>
 
+  <!-- ===================== FRONT MAIN TITLE (double tap to start) ===================== -->
+  <section id="frontTitle" class="front-title hidden" aria-label="메인 타이틀">
+    <button class="ft-settings" id="ftSettings" type="button" aria-label="설정">⚙ 설정</button>
+    <div class="ft-center">
+      <div class="ft-slash" aria-hidden="true">///</div>
+      <h1 class="ft-logo">APEX <b>RACING</b></h1>
+      <p class="ft-tag">3D WEBGL ARCADE RACING · DRIFT · F1 · STREET</p>
+      <div class="ft-tap" id="ftStart" role="button" tabindex="0"><span>게임 시작 ▶</span><em>화면을 터치하여 시작 · ENTER</em></div>
+    </div>
+    <div class="ft-foot">© APEX RACING · 100% PROCEDURAL</div>
+  </section>
+
   <!-- ===================== HOME (3D SHOWROOM) ===================== -->
   <section id="home" class="screen home-screen">
     <div class="home-top">
@@ -196,10 +208,15 @@
           <span class="hd-top"><label>DRIVER</label><i class="cloud-dot" id="cloudDot" data-state="guest"></i></span>
           <b id="driverName">GUEST · 로그인</b>
         </button>
-        <div class="cur-chip cr" title="크레딧"><i class="cc-ico">C</i><b id="homeCr">2,500</b><em>CR</em></div>
-        <div class="cur-chip gem" title="젬"><i class="cc-ico">◆</i><b id="homeGem">50</b><em>GEM</em></div>
+        <div class="cur-chip cr" id="homeCrChip" role="button" tabindex="0" title="크레딧"><i class="cc-ico">C</i><b id="homeCr">2,500</b><em>CR</em></div>
+        <div class="cur-chip gem" id="homeGemChip" role="button" tabindex="0" title="젬"><i class="cc-ico">◆</i><b id="homeGem">50</b><em>GEM</em></div>
       </div>
       <div class="ht-right">
+        <button class="hubb hubb-icon mail-btn" id="mailBtn" type="button" title="우편함" aria-label="우편함">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4" /><path d="M3.6 7.2 L12 13 L20.4 7.2" /></svg>
+          <span class="mail-lbl">MAIL</span><i class="mail-dot hidden" id="mailDot">0</i>
+        </button>
+        <button class="hubb admin-btn hidden" id="adminBtn" type="button" title="관리자 콘솔" aria-label="관리자 콘솔">ADMIN</button>
         <button class="hubb hubb-icon" id="homeGarage" type="button" title="차고" aria-label="차고">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 L12 4 L21 10.5" /><path d="M5.5 9.5 V19.5 H18.5 V9.5" /><path d="M8 19.5 V13.5 H16 V19.5" /><path d="M8 16.5 H16" /></svg>
         </button>
@@ -209,6 +226,8 @@
         <button class="hubb" id="homeMute" type="button" title="소리 (M)" aria-label="소리">SND</button>
       </div>
     </div>
+
+    <div class="home-ticker hidden" id="homeTicker" aria-live="polite"><i class="htk-dot"></i><span class="htk-tag">NOTICE</span><div class="htk-track"><span id="homeTickerText"></span></div></div>
 
     <div class="home-stage">
       <aside class="home-rank" id="homeRank" aria-label="실시간 랭킹">
@@ -286,7 +305,7 @@
     <div class="title-inner">
       <div class="title-head">
         <button class="back-btn" id="titleHome" type="button">← 홈</button>
-        <div class="brand"><span class="brand-mark">///</span>APEX <b>RACING</b></div>
+        <button class="brand brand-btn" id="titleBrand" type="button" title="쇼룸 홈으로"><span class="brand-mark">///</span>APEX <b>RACING</b></button>
         <p class="tagline">SELECT MODE · 3D WEBGL ARCADE RACING · 100% PROCEDURAL</p>
       </div>
       <div class="mode-cards">
@@ -361,6 +380,11 @@
           <input id="setBgmVol" type="range" min="0" max="100" step="1" value="100" aria-label="BGM 볼륨" />
         </div>
         <button class="btn" id="setTouch" type="button">터치 컨트롤 · 자동</button>
+        <div class="set-bug">
+          <label for="bugText">버그 제보</label>
+          <textarea id="bugText" maxlength="300" rows="2" placeholder="불편한 점이나 버그를 적어 주세요"></textarea>
+          <button class="btn" id="bugSend" type="button">제보 보내기</button>
+        </div>
         <button class="btn primary" id="setClose" type="button">닫기</button>
       </div>
       <p class="panel-keys">자동 가속 · <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 조종 · <kbd>S</kbd>/<kbd>↓</kbd> 브레이크·후진 · <kbd>Space</kbd> 드리프트 · <kbd>Shift</kbd> 부스트/DRS · <kbd>C</kbd> 시점 · <kbd>R</kbd> 리셋 · <kbd>Esc</kbd> 메뉴</p>
@@ -455,6 +479,36 @@
       </div>
       <div class="rank-list" id="rankList"></div>
       <p class="acct-note" id="rankNote"></p>
+    </div>
+  </div>
+
+  <!-- ===================== MAILBOX (all drivers) ===================== -->
+  <div id="mailModal" class="overlay hidden" role="dialog" aria-label="우편함">
+    <div class="panel mail-panel">
+      <button class="modal-x" id="mailClose" type="button" aria-label="닫기">✕</button>
+      <p class="panel-kicker">MAILBOX</p>
+      <h2 class="panel-title">우편함</h2>
+      <div class="mail-list" id="mailList"></div>
+      <div class="panel-btns row"><button class="btn primary" id="mailClaimAll" type="button">모두 받기</button></div>
+    </div>
+  </div>
+
+  <!-- ===================== ADMIN CONSOLE (singmingee only) ===================== -->
+  <div id="adminModal" class="overlay hidden" role="dialog" aria-label="관리자 콘솔">
+    <div class="panel admin-panel">
+      <button class="modal-x" id="adminClose" type="button" aria-label="닫기">✕</button>
+      <div class="adm-top">
+        <div><p class="panel-kicker">ADMIN CONSOLE</p><h2 class="panel-title">관리자 콘솔</h2></div>
+        <div class="adm-head" id="adminHead"></div>
+      </div>
+      <div class="admin-tabs" id="adminTabs">
+        <button class="adtab on" data-atab="users" type="button">유저 관리</button>
+        <button class="adtab" data-atab="logs" type="button">활동 로그</button>
+        <button class="adtab" data-atab="mail" type="button">우편 발송</button>
+        <button class="adtab" data-atab="names" type="button">차량 이름</button>
+        <button class="adtab" data-atab="config" type="button">공지 · 제보</button>
+      </div>
+      <div class="admin-body" id="adminBody"></div>
     </div>
   </div>
 
@@ -567,6 +621,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=7"></script>
+<script type="module" src="js/game.js?v=8"></script>
 </body>
 </html>

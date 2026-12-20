@@ -5,7 +5,7 @@
 // * iOS Safari unlock: every first gesture calls unlock() which starts playback synchronously inside the handler.
 
 const TRACK_COUNT = { home: 7, race: 20 };
-const BASE_VOL = { home: 0.34, race: 0.28, finish: 0.56 };
+const BASE_VOL = { home: 0.34, race: 0.50, finish: 0.68 };
 const FADE_IN = 2.2;
 const FADE_OUT = 2.0;
 const XFADE = 2.0;
@@ -51,6 +51,7 @@ export class BgmPlayer {
     this._blocked = 0;
     this._retryAfter = 0;
     this._lastKickTry = 0;
+    this._bgPaused = false;
     try {
       const v = parseFloat(localStorage.getItem(VOL_KEY));
       if (isFinite(v)) this.userVol = Math.max(0, Math.min(1, v));
@@ -165,6 +166,7 @@ export class BgmPlayer {
 
   _kick() {
     this._applyAudioSession();
+    if (this._bgPaused) return;
     const c = this.ch[this.active];
     if (!c) return;
     if (c.audio.paused || c.audio.ended) {
@@ -191,8 +193,9 @@ export class BgmPlayer {
     if (mode === this.mode) return;
     const prev = this.mode;
     this.mode = mode;
+    if (this._bgPaused) return;   // hidden in background: defer playback until backgroundResume()
     if (mode === 'off') { this._fadeOutActive(); return; }
-    // racing -> finish cinematic: keep the same track, just lift the volume 0.28 -> 0.56
+    // racing -> finish cinematic: keep the same track, just lift the volume 0.50 -> 0.68
     if (mode === 'finish' && prev === 'race' && this.playKind === 'race' && this.active >= 0) {
       this._ensureTimer();
       return;
@@ -232,6 +235,37 @@ export class BgmPlayer {
   stop(fade = true) {
     this.mode = 'off';
     if (fade) this._fadeOutActive(); else this._hardStop();
+  }
+
+  // Tab hidden / app backgrounded: pause BOTH audio channels immediately (no sound leaking from background).
+  backgroundPause() {
+    if (this._bgPaused) return;
+    this._bgPaused = true;
+    for (const c of this.ch) {
+      if (c && c.audio) { try { c.audio.pause(); } catch (e) {} }
+    }
+  }
+  // Back in foreground: if not muted, fade the current track back in from silence.
+  backgroundResume() {
+    if (!this._bgPaused) return;
+    this._bgPaused = false;
+    this._applyAudioSession();
+    if (this.mode === 'off' || this.muted) return;
+    if (this.active < 0) {
+      this._startPlaylist(this.mode === 'home' ? 'home' : 'race');
+      this._kick();
+      return;
+    }
+    const c = this.ch[this.active];
+    if (!c) return;
+    try {
+      c.vol = 0; c.gain = 0; c.fadeDir = 1; c.fadeT = 0; c.fadeDur = 1.4; c.fadeFrom = 0;
+      c.audio.volume = 0;
+      const p = c.audio.play();
+      if (p && p.then) p.then(() => { this._plays++; }, () => { this._blocked++; });
+      else this._plays++;
+    } catch (e) {}
+    this._lastKickTry = wallNow();
   }
 
   // ---- playlist / crossfade engine ----------------------------------------
@@ -343,6 +377,7 @@ export class BgmPlayer {
     const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     const dt = Math.max(0.01, Math.min(0.25, now - this._lastT));
     this._lastT = now;
+    if (this._bgPaused) return;   // frozen while hidden — backgroundPause/Resume owns the channels
     const desired = this._desired();
     let anyActive = false;
     for (let i = 0; i < this.ch.length; i++) {
@@ -414,6 +449,7 @@ export class BgmPlayer {
       shuffleOrder: this.order.slice(),
       orderPos: this.orderPos,
       baseVolume: this._baseVol(),
+      bgPaused: !!this._bgPaused,
       userVolume: Math.round(this.userVol * 1000) / 1000,
       targetVolume: Math.round(this._desired() * 1000) / 1000,
       volume: cur ? Math.round(cur.vol * 1000) / 1000 : 0,

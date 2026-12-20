@@ -1,31 +1,35 @@
 // Web Audio synthesised engine / skid / turbo / DRS wind / beeps / impacts. No external files.
-// Tuned loud and punchy for iPad/iPhone built-in speakers, with a bullet-proof iOS unlock path.
+// v8: multi-layer realistic engine (cylinder-pulse low rumble + mid punch + sub bass + exhaust noise),
+//     gear-shift cut, realistic backfire pops, soft turbo spool whistle, instant stopRace() and bg suspend/resume.
 
 const ENGINE_PARAMS = {
   drift: {
-    f0: 42, span: 235, cut0: 420, cut1: 2500, q: 2.0, vol: 0.30,
-    gSaw: 0.58, gSq: 0.34, gOct: 0.16, gSub: 0.90, subF: 0.5, drive: 2.6,
-    turbo: { base: 820, span: 1500, vol: 0.17 },
-    wind: { f: 650, q: 0.85, vol: 0.10 },
-    skid: { f: 1250, q: 2.2, vol: 0.42 },
+    f0: 44, span: 230, cut0: 260, cut1: 1650, q: 2.2, vol: 0.34,
+    mid0: 180, midSpan: 760, gSaw: 0.52, gSq: 0.26, gMid: 0.26, gPunch: 0.30, gSub: 0.92, subF: 0.5, drive: 2.8,
+    noise: 0.22,
+    turbo: { base: 780, span: 1500, vol: 0.075 },
+    wind: { f: 650, q: 0.85, vol: 0.075 },
+    skid: { f: 1250, q: 2.2, vol: 0.34 },
     drs: null,
     pop: 'fat',
   },
   f1: {
-    f0: 165, span: 700, cut0: 1200, cut1: 5200, q: 1.5, vol: 0.27,
-    gSaw: 0.50, gSq: 0.44, gOct: 0.38, gSub: 0.30, subF: 0.5, drive: 1.8,
+    f0: 150, span: 660, cut0: 900, cut1: 4200, q: 1.5, vol: 0.30,
+    mid0: 620, midSpan: 2200, gSaw: 0.46, gSq: 0.36, gMid: 0.34, gPunch: 0.22, gSub: 0.26, subF: 0.5, drive: 1.9,
+    noise: 0.12,
     turbo: { base: 0, span: 0, vol: 0 },
-    wind: { f: 1300, q: 0.8, vol: 0.14 },
-    skid: { f: 2200, q: 3.2, vol: 0.28 },
-    drs: { f: 950, q: 0.7, vol: 0.36 },
+    wind: { f: 1300, q: 0.8, vol: 0.10 },
+    skid: { f: 2200, q: 3.2, vol: 0.24 },
+    drs: { f: 950, q: 0.7, vol: 0.34 },
     pop: 'sharp',
   },
   street: {
-    f0: 55, span: 320, cut0: 520, cut1: 3200, q: 1.8, vol: 0.27,
-    gSaw: 0.52, gSq: 0.30, gOct: 0.28, gSub: 0.62, subF: 0.5, drive: 2.2,
-    turbo: { base: 680, span: 1150, vol: 0.11 },
-    wind: { f: 950, q: 0.8, vol: 0.12 },
-    skid: { f: 1650, q: 2.6, vol: 0.38 },
+    f0: 56, span: 310, cut0: 320, cut1: 2100, q: 1.9, vol: 0.31,
+    mid0: 220, midSpan: 980, gSaw: 0.48, gSq: 0.24, gMid: 0.28, gPunch: 0.32, gSub: 0.66, subF: 0.5, drive: 2.4,
+    noise: 0.18,
+    turbo: { base: 680, span: 1150, vol: 0.055 },
+    wind: { f: 950, q: 0.8, vol: 0.085 },
+    skid: { f: 1650, q: 2.6, vol: 0.32 },
     drs: null,
     pop: 'crisp',
   },
@@ -46,7 +50,11 @@ export class RaceAudio {
     this.noiseBuf = null;
     this._kicked = false;
     this._lastGear = 0;
+    this._cutUntil = 0;
+    this._shiftCuts = 0;
     this._pops = 0; this._chimes = 0; this._crashes = 0; this._unlockCount = 0;
+    this._suspendedByBg = false;
+    this._disconnected = false;
     this._dbg = { rpm: 0, throttle: 0, gear: 0, boost: 0, speed: 0 };
     try { this.muted = localStorage.getItem('apex.muted') === '1'; } catch (e) {}
     this._applyAudioSession();
@@ -119,22 +127,32 @@ export class RaceAudio {
     this.comp.attack.value = 0.004; this.comp.release.value = 0.18;
     this.master.connect(this.comp); this.comp.connect(ctx.destination);
 
-    // 2s white noise buffer shared by skid / wind / pops / crashes
+    // 2s white noise buffer shared by skid / wind / pops / crashes / exhaust turbulence
     const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2), ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;
 
-    // ---- engine chain: oscs -> waveshaper -> lowpass -> out ----
+    // ---- multi-layer engine chain -------------------------------------------------
+    //   low rumble  : saw + half-order square  -> waveshaper -> lowpass  -> out
+    //   mid punch   : saw octave + triangle    -> bandpass  -> pulse AM -> out
+    //   sub bass    : sine f*subF              -> out (bypass, keeps bass on phones)
+    //   exhaust bark: filtered noise bed       -> out
+    //   cylinder pulse LFO (f*0.5) amplitude-modulates the mid layer -> lumpy idle burble
     const eng = {};
     eng.out = ctx.createGain(); eng.out.gain.value = 0;
     eng.out.connect(this.master);
-    eng.filter = ctx.createBiquadFilter(); eng.filter.type = 'lowpass';
-    eng.filter.frequency.value = 600; eng.filter.Q.value = 1.8;
+
     eng.shaper = ctx.createWaveShaper();
-    eng.shaper.curve = makeDriveCurve(2.2);
-    eng.filter.connect(eng.out);
-    eng.shaper.connect(eng.filter);
+    eng.shaper.curve = makeDriveCurve(2.4);
+    eng.filter = ctx.createBiquadFilter(); eng.filter.type = 'lowpass';
+    eng.filter.frequency.value = 500; eng.filter.Q.value = 2.0;
+    eng.shaper.connect(eng.filter); eng.filter.connect(eng.out);
+
+    eng.midFilter = ctx.createBiquadFilter(); eng.midFilter.type = 'bandpass';
+    eng.midFilter.frequency.value = 320; eng.midFilter.Q.value = 0.85;
+    eng.pulse = ctx.createGain(); eng.pulse.gain.value = 0.58;
+    eng.midFilter.connect(eng.pulse); eng.pulse.connect(eng.out);
 
     const addOsc = (type, gain, dest) => {
       const o = ctx.createOscillator(); o.type = type;
@@ -143,11 +161,19 @@ export class RaceAudio {
       o.frequency.value = 50; o.start();
       return { osc: o, gain: g };
     };
-    eng.o1 = addOsc('sawtooth', 0.55, eng.shaper);   // fundamental
-    eng.o2 = addOsc('square', 0.32, eng.shaper);     // half-order growl
-    eng.o3 = addOsc('sawtooth', 0.20, eng.shaper);   // octave scream / richness
-    eng.o4 = addOsc('sine', 0.85, eng.out);          // sub rumble (bypass filter, keeps the "bass" on phones)
-    eng.o4.osc.frequency.value = 25;
+    eng.o1 = addOsc('sawtooth', 0.52, eng.shaper);      // low rumble fundamental
+    eng.o2 = addOsc('square', 0.26, eng.shaper);        // half-order lumpy off-beat
+    eng.o3 = addOsc('sawtooth', 0.26, eng.midFilter);   // octave mid rasp
+    eng.o4 = addOsc('triangle', 0.30, eng.midFilter);   // 1.5x punch
+    eng.o5 = addOsc('sine', 0.90, eng.out);             // sub bass (bypasses filters)
+    // cylinder pulse LFO -> modulates pulse gain (base 0.58 ± 0.42)
+    eng.lfo = addOsc('sine', 0.42, eng.pulse.gain);
+    // exhaust turbulence noise
+    eng.noiseSrc = ctx.createBufferSource(); eng.noiseSrc.buffer = buf; eng.noiseSrc.loop = true;
+    eng.noiseLp = ctx.createBiquadFilter(); eng.noiseLp.type = 'lowpass'; eng.noiseLp.frequency.value = 220; eng.noiseLp.Q.value = 0.6;
+    eng.noiseGain = ctx.createGain(); eng.noiseGain.gain.value = 0;
+    eng.noiseSrc.connect(eng.noiseLp); eng.noiseLp.connect(eng.noiseGain); eng.noiseGain.connect(eng.out);
+    eng.noiseSrc.start();
     eng.on = false;
     this.eng = eng;
 
@@ -178,15 +204,19 @@ export class RaceAudio {
     dr.src.start();
     this.drs = dr;
 
-    // ---- turbo whistle (sine, driven on boost for DRIFT / STREET) ----
+    // ---- soft turbo spool whistle (sine + shimmer + airy whoosh) ----
     const tb = {};
     tb.osc = ctx.createOscillator(); tb.osc.type = 'sine'; tb.osc.frequency.value = 900;
     tb.osc2 = ctx.createOscillator(); tb.osc2.type = 'triangle'; tb.osc2.frequency.value = 1800;
-    tb.g2 = ctx.createGain(); tb.g2.gain.value = 0.35;
+    tb.g2 = ctx.createGain(); tb.g2.gain.value = 0.22;
+    tb.spool = ctx.createBufferSource(); tb.spool.buffer = buf; tb.spool.loop = true;
+    tb.spoolBp = ctx.createBiquadFilter(); tb.spoolBp.type = 'bandpass'; tb.spoolBp.frequency.value = 2400; tb.spoolBp.Q.value = 1.4;
+    tb.spoolG = ctx.createGain(); tb.spoolG.gain.value = 0.35;
     tb.gain = ctx.createGain(); tb.gain.gain.value = 0;
     tb.osc.connect(tb.gain); tb.osc2.connect(tb.g2); tb.g2.connect(tb.gain);
+    tb.spool.connect(tb.spoolBp); tb.spoolBp.connect(tb.spoolG); tb.spoolG.connect(tb.gain);
     tb.gain.connect(this.master);
-    tb.osc.start(); tb.osc2.start();
+    tb.osc.start(); tb.osc2.start(); tb.spool.start();
     this.turbo = tb;
   }
 
@@ -207,8 +237,9 @@ export class RaceAudio {
         this.eng.filter.Q.setTargetAtTime(p.q, this.ctx.currentTime, 0.05);
         this.eng.o1.gain.gain.value = p.gSaw;
         this.eng.o2.gain.gain.value = p.gSq;
-        this.eng.o3.gain.gain.value = p.gOct;
-        this.eng.o4.gain.gain.value = p.gSub;
+        this.eng.o3.gain.gain.value = p.gMid;
+        this.eng.o4.gain.gain.value = p.gPunch;
+        this.eng.o5.gain.gain.value = p.gSub;
       }
       if (this.skid) {
         this.skid.bp.frequency.setTargetAtTime(p.skid.f, this.ctx.currentTime, 0.05);
@@ -226,18 +257,65 @@ export class RaceAudio {
     } catch (e) {}
   }
 
+  // Instantly cut every race sound (engine / wind / skid / turbo / DRS) — used when entering home / title / pause.
+  stopRace() {
+    if (this.eng) this.eng.on = false;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const zero = (node) => {
+      if (!node) return;
+      // accepts a GainNode (engine out) or a layer wrapper { gain: GainNode }
+      const gainNode = (node.gain && node.gain.gain) ? node.gain : node;
+      const g = (gainNode && gainNode.gain) ? gainNode.gain : gainNode;
+      if (!g) return;
+      try { g.cancelScheduledValues(0); } catch (e) {}
+      try { g.setValueAtTime(0, t); } catch (e) {}
+      try { g.value = 0; } catch (e2) {}
+    };
+    try {
+      if (this.eng) { zero(this.eng.out); zero(this.eng.noiseGain); }
+      zero(this.skid); zero(this.wind); zero(this.drs); zero(this.turbo);
+    } catch (e) {}
+    // hard cut: detach every race output from the master bus so not a single residual sample can leak
+    try { this.eng.out.disconnect(); } catch (e) {}
+    try { this.skid.gain.disconnect(); } catch (e) {}
+    try { this.wind.gain.disconnect(); } catch (e) {}
+    try { this.drs.gain.disconnect(); } catch (e) {}
+    try { this.turbo.gain.disconnect(); } catch (e) {}
+    this._disconnected = true;
+  }
+
+  _reconnect() {
+    if (!this._disconnected || !this.ctx) return;
+    this._disconnected = false;
+    try { this.eng.out.connect(this.master); } catch (e) {}
+    try { this.skid.gain.connect(this.master); } catch (e) {}
+    try { this.wind.gain.connect(this.master); } catch (e) {}
+    try { this.drs.gain.connect(this.master); } catch (e) {}
+    try { this.turbo.gain.connect(this.master); } catch (e) {}
+  }
+
   engineOn(on) {
     if (!this.eng || !this.ctx) return;
     this.eng.on = !!on;
     this._lastGear = 0;
-    if (!on) {
-      const t = this.ctx.currentTime;
-      this.eng.out.gain.setTargetAtTime(0, t, 0.08);
-      this.skid.gain.setTargetAtTime(0, t, 0.08);
-      this.wind.gain.setTargetAtTime(0, t, 0.08);
-      this.drs.gain.setTargetAtTime(0, t, 0.08);
-      this.turbo.gain.setTargetAtTime(0, t, 0.08);
+    if (on) {
+      this._reconnect();
+    } else {
+      this.stopRace();
     }
+  }
+
+  // Background / tab hidden: suspend the Web Audio context so nothing leaks out while backgrounded.
+  suspend() {
+    this._suspendedByBg = true;
+    try { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); } catch (e) {}
+  }
+  resume() {
+    if (!this._suspendedByBg && (!this.ctx || this.ctx.state !== 'suspended')) return;
+    this._suspendedByBg = false;
+    try { if (this.ctx && this.ctx.state === 'suspended') { const p = this.ctx.resume(); if (p && p.catch) p.catch(() => {}); } } catch (e) {}
   }
 
   // v = { rpm 0..1, throttle 0..1, skid 0..1, boost 0|1, speed 0..1.2, gear, drs 0|1, active }
@@ -245,6 +323,7 @@ export class RaceAudio {
     if (!this.ctx || !this.eng) return;
     this._dbg = { rpm: v.rpm || 0, throttle: v.throttle || 0, gear: v.gear || 0, boost: v.boost || 0, speed: v.speed || 0 };
     if (!this.eng.on) return;
+    if (this._disconnected) this._reconnect();
     try {
       const p = ENGINE_PARAMS[this.mode] || ENGINE_PARAMS.drift;
       const t = this.ctx.currentTime;
@@ -257,71 +336,94 @@ export class RaceAudio {
       e.o1.osc.frequency.setTargetAtTime(f, t, 0.035);
       e.o2.osc.frequency.setTargetAtTime(f * 0.5, t, 0.035);
       e.o3.osc.frequency.setTargetAtTime(f * 2.0, t, 0.035);
-      e.o4.osc.frequency.setTargetAtTime(f * p.subF, t, 0.035);
-      e.filter.frequency.setTargetAtTime(p.cut0 + rpm * (p.cut1 - p.cut0) + thr * 420 + boost * 500, t, 0.05);
+      e.o4.osc.frequency.setTargetAtTime(f * 1.5, t, 0.035);
+      e.o5.osc.frequency.setTargetAtTime(f * p.subF, t, 0.035);
+      e.lfo.osc.frequency.setTargetAtTime(f * 0.5, t, 0.035);
+      e.filter.frequency.setTargetAtTime(p.cut0 + rpm * (p.cut1 - p.cut0) + thr * 420 + boost * 480, t, 0.05);
+      e.midFilter.frequency.setTargetAtTime(p.mid0 + rpm * p.midSpan + thr * 380 + boost * 500, t, 0.05);
+      // gear up/downshift cut: brief torque break before the pop
+      const gear = v.gear || 0;
+      if (gear !== this._lastGear && this._lastGear >= 1 && thr > 0.1 && v.active !== false) {
+        this._shiftCuts++;
+        this._cutUntil = t + (gear > this._lastGear ? 0.085 : 0.055);
+        this.pop(gear > this._lastGear ? p.pop : (p.pop === 'sharp' ? 'sharp' : 'crisp'), gear > this._lastGear ? 0.9 : 0.55);
+      }
+      this._lastGear = gear;
       const active = v.active === false ? 0.45 : 1;
-      const vol = p.vol * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.05 : 0);
-      e.out.gain.setTargetAtTime(vol, t, 0.045);
+      const cutting = t < this._cutUntil;
+      let vol = p.vol * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.05 : 0);
+      if (cutting) vol *= 0.24;
+      e.out.gain.setTargetAtTime(vol, t, cutting ? 0.008 : 0.045);
+      e.noiseGain.gain.setTargetAtTime(p.noise * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1), t, 0.045);
+      e.noiseLp.frequency.setTargetAtTime(180 + rpm * 420 + thr * 140, t, 0.06);
 
       // skid
       const skid = Math.max(0, Math.min(1, v.skid || 0));
       this.skid.gain.gain.setTargetAtTime(skid * p.skid.vol, t, 0.045);
       this.skid.bp.frequency.setTargetAtTime(p.skid.f * (0.85 + rpm * 0.35), t, 0.06);
 
-      // wind bed scales with speed (quadratic) + boost push
-      const wVol = p.wind.vol * Math.min(1, speed * speed) + boost * 0.05;
+      // wind bed scales with speed (quadratic) + boost push (kept lower than before so the BGM shines)
+      const wVol = p.wind.vol * Math.min(1, speed * speed) + boost * 0.04;
       this.wind.gain.gain.setTargetAtTime(wVol, t, 0.06);
       this.wind.bp.frequency.setTargetAtTime(p.wind.f + speed * 1100, t, 0.08);
 
       // DRS rush (F1) — also reacts to boost
       const drsAmt = p.drs ? Math.max(boost, v.drs ? 1 : 0) : Math.max(boost, v.drs ? 0.45 : 0);
-      this.drs.gain.gain.setTargetAtTime(drsAmt * (p.drs ? p.drs.vol : 0.16), t, 0.06);
+      this.drs.gain.gain.setTargetAtTime(drsAmt * (p.drs ? p.drs.vol : 0.14), t, 0.06);
 
-      // turbo whistle on boost (DRIFT / STREET)
+      // soft turbo spool whistle on boost (DRIFT / STREET)
       if (p.turbo && p.turbo.vol > 0) {
-        this.turbo.gain.gain.setTargetAtTime(boost * p.turbo.vol, t, 0.07);
-        const tf = p.turbo.base + rpm * p.turbo.span + boost * 260;
-        this.turbo.osc.frequency.setTargetAtTime(tf, t, 0.08);
-        this.turbo.osc2.frequency.setTargetAtTime(tf * 2.01, t, 0.08);
+        this.turbo.gain.gain.setTargetAtTime(boost * p.turbo.vol, t, 0.09);
+        const tf = p.turbo.base + rpm * p.turbo.span + boost * 240;
+        this.turbo.osc.frequency.setTargetAtTime(tf, t, 0.10);
+        this.turbo.osc2.frequency.setTargetAtTime(tf * 2.01, t, 0.10);
+        this.turbo.spoolBp.frequency.setTargetAtTime(1800 + rpm * 900 + boost * 1400, t, 0.10);
       } else {
         this.turbo.gain.gain.setTargetAtTime(0, t, 0.07);
       }
-
-      // gear upshift: backfire pop / F1 crack
-      const gear = v.gear || 0;
-      if (gear > this._lastGear && this._lastGear >= 1 && thr > 0.1 && (v.active !== false)) {
-        this.pop(p.pop, 0.9);
-      }
-      this._lastGear = gear;
     } catch (e) {}
   }
 
-  // Backfire / upshift pop
+  // Realistic backfire / upshift pop: low thump + crackle burst (fat = 2-stage burble)
   pop(style = 'fat', strength = 0.9) {
     this._pops++;
     if (!this.ctx || this.muted) return;
     try {
       const ctx = this.ctx, t0 = ctx.currentTime;
-      const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
-      const lp = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-      let thumpF = 72, thumpVol = 0.34, dur = 0.16, cutoff = 260, noiseVol = 0.55;
-      if (style === 'sharp') { cutoff = 1900; dur = 0.075; noiseVol = 0.5; thumpVol = 0.14; thumpF = 180; lp.type = 'bandpass'; lp.Q.value = 1.4; }
-      else if (style === 'crisp') { cutoff = 620; dur = 0.11; noiseVol = 0.5; thumpVol = 0.24; thumpF = 95; }
-      lp.frequency.setValueAtTime(cutoff, t0);
-      if (lp.type !== 'bandpass') lp.frequency.exponentialRampToValueAtTime(Math.max(60, cutoff * 0.35), t0 + dur);
-      g.gain.setValueAtTime(noiseVol * strength, t0);
-      g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
-      src.connect(lp); lp.connect(g); g.connect(this.master);
-      src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.03);
-      // low thump
-      const o = ctx.createOscillator(), og = ctx.createGain();
-      o.type = 'triangle'; o.frequency.setValueAtTime(thumpF * 1.8, t0);
-      o.frequency.exponentialRampToValueAtTime(thumpF, t0 + 0.05);
-      og.gain.setValueAtTime(thumpVol * strength, t0);
-      og.gain.exponentialRampToValueAtTime(0.0008, t0 + dur * 1.1);
-      o.connect(og); og.connect(this.master);
-      o.start(t0); o.stop(t0 + dur * 1.2 + 0.03);
+      const bursts = style === 'fat' ? 2 : 1;
+      for (let b = 0; b < bursts; b++) {
+        const at = t0 + b * 0.045;
+        const st = strength * (b === 0 ? 1 : 0.55);
+        const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+        const lp = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        let thumpF = 68, thumpVol = 0.30, dur = 0.14, cutoff = 240, noiseVol = 0.50;
+        if (style === 'sharp') { cutoff = 1750; dur = 0.062; noiseVol = 0.44; thumpVol = 0.12; thumpF = 190; lp.type = 'bandpass'; lp.Q.value = 1.6; }
+        else if (style === 'crisp') { cutoff = 560; dur = 0.095; noiseVol = 0.42; thumpVol = 0.20; thumpF = 92; }
+        lp.frequency.setValueAtTime(cutoff, at);
+        if (lp.type !== 'bandpass') lp.frequency.exponentialRampToValueAtTime(Math.max(60, cutoff * 0.35), at + dur);
+        g.gain.setValueAtTime(noiseVol * st, at);
+        g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+        src.connect(lp); lp.connect(g); g.connect(this.master);
+        src.start(at, Math.random() * 1.5); src.stop(at + dur + 0.03);
+        const o = ctx.createOscillator(), og = ctx.createGain();
+        o.type = 'triangle'; o.frequency.setValueAtTime(thumpF * 1.9, at);
+        o.frequency.exponentialRampToValueAtTime(thumpF, at + 0.045);
+        og.gain.setValueAtTime(thumpVol * st, at);
+        og.gain.exponentialRampToValueAtTime(0.0008, at + dur * 1.15);
+        o.connect(og); og.connect(this.master);
+        o.start(at); o.stop(at + dur * 1.2 + 0.03);
+        // short crackle tail for the fat burble
+        if (style === 'fat' && b === 0) {
+          const c2 = ctx.createBufferSource(); c2.buffer = this.noiseBuf;
+          const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 480 + Math.random() * 260; bp.Q.value = 1.1;
+          const g2 = ctx.createGain();
+          g2.gain.setValueAtTime(0.26 * st, at + 0.02);
+          g2.gain.exponentialRampToValueAtTime(0.0008, at + 0.085);
+          c2.connect(bp); bp.connect(g2); g2.connect(this.master);
+          c2.start(at + 0.02, Math.random()); c2.stop(at + 0.10);
+        }
+      }
     } catch (e) {}
   }
 
@@ -391,16 +493,22 @@ export class RaceAudio {
       unlockCount: this._unlockCount,
       audioSession: (typeof navigator !== 'undefined' && navigator.audioSession) ? navigator.audioSession.type : null,
       kicked: this._kicked,
+      suspendedByBg: !!this._suspendedByBg,
       rpm: +this._dbg.rpm.toFixed(3), throttle: +this._dbg.throttle.toFixed(2), gear: this._dbg.gear,
       boost: +this._dbg.boost.toFixed(2), speed: +this._dbg.speed.toFixed(2),
       engineFreq: e ? +e.o1.osc.frequency.value.toFixed(1) : 0,
+      midFreq: e ? +e.midFilter.frequency.value.toFixed(0) : 0,
+      lfoFreq: e ? +e.lfo.osc.frequency.value.toFixed(1) : 0,
       filterHz: e ? +e.filter.frequency.value.toFixed(0) : 0,
       engineGain: e ? +e.out.gain.value.toFixed(3) : 0,
+      exhaustNoiseGain: e ? +e.noiseGain.gain.value.toFixed(3) : 0,
       skidGain: this.skid ? +this.skid.gain.gain.value.toFixed(3) : 0,
       turboGain: this.turbo ? +this.turbo.gain.gain.value.toFixed(3) : 0,
       turboFreq: this.turbo ? +this.turbo.osc.frequency.value.toFixed(0) : 0,
       windGain: this.wind ? +this.wind.gain.gain.value.toFixed(3) : 0,
       drsGain: this.drs ? +this.drs.gain.gain.value.toFixed(3) : 0,
+      shiftCuts: this._shiftCuts,
+      layers: e ? { rumble: +(e.o1.gain.gain.value).toFixed(2), sub: +(e.o5.gain.gain.value).toFixed(2), mid: +(e.o3.gain.gain.value).toFixed(2), punch: +(e.o4.gain.gain.value).toFixed(2), pulseBase: +e.pulse.gain.value.toFixed(2) } : null,
       pops: this._pops, chimes: this._chimes, crashes: this._crashes,
     };
   }

@@ -6,7 +6,7 @@
 //   1. Never PUT before the server GET has completed (stateSynced flag).
 //   2. Every save is conditional: X-Firebase-ETag: true + If-Match: <etag>. HTTP 412 => re-read server, adopt newer.
 //   3. Only dirty data is flushed on pagehide / visibilitychange (keepalive, If-Match).
-import * as garage from './garage.js?v=7';
+import * as garage from './garage.js?v=8';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const SESS_KEY = 'apex.session.v1';
@@ -332,6 +332,7 @@ export async function login(idRaw, pw) {
   let rec = null;
   try { rec = (await req(`/users/${enc(id)}`)).data; } catch (e) { throw new Error('서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.'); }
   if (!rec || !rec.hash) throw new Error('그 아이디를 찾을 수 없어요. 아이디를 확인하거나 회원가입해 주세요.');
+  if (rec.banned) throw new Error('이용이 제한된 계정이에요. 운영자에게 문의해 주세요.');
   const hash = await hashPw(pw, rec.salt || '');
   if (hash !== rec.hash) throw new Error('비밀번호가 맞지 않아요.');
   gen += 1;
@@ -354,6 +355,7 @@ export async function autoLogin() {
   try {
     const rec = (await req(`/users/${enc(s.id)}`)).data;
     if (!rec || !rec.hash) { setAuth(null); status = 'guest'; notify(); return getState(); }
+    if (rec.banned) { setAuth(null); status = 'guest'; lastError = 'banned'; notify(); return getState(); }
     await loadAndApply(s.id, rec);
     return getState();
   } catch (e) {

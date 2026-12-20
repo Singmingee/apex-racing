@@ -5,6 +5,16 @@ Three.js WebGL 기반의 3모드 3D 아케이드 레이싱 게임입니다. 모�
 - **라이브**: https://singmingee.github.io/apex-racing/
 - **저장소**: https://github.com/Singmingee/apex-racing
 
+## v8 — 관리자/우편함 · 24대 리얼리티 리모델링 + 10종 휠 · 튜닝창 시인성 · 오디오 전면 개조 · 메인 타이틀
+
+- **오디오 전면 개조 (`js/audio.js`, `js/bgm.js`, `js/game.js`)**: 멀티레이어 리얼 엔진음(저음 럼블 saw+half-order square → waveshaper → lowpass, 미드 펀치 saw/triangle → bandpass → 기통 펄스 LFO AM, 서브 베이스, 배기 노이즈) + 기어 업/다운시프트 컷 + 2단 백파이어 팝 + 부드러운 터보 스풀. `Audio.stopRace()`가 엔진·바람·스키드·터보·DRS 게인을 즉시 0으로 뚝 끊고 마스터에서 분리(홈/타이틀/일시정지 진입 시 위이잉 잔음 제거). `visibilitychange(hidden)`·`pagehide`·`blur`에서 BGM 양쪽 채널 `pause()` + `AudioContext.suspend()`, 복귀 시 부드럽게 페이드 인 재개. 레이싱 BGM 목표 볼륨 `0.28 → 0.50`, 결승 시네마틱 `0.56 → 0.68`.
+- **풀스크린 메인 타이틀 (`index.html`, `css/style.css`, `js/game.js`)**: 로그인/게스트 진입 후 실시간 3D 쇼룸 배경 위에 `/// APEX RACING` + **`게임 시작 ▶` (화면을 터치하여 시작 · ENTER)** + 우상단 `설정` 오버레이. **한 번 탭/클릭**(또는 Enter/Space)으로 즉시 쇼룸 홈 진입하며, 그 첫 제스처에서 iOS Safari 오디오·BGM이 동기 언락됩니다.
+- **`singmingee` 관리자 콘솔 (`js/admin.js` 신설 · 로그인 아이디 소문자 기준)**: 다른 계정에는 버튼·배지 100% 비노출. 상단바 **CR 칩 클릭 +50,000 CR / GEM 칩 클릭 +500 GEM 무료 충전**, 상단바 **`ADMIN`** 버튼 → 관리자 콘솔 모달: **유저 관리**(`/racing/users`, CR/GEM 지급·차감, 차단/해제) · **활동 로그**(`/racing/activityLogs`) · **우편 발송**(전체/특정 유저, `/racing/mail/{uid}`) · **차량 브랜드·모델명 편집기**(24대 → `/racing/config/carNames/{carId}`, 전 유저 쇼룸/상점/튜닝/레이스/멀티 실시간 반영) · **공지 티커 · 버그 제보함**(`/racing/config/ticker`, `/racing/bugReports`). 설정 패널에 버그 제보 입력 추가, 홈 상단에 NOTICE 티커.
+- **전 유저 우편함 (`js/mail.js` 신설)**: 상단바 **`MAIL`** 버튼 + 미수령 빨간 점 배지 → 우편 목록, `[보상 받기]` / `[모두 받기]` → CR/GEM 즉시 적립 + 클라우드 저장(중복 수령 방지 `claimed` 플래그).
+- **차량 24대 리모델링 + 10종 휠 (`js/car.js`, `js/garage.js`)**: DRIFT/STREET 16대 및 F1 기본 스포일러를 **`none`(순정)** 으로 변경(스포일러/윙은 외관 튜닝에서만 장착, 구 v1 저장은 v2로 마이그레이션). 로프트 차체 디테일에 **다크 허니콤 그릴, 슬림 LED + DRL 라인, 유리 밀착 블랙 A/B/C 필러, 도어 셧라인·메탈 손잡이·사이드 길, 입체 스모크 테일 하우징 + 2차 LED, 바닥에 처지지 않는 클린 디퓨저, 깊은 클리어코트 메탈릭 페인트** 적용. **10종 휠**(`5spoke`·`6spoke` 트윈·`7spoke`·`8spoke`·`10spoke`·`yspoke`·`turbine`·`aerodisc`·`deepdish`·`starforged`)을 각각 다른 지오메트리로 제작하고 24대 기본 휠을 서로 다르게 배정.
+- **튜닝창 시인성 개편 (`css/style.css`, `js/game.js`)**: 고대비 대형 레이아웃(흰색/시안/앰버), 5칸 레벨 게이지 + `+Lv` 버튼(비용 표기), 큰 컬러 스와치(시안/화이트 링), 10종 휠/4종 스포일러/3종 배기/5종 네온을 2열·3열 대형 버튼으로 배치, 드로어 열림 시 쇼룸 차량 자동 줌아웃. 1024×768·844×390 모두 글자 잘림 0 검증.
+- **버전**: `index.html` `?v=8` · `sw.js` 캐시 `apex-racing-v7` · `version.json` `{"v": 8, "label": "v8"}`.
+
 ## v7 — 차량 상점 슬라이드 겹침 제거 · 첫 진입 로그인 게이트 · 홈 UI 정리 · BGM 자동 다음 곡
 
 - **쇼룸 슬라이드 2단계 분리 (`js/showroom.js`)**: 기존에는 나가는 차와 들어오는 차가 동시에 중앙을 통과하며 겹쳤는데, **`out`(160ms — 나가는 차가 가속해 화면 밖으로 빠지며 페이드아웃·축소) → 완전히 dispose → `in`(260ms — 새 차가 반대쪽에서 슬라이드 인 후 브레이크 정지)** 로 분리. 턴테이블 위에는 **언제나 차량 1대만** 존재.

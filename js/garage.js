@@ -1,9 +1,9 @@
 // APEX RACING — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 24 cars (DRIFT / STREET / F1 × 8), performance tuning and cosmetics.
-import { clamp } from './util.js?v=7';
+import { clamp } from './util.js?v=8';
 
 const SAVE_KEY = 'apex.garage.v1';
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 export const TUNE_MAX = 5;
 // cost to go from Lv.0->1, 1->2, 2->3, 3->4, 4->5
@@ -60,11 +60,18 @@ export const SPOILERS = {
 export const SPOILER_ORDER = ['none', 'lip', 'gt', 'high'];
 
 export const WHEEL_STYLES = {
-  '5spoke': { id: '5spoke', name: '5스포크', sub: '5-스포크 딥 디시', price: 0 },
-  '10spoke': { id: '10spoke', name: '10스포크', sub: '10-스포크 알로이', price: 300 },
-  mesh: { id: 'mesh', name: '메쉬', sub: '멀티 메쉬 레이싱', price: 320 },
+  '5spoke': { id: '5spoke', name: '5스포크', sub: '클래식 5-스포크', price: 0 },
+  '6spoke': { id: '6spoke', name: '6스포크 트윈', sub: '트윈 6-스포크', price: 300 },
+  '7spoke': { id: '7spoke', name: '7스포크', sub: '7-스포크 알로이', price: 320 },
+  '8spoke': { id: '8spoke', name: '8스포크', sub: '8-스포크 레이싱', price: 340 },
+  '10spoke': { id: '10spoke', name: '10스포크', sub: '10-스포크 메쉬', price: 360 },
+  yspoke: { id: 'yspoke', name: 'Y-스포크', sub: 'Y 스플릿 메쉬', price: 400 },
+  turbine: { id: 'turbine', name: '터빈', sub: '터빈 에어로 블레이드', price: 460 },
+  aerodisc: { id: 'aerodisc', name: '에어로 디스크', sub: '풀 커버 에어로', price: 420 },
+  deepdish: { id: 'deepdish', name: '딥디쉬 5', sub: '딥립 5-스포크', price: 480 },
+  starforged: { id: 'starforged', name: '스타 포지드', sub: '포지드 스타 스포크', price: 560 },
 };
-export const WHEEL_STYLE_ORDER = ['5spoke', '10spoke', 'mesh'];
+export const WHEEL_STYLE_ORDER = ['5spoke', '6spoke', '7spoke', '8spoke', '10spoke', 'yspoke', 'turbine', 'aerodisc', 'deepdish', 'starforged'];
 
 export const EXHAUSTS = {
   single: { id: 'single', name: '싱글', sub: '센터 싱글 배기', price: 0 },
@@ -89,152 +96,152 @@ export const NEON_ORDER = ['none', 'cyan', 'amber', 'red', 'purple'];
 export const CARS = [
   // ---------------- DRIFT (8) — 컴팩트 패스트백 → 각진 투어링 GT → 롱노즈 로우 쿠페 → 와이드 하이퍼 ----------------
   {
-    id: 'apex86s', cat: 'drift', name: 'APEX 86 S', price: 0, tier: 0, bodyKit: 'stock', tagline: '앰버 · 컴팩트 패스트백 입문 드리프트',
+    id: 'apex86s', cat: 'drift', name: 'APEX 86 S', brand: 'APEX', model: '86 S', price: 0, tier: 0, bodyKit: 'stock', tagline: '앰버 · 컴팩트 패스트백 입문 드리프트',
     stats: { topSpeed: 58, accel: 55, grip: 68, boost: 55 },
     accent: 0x14161b, decal: ['86', 'DRIFT'],
-    defaults: { body: 'amber', wheelColor: 'silver', spoiler: 'gt', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
+    defaults: { body: 'amber', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'deepdish', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'kuro_r32', cat: 'drift', name: 'KURO R32 GT', price: 4500, tier: 1, bodyKit: 'sport', tagline: '미드나잇 블루 · 각진 투어링 박스 GT',
+    id: 'kuro_r32', cat: 'drift', name: 'KURO R32 GT', brand: 'KURO', model: 'R32 GT', price: 4500, tier: 1, bodyKit: 'sport', tagline: '미드나잇 블루 · 각진 투어링 박스 GT',
     stats: { topSpeed: 63, accel: 61, grip: 73, boost: 60 },
     accent: 0x11141c, decal: ['32', 'KURO'],
-    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'twin', neon: 'none' },
+    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: '6spoke', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'touge_s15', cat: 'drift', name: 'TOUGE S15 PRO', price: 9500, tier: 1, bodyKit: 'sport', tagline: '에메랄드 민트 · 롱노즈 로우 슬릭 쿠페',
+    id: 'touge_s15', cat: 'drift', name: 'TOUGE S15 PRO', brand: 'TOUGE', model: 'S15 PRO', price: 9500, tier: 1, bodyKit: 'sport', tagline: '에메랄드 민트 · 롱노즈 로우 슬릭 쿠페',
     stats: { topSpeed: 69, accel: 69, grip: 78, boost: 66 },
     accent: 0x0f1512, decal: ['15', 'TOUGE'],
-    defaults: { body: 'emerald', wheelColor: 'gold', spoiler: 'high', wheelStyle: '10spoke', exhaust: 'quad', neon: 'cyan' },
+    defaults: { body: 'emerald', wheelColor: 'gold', spoiler: 'none', wheelStyle: '7spoke', exhaust: 'quad', neon: 'cyan' },
   },
   {
-    id: 'hiro_fc7', cat: 'drift', name: 'HIRO FC-7', price: 12000, tier: 2, bodyKit: 'wide', tagline: '스칼렛 레드 · 루버 패스트백 로터리 터보',
+    id: 'hiro_fc7', cat: 'drift', name: 'HIRO FC-7', brand: 'HIRO', model: 'FC-7', price: 12000, tier: 2, bodyKit: 'wide', tagline: '스칼렛 레드 · 루버 패스트백 로터리 터보',
     stats: { topSpeed: 72, accel: 72, grip: 80, boost: 68 },
     accent: 0x1b0f0c, decal: ['FC7', 'HIRO'],
-    defaults: { body: 'red', wheelColor: 'bronze', spoiler: 'gt', wheelStyle: '10spoke', exhaust: 'twin', neon: 'none' },
+    defaults: { body: 'red', wheelColor: 'bronze', spoiler: 'none', wheelStyle: 'yspoke', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'yama_350z', cat: 'drift', name: 'YAMA 350Z', price: 13500, tier: 2, bodyKit: 'wide', tagline: '펄 화이트 · 롱노즈 V6 스플릿 핀',
+    id: 'yama_350z', cat: 'drift', name: 'YAMA 350Z', brand: 'YAMA', model: '350Z', price: 13500, tier: 2, bodyKit: 'wide', tagline: '펄 화이트 · 롱노즈 V6 스플릿 핀',
     stats: { topSpeed: 74, accel: 74, grip: 82, boost: 70 },
     accent: 0x14161b, decal: ['350', 'YAMA'],
-    defaults: { body: 'white', wheelColor: 'gold', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'quad', neon: 'amber' },
+    defaults: { body: 'white', wheelColor: 'gold', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'amber' },
   },
   {
-    id: 'kaze_a90', cat: 'drift', name: 'KAZE A90', price: 15000, tier: 2, bodyKit: 'wide', tagline: '로얄 블루 · 루프 스쿱 스트리트 머신',
+    id: 'kaze_a90', cat: 'drift', name: 'KAZE A90', brand: 'KAZE', model: 'A90', price: 15000, tier: 2, bodyKit: 'wide', tagline: '로얄 블루 · 루프 스쿱 스트리트 머신',
     stats: { topSpeed: 76, accel: 76, grip: 83, boost: 73 },
     accent: 0x0f1218, decal: ['90', 'KAZE'],
-    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'high', wheelStyle: 'mesh', exhaust: 'quad', neon: 'cyan' },
+    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: 'turbine', exhaust: 'quad', neon: 'cyan' },
   },
   {
-    id: 'ronin_r34', cat: 'drift', name: 'RONIN R34', price: 16500, tier: 3, bodyKit: 'hyper', tagline: '옵시디언 블랙 · 하이 데크리드 투어링 GT',
+    id: 'ronin_r34', cat: 'drift', name: 'RONIN R34', brand: 'RONIN', model: 'R34', price: 16500, tier: 3, bodyKit: 'hyper', tagline: '옵시디언 블랙 · 하이 데크리드 투어링 GT',
     stats: { topSpeed: 78, accel: 78, grip: 85, boost: 75 },
     accent: 0xd81f2a, decal: ['34', 'RONIN'],
-    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'high', wheelStyle: 'mesh', exhaust: 'quad', neon: 'red' },
+    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'starforged', exhaust: 'quad', neon: 'red' },
   },
   {
-    id: 'valkyrie_rx', cat: 'drift', name: 'VALKYRIE RX', price: 18000, tier: 3, bodyKit: 'hyper', tagline: '크림슨 골드 · 울트라 와이드 하이퍼 패스트백',
+    id: 'valkyrie_rx', cat: 'drift', name: 'VALKYRIE RX', brand: 'VALKYRIE', model: 'RX', price: 18000, tier: 3, bodyKit: 'hyper', tagline: '크림슨 골드 · 울트라 와이드 하이퍼 패스트백',
     stats: { topSpeed: 80, accel: 80, grip: 86, boost: 78 },
     accent: 0xe7b23a, decal: ['RX', 'VALKYRIE'],
-    defaults: { body: 'red', wheelColor: 'gold', spoiler: 'high', wheelStyle: 'mesh', exhaust: 'quad', neon: 'amber' },
+    defaults: { body: 'red', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'aerodisc', exhaust: 'quad', neon: 'amber' },
   },
 
   // ---------------- STREET (8) — 밸런스 GT → 쐐기형 V8 → 트윈터보 GT → 롱테일 트랙카 → 하이퍼 ----------------
   {
-    id: 'apex07gt', cat: 'street', name: 'APEX 07 GT', price: 0, tier: 0, bodyKit: 'stock', tagline: '틸 시안 · 균형형 미드십 GT',
+    id: 'apex07gt', cat: 'street', name: 'APEX 07 GT', brand: 'APEX', model: '07 GT', price: 0, tier: 0, bodyKit: 'stock', tagline: '틸 시안 · 균형형 미드십 GT',
     stats: { topSpeed: 60, accel: 58, grip: 64, boost: 56 },
     accent: 0x0e1420, decal: ['07', 'APEX'],
-    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'lip', wheelStyle: 'mesh', exhaust: 'twin', neon: 'none' },
+    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: '10spoke', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'strada_v8', cat: 'street', name: 'STRADA V8', price: 5000, tier: 1, bodyKit: 'sport', tagline: '펄 화이트 · 날카로운 쐐기형 V8 슈퍼카',
+    id: 'strada_v8', cat: 'street', name: 'STRADA V8', brand: 'STRADA', model: 'V8', price: 5000, tier: 1, bodyKit: 'sport', tagline: '펄 화이트 · 날카로운 쐐기형 V8 슈퍼카',
     stats: { topSpeed: 66, accel: 64, grip: 66, boost: 62 },
     accent: 0x15181f, decal: ['08', 'STRADA'],
-    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'lip', wheelStyle: '10spoke', exhaust: 'quad', neon: 'none' },
+    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'velo_m4', cat: 'street', name: 'VELO M4 CS', price: 7500, tier: 1, bodyKit: 'sport', tagline: '앰버 골드 · 트윈터보 쿠페 GT',
+    id: 'velo_m4', cat: 'street', name: 'VELO M4 CS', brand: 'VELO', model: 'M4 CS', price: 7500, tier: 1, bodyKit: 'sport', tagline: '앰버 골드 · 트윈터보 쿠페 GT',
     stats: { topSpeed: 69, accel: 67, grip: 68, boost: 65 },
     accent: 0x111318, decal: ['M4', 'VELO'],
-    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'lip', wheelStyle: 'mesh', exhaust: 'quad', neon: 'none' },
+    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: 'yspoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'solar_r10', cat: 'street', name: 'SOLAR R10', price: 11000, tier: 2, bodyKit: 'wide', tagline: '선셋 오렌지 · 더블 버블 트랙카',
+    id: 'solar_r10', cat: 'street', name: 'SOLAR R10', brand: 'SOLAR', model: 'R10', price: 11000, tier: 2, bodyKit: 'wide', tagline: '선셋 오렌지 · 더블 버블 트랙카',
     stats: { topSpeed: 74, accel: 72, grip: 74, boost: 70 },
     accent: 0x1a1208, decal: ['10', 'SOLAR'],
-    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'quad', neon: 'amber' },
+    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'turbine', exhaust: 'quad', neon: 'amber' },
   },
   {
-    id: 'brera_gts', cat: 'street', name: 'BRERA GT-S', price: 13000, tier: 2, bodyKit: 'wide', tagline: '에메랄드 · 롱테일 이탈리안 GT',
+    id: 'brera_gts', cat: 'street', name: 'BRERA GT-S', brand: 'BRERA', model: 'GT-S', price: 13000, tier: 2, bodyKit: 'wide', tagline: '에메랄드 · 롱테일 이탈리안 GT',
     stats: { topSpeed: 77, accel: 75, grip: 76, boost: 73 },
     accent: 0x0f1512, decal: ['GTS', 'BRERA'],
-    defaults: { body: 'emerald', wheelColor: 'silver', spoiler: 'lip', wheelStyle: '10spoke', exhaust: 'quad', neon: 'none' },
+    defaults: { body: 'emerald', wheelColor: 'silver', spoiler: 'none', wheelStyle: '6spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tempest_rs', cat: 'street', name: 'TEMPEST RS', price: 15500, tier: 2, bodyKit: 'wide', tagline: '선셋 오렌지 · 트랙 포커스 에어로 RS',
+    id: 'tempest_rs', cat: 'street', name: 'TEMPEST RS', brand: 'TEMPEST', model: 'RS', price: 15500, tier: 2, bodyKit: 'wide', tagline: '선셋 오렌지 · 트랙 포커스 에어로 RS',
     stats: { topSpeed: 80, accel: 78, grip: 78, boost: 76 },
     accent: 0x17120c, decal: ['RS', 'TEMPEST'],
-    defaults: { body: 'orange', wheelColor: 'bronze', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'quad', neon: 'amber' },
+    defaults: { body: 'orange', wheelColor: 'bronze', spoiler: 'none', wheelStyle: 'starforged', exhaust: 'quad', neon: 'amber' },
   },
   {
-    id: 'aether_v12', cat: 'street', name: 'AETHER V12', price: 17500, tier: 3, bodyKit: 'hyper', tagline: '바이올렛 · 롱테일 V12 하이퍼 GT',
+    id: 'aether_v12', cat: 'street', name: 'AETHER V12', brand: 'AETHER', model: 'V12', price: 17500, tier: 3, bodyKit: 'hyper', tagline: '바이올렛 · 롱테일 V12 하이퍼 GT',
     stats: { topSpeed: 83, accel: 81, grip: 82, boost: 80 },
     accent: 0xffb020, decal: ['V12', 'AETHER'],
-    defaults: { body: 'violet', wheelColor: 'gold', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'quad', neon: 'purple' },
+    defaults: { body: 'violet', wheelColor: 'gold', spoiler: 'none', wheelStyle: '7spoke', exhaust: 'quad', neon: 'purple' },
   },
   {
-    id: 'phantom_one', cat: 'street', name: 'PHANTOM ONE', price: 22000, tier: 3, bodyKit: 'hyper', tagline: '건메탈 실버 · 극단적 로우 와이드 하이퍼카',
+    id: 'phantom_one', cat: 'street', name: 'PHANTOM ONE', brand: 'PHANTOM', model: 'ONE', price: 22000, tier: 3, bodyKit: 'hyper', tagline: '건메탈 실버 · 극단적 로우 와이드 하이퍼카',
     stats: { topSpeed: 85, accel: 84, grip: 84, boost: 84 },
     accent: 0xffb020, decal: ['01', 'PHANTOM'],
-    defaults: { body: 'silver', wheelColor: 'gold', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'quad', neon: 'cyan' },
+    defaults: { body: 'silver', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'deepdish', exhaust: 'quad', neon: 'cyan' },
   },
 
   // ---------------- F1 (8) — 클래식 슬림 → 하이노즈 → 볼륨 사이드포드 → 제로포드 샤크핀 → 캐노피 하이퍼 ----------------
   {
-    id: 'apx01_rookie', cat: 'f1', name: 'APX-01 ROOKIE', price: 0, tier: 0, bodyKit: 'stock', tagline: '스칼렛 레드 · 슬림 클래식 오픈휠',
+    id: 'apx01_rookie', cat: 'f1', name: 'APX-01 ROOKIE', brand: 'APX', model: '01 ROOKIE', price: 0, tier: 0, bodyKit: 'stock', tagline: '스칼렛 레드 · 슬림 클래식 오픈휠',
     stats: { topSpeed: 62, accel: 60, grip: 62, boost: 58 },
     accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: '10spoke', exhaust: 'single', neon: 'none' },
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'single', neon: 'none' },
   },
   {
-    id: 'sprint_f3', cat: 'f1', name: 'SPRINT F3', price: 3500, tier: 1, bodyKit: 'sport', tagline: '틸 시안 · 경량 컴팩트 F3',
+    id: 'sprint_f3', cat: 'f1', name: 'SPRINT F3', brand: 'SPRINT', model: 'F3', price: 3500, tier: 1, bodyKit: 'sport', tagline: '틸 시안 · 경량 컴팩트 F3',
     stats: { topSpeed: 66, accel: 65, grip: 67, boost: 62 },
     accent: 0xffd23a, decal: null,
-    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'lip', wheelStyle: '10spoke', exhaust: 'single', neon: 'none' },
+    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: '6spoke', exhaust: 'single', neon: 'none' },
   },
   {
-    id: 'veloce_f2', cat: 'f1', name: 'VELOCE F2', price: 6500, tier: 1, bodyKit: 'sport', tagline: '로얄 블루 · 하이 노즈 볼륨 사이드포드',
+    id: 'veloce_f2', cat: 'f1', name: 'VELOCE F2', brand: 'VELOCE', model: 'F2', price: 6500, tier: 1, bodyKit: 'sport', tagline: '로얄 블루 · 하이 노즈 볼륨 사이드포드',
     stats: { topSpeed: 70, accel: 68, grip: 70, boost: 66 },
     accent: 0xffd23a, decal: null,
-    defaults: { body: 'blue', wheelColor: 'silver', spoiler: 'lip', wheelStyle: '10spoke', exhaust: 'twin', neon: 'none' },
+    defaults: { body: 'blue', wheelColor: 'silver', spoiler: 'none', wheelStyle: '7spoke', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'apex24_evo', cat: 'f1', name: 'APEX-24 EVO', price: 9500, tier: 1, bodyKit: 'sport', tagline: '에메랄드 · 밸런스드 24 에보 패키지',
+    id: 'apex24_evo', cat: 'f1', name: 'APEX-24 EVO', brand: 'APEX', model: '24 EVO', price: 9500, tier: 1, bodyKit: 'sport', tagline: '에메랄드 · 밸런스드 24 에보 패키지',
     stats: { topSpeed: 72, accel: 71, grip: 73, boost: 69 },
     accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'emerald', wheelColor: 'black', spoiler: 'gt', wheelStyle: '10spoke', exhaust: 'twin', neon: 'none' },
+    defaults: { body: 'emerald', wheelColor: 'black', spoiler: 'none', wheelStyle: '8spoke', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'titan_rs1', cat: 'f1', name: 'TITAN RS1', price: 12000, tier: 2, bodyKit: 'wide', tagline: '로얄 블루 · 머슬 롱휠베이스 RS1',
+    id: 'titan_rs1', cat: 'f1', name: 'TITAN RS1', brand: 'TITAN', model: 'RS1', price: 12000, tier: 2, bodyKit: 'wide', tagline: '로얄 블루 · 머슬 롱휠베이스 RS1',
     stats: { topSpeed: 76, accel: 75, grip: 76, boost: 73 },
     accent: 0xffb020, decal: null,
-    defaults: { body: 'blue', wheelColor: 'gold', spoiler: 'gt', wheelStyle: '10spoke', exhaust: 'twin', neon: 'amber' },
+    defaults: { body: 'blue', wheelColor: 'gold', spoiler: 'none', wheelStyle: '10spoke', exhaust: 'twin', neon: 'amber' },
   },
   {
-    id: 'kinetic_f1', cat: 'f1', name: 'KINETIC F1', price: 14000, tier: 2, bodyKit: 'wide', tagline: '옵시디언 민트 · 언더컷 제로포드 샤크핀',
+    id: 'kinetic_f1', cat: 'f1', name: 'KINETIC F1', brand: 'KINETIC', model: 'F1', price: 14000, tier: 2, bodyKit: 'wide', tagline: '옵시디언 민트 · 언더컷 제로포드 샤크핀',
     stats: { topSpeed: 80, accel: 78, grip: 78, boost: 76 },
     accent: 0x2ee6a8, decal: null,
-    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'gt', wheelStyle: '10spoke', exhaust: 'twin', neon: 'cyan' },
+    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'yspoke', exhaust: 'twin', neon: 'cyan' },
   },
   {
-    id: 'nova_x_aero', cat: 'f1', name: 'NOVA-X AERO', price: 18000, tier: 3, bodyKit: 'hyper', tagline: '바이올렛 · 캐노피 에어로 프로토타입',
+    id: 'nova_x_aero', cat: 'f1', name: 'NOVA-X AERO', brand: 'NOVA-X', model: 'AERO', price: 18000, tier: 3, bodyKit: 'hyper', tagline: '바이올렛 · 캐노피 에어로 프로토타입',
     stats: { topSpeed: 83, accel: 82, grip: 82, boost: 81 },
     accent: 0x2ad8ff, decal: null,
-    defaults: { body: 'violet', wheelColor: 'silver', spoiler: 'high', wheelStyle: 'mesh', exhaust: 'quad', neon: 'purple' },
+    defaults: { body: 'violet', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'turbine', exhaust: 'quad', neon: 'purple' },
   },
   {
-    id: 'zero_x_pro', cat: 'f1', name: 'ZERO-X PRO', price: 28000, tier: 3, bodyKit: 'hyper', tagline: '샴페인 골드 · 아치 윙 X핀 미래형 하이퍼',
+    id: 'zero_x_pro', cat: 'f1', name: 'ZERO-X PRO', brand: 'ZERO-X', model: 'PRO', price: 28000, tier: 3, bodyKit: 'hyper', tagline: '샴페인 골드 · 아치 윙 X핀 미래형 하이퍼',
     stats: { topSpeed: 90, accel: 88, grip: 88, boost: 88 },
     accent: 0xd4a233, decal: null,
-    defaults: { body: 'white', wheelColor: 'gold', spoiler: 'high', wheelStyle: 'mesh', exhaust: 'quad', neon: 'amber' },
+    defaults: { body: 'white', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'aerodisc', exhaust: 'quad', neon: 'amber' },
   },
 ];
 
@@ -326,12 +333,22 @@ function sanitize(raw) {
         const lv = Number(src.tune[p.id]);
         if (Number.isFinite(lv)) st.tune[p.id] = clamp(Math.floor(lv), 0, TUNE_MAX);
       }
+      // v1 -> v2: the old 'mesh' wheel becomes the Y-spoke mesh; every car starts from a clean stock body (no spoiler)
+      const legacyV1 = !(Number(raw.v) >= 2);
+      const fixKey = (slot, k) => {
+        if (slot === 'wheelStyle' && k === 'mesh') return 'yspoke';
+        return SLOT_CATALOG[slot].defs[k] ? k : null;
+      };
       if (src.look) for (const slot of Object.keys(SLOT_CATALOG)) {
-        const k = src.look[slot];
-        if (k && SLOT_CATALOG[slot].defs[k]) st.look[slot] = k;
+        const k = fixKey(slot, src.look[slot]);
+        if (k) st.look[slot] = k;
+      }
+      if (legacyV1) {
+        // stock look: old save spoilers (gt / high / lip) return to 순정 none
+        st.look.spoiler = 'none';
       }
       if (src.unlocked) for (const slot of Object.keys(SLOT_CATALOG)) {
-        const arr = Array.isArray(src.unlocked[slot]) ? src.unlocked[slot].filter((k) => SLOT_CATALOG[slot].defs[k]) : [];
+        const arr = Array.isArray(src.unlocked[slot]) ? src.unlocked[slot].map((k) => fixKey(slot, k)).filter(Boolean) : [];
         st.unlocked[slot] = [...new Set([...st.unlocked[slot], ...arr])];
       }
       // the selected look must be unlocked
@@ -389,6 +406,53 @@ export function isEquipped(id) {
 }
 
 export function formatCR(n) { return Math.round(n).toLocaleString('en-US'); }
+
+// ---------------------------------------------------------------------------
+// Admin / mail / cloud-config helpers
+// ---------------------------------------------------------------------------
+// Live car brand/model overrides published at /racing/config/carNames/{carId}
+const nameListeners = new Set();
+const carNameOverrides = {};
+export function onCarNamesChange(fn) { nameListeners.add(fn); return () => nameListeners.delete(fn); }
+export function applyCarNames(map) {
+  let changed = false;
+  for (const def of CARS) {
+    const o = map && map[def.id];
+    if (o && typeof o === 'object') {
+      const brand = String(o.brand == null ? def.brand : o.brand).trim().slice(0, 18);
+      const model = String(o.model == null ? def.model : o.model).trim().slice(0, 22);
+      if (!brand && !model) continue;
+      carNameOverrides[def.id] = { brand, model };
+      const nm = (brand + ' ' + model).trim();
+      if (nm && def.name !== nm) { def.name = nm; changed = true; }
+    } else {
+      // no override published -> restore the original brand + model name
+      const base = `${def.brand} ${def.model}`.trim();
+      if (carNameOverrides[def.id]) { delete carNameOverrides[def.id]; changed = true; }
+      if (def.name !== base) { def.name = base; changed = true; }
+    }
+  }
+  if (changed) { for (const fn of nameListeners) { try { fn(); } catch (e) {} } }
+  return changed;
+}
+export function getCarBaseName(id) { const d = CAR_BY_ID[id]; return d ? d.name : id; }
+export function getCarNameOverride(id) { return carNameOverrides[id] || null; }
+
+// Admin free charge / mail rewards / penalties — persisted through the normal cloud save path.
+export function addCurrency(o = {}) {
+  const cr = Math.round(Number(o.cr) || 0), gem = Math.round(Number(o.gem) || 0);
+  if (!cr && !gem) return { cr: 0, gem: 0 };
+  data.cr = Math.max(0, data.cr + cr);
+  data.gem = Math.max(0, data.gem + gem);
+  notify();
+  return { cr, gem };
+}
+export function setCurrency(cr, gem) {
+  if (Number.isFinite(Number(cr))) data.cr = Math.max(0, Math.floor(Number(cr)));
+  if (Number.isFinite(Number(gem))) data.gem = Math.max(0, Math.floor(Number(gem)));
+  notify();
+  return { cr: data.cr, gem: data.gem };
+}
 
 // Dealership spec sheet (derived from base ratings so every car has clear headline numbers)
 export function getCarSpec(id) {
@@ -554,8 +618,9 @@ export function selectCosmetic(id, slot, key) {
   const cat = SLOT_CATALOG[slot];
   if (!def || !st || !cat || !cat.defs[key]) return { ok: false, reason: 'unknown' };
   const unlockedNow = isUnlocked(id, slot, key);
+  let price = 0;
   if (!unlockedNow) {
-    const price = cosmeticPrice(id, slot, key);
+    price = cosmeticPrice(id, slot, key);
     if (price == null) return { ok: false, reason: 'unknown' };
     if (data.cr < price) return { ok: false, reason: 'cr', need: price - data.cr };
     data.cr -= price;
@@ -563,7 +628,7 @@ export function selectCosmetic(id, slot, key) {
   }
   st.look[slot] = key;
   notify();
-  return { ok: true, unlockedNow: !unlockedNow, spent: unlockedNow ? 0 : cosmeticPrice(id, slot, key) };
+  return { ok: true, unlockedNow: !unlockedNow, spent: unlockedNow ? 0 : price };
 }
 
 // ---------------------------------------------------------------------------

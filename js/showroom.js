@@ -1,8 +1,8 @@
 // APEX RACING — bright modern architectural 3D showroom (home / garage / tuning backdrop)
 // Uses the shared WebGLRenderer created in game.js (single WebGL context for iOS Safari safety).
 import * as THREE from '../vendor/three.module.min.js';
-import { buildCar, disposeCarModel, getCarEnvMap } from './car.js?v=7';
-import { clamp, damp } from './util.js?v=7';
+import { buildCar, disposeCarModel, getCarEnvMap } from './car.js?v=8';
+import { clamp, damp } from './util.js?v=8';
 
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 
@@ -676,7 +676,7 @@ export function createShowroom(renderer) {
 
   function applyCamera() {
     // when a side drawer covers part of the screen the car is shifted left and slightly zoomed out to stay fully framed
-    const zoomOut = 1 + (Math.abs(shiftXPx) / Math.max(1, viewW)) * 0.5;
+    const zoomOut = 1 + (Math.abs(shiftXPx) / Math.max(1, viewW)) * 0.95;
     const R = autoR(time) * zoomOut;
     camera.position.set(Math.sin(theta) * R, camH, Math.cos(theta) * R);
     lookTarget.set(0, ORBIT.lookY, 0);

@@ -1,15 +1,17 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=7';
-import { buildWorld } from './world.js?v=7';
-import { buildCar, disposeCarModel, initCarEnvironment } from './car.js?v=7';
-import { RaceAudio } from './audio.js?v=7';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js?v=7';
-import * as garage from './garage.js?v=7';
-import { createShowroom } from './showroom.js?v=7';
-import { BgmPlayer } from './bgm.js?v=7';
-import * as cloud from './cloud.js?v=7';
-import * as mp from './multiplayer.js?v=7';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=8';
+import { buildWorld } from './world.js?v=8';
+import { buildCar, disposeCarModel, initCarEnvironment } from './car.js?v=8';
+import { RaceAudio } from './audio.js?v=8';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js?v=8';
+import * as garage from './garage.js?v=8';
+import { createShowroom } from './showroom.js?v=8';
+import { BgmPlayer } from './bgm.js?v=8';
+import * as cloud from './cloud.js?v=8';
+import * as mp from './multiplayer.js?v=8';
+import * as admin from './admin.js?v=8';
+import * as mail from './mail.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -89,12 +91,13 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 7; // keep in sync with version.json (update banner compares the server's version.json against this)
+const APP_VERSION = 8; // keep in sync with version.json (update banner compares the server's version.json against this)
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
 const multiUI = { open: false, mode: 'drift', isPublic: true, inRoom: false }; // multiplayer modal state
 const state = { screen: 'home', paused: false, autoPaused: false };
+let frontTitleOpen = false;
 const camLookCur = new THREE.Vector3();
 let fxCanvas, fxCtx, fxDpr = 1;
 let smokePool = [];
@@ -199,6 +202,14 @@ function readInput() {
 function onKeyDown(e) {
   const code = e.code;
   audio && audio.unlock();
+  if (frontTitleOpen) {
+    if (code === 'Enter' || code === 'Space' || code === 'NumpadEnter') {
+      e.preventDefault();
+      if (code === 'Space') keys.delete('Space');
+      enterFromTitle();
+      return;
+    }
+  }
   if (GAME_CODES.has(code)) {
     if (code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight' || code === 'Space') e.preventDefault();
     if (touchCapable) setKeyboardMode(true);
@@ -383,7 +394,13 @@ function setPaused(p, auto) {
   $('pause').classList.toggle('hidden', !p || auto);
   if (!auto) $('pauseMute').textContent = audio && audio.muted ? '소리 OFF' : '소리 ON';
   keys.clear();
-  if (p) { activePointers.clear(); document.querySelectorAll('.tbtn.pressed').forEach((b) => b.classList.remove('pressed')); refreshTouchState(); }
+  if (p) {
+    activePointers.clear(); document.querySelectorAll('.tbtn.pressed').forEach((b) => b.classList.remove('pressed')); refreshTouchState();
+    if (audio) audio.stopRace();
+  } else if (audio && state.screen === 'race' && R && R.phase !== 'finished') {
+    audio.setMode(R.mode);
+    audio.engineOn(true);
+  }
 }
 function togglePause() {
   if (state.screen !== 'race' || !R) return;
@@ -937,7 +954,7 @@ function updateShowroomShift() {
   else if (tuneOpen) {
     const dw = $('tuning').querySelector('.drawer');
     const w = dw ? dw.getBoundingClientRect().width : 0;
-    shift = Math.round(Math.min(w, window.innerWidth * 0.72) / 2);
+    shift = Math.round(Math.min(w, window.innerWidth * 0.72) / 2 - 8);
   }
   showroom.setViewShift(shift);
 }
@@ -974,7 +991,7 @@ function renderTuning() {
   const body = $('tuneBody'); if (!body) return;
   const ownedStrip = `<div class="owned-strip">${garage.ownedIds().map((id) => {
     const d = garage.getCarDef(id), s = garage.getStats(id);
-    return `<button class="own-chip ${id === def.id ? 'on' : ''}" data-pick-car="${id}" type="button"><b>${d.name}</b><em>PR ${s.pr}</em></button>`;
+    return `<button class="own-chip ${id === def.id ? 'on' : ''}" data-pick-car="${id}" type="button"><b>${escHtml(d.name)}</b><em>PR ${s.pr}</em></button>`;
   }).join('')}</div>`;
 
   let content = '';
@@ -987,10 +1004,11 @@ function renderTuning() {
       const pips = Array.from({ length: garage.TUNE_MAX }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
       const btn = maxed
         ? `<button class="tune-btn maxed" type="button" disabled>MAX</button>`
-        : `<button class="tune-btn ${poor ? 'poor' : ''}" data-upgrade="${part.id}" type="button">강화 · ${garage.formatCR(cost)} CR</button>`;
+        : `<button class="tune-btn ${poor ? 'poor' : ''}" data-upgrade="${part.id}" type="button"><span class="plus">+Lv</span><small>${garage.formatCR(cost)} CR</small></button>`;
       return `<div class="perf-row" data-part="${part.id}">
         <div class="pr-head"><b>${part.name}</b><span>${part.sub}</span></div>
-        <div class="pr-mid"><div class="pr-pips">${pips}<em>Lv.${lv}/${garage.TUNE_MAX}</em></div><span class="pr-fx">${part.effect}</span></div>
+        <div class="pr-mid"><div class="pr-pips">${pips}<em>Lv.${lv}/${garage.TUNE_MAX}</em></div></div>
+        <span class="pr-fx">${part.effect}</span>
         ${btn}
       </div>`;
     }).join('')}</div><div class="tune-note">성능 튜닝은 차량마다 개별 저장되며 레이스 주행 물리에 바로 반영됩니다.</div>`;
@@ -1010,7 +1028,7 @@ function renderTuning() {
       }).join('');
       return `<div class="look-sec"><div class="ls-head"><b>${title}</b><span>${cur.name}${hint ? ' · ' + hint : ''}</span></div><div class="sw-row">${sw}</div></div>`;
     };
-    const chipsRow = (slot, title) => {
+    const chipsRow = (slot, title, hint) => {
       const c2 = garage.getSlotCatalog(slot);
       const cur = c2.defs[look[slot]];
       const chips = c2.order.map((k) => {
@@ -1018,16 +1036,16 @@ function renderTuning() {
         const sel = look[slot] === k;
         const price = garage.cosmeticPrice(def.id, slot, k);
         const locked = price > 0;
-        return `<button class="opt ${sel ? 'on' : ''} ${locked ? 'locked' : ''}" data-slot="${slot}" data-key="${k}" type="button"><b>${d.name}</b><em>${locked ? `${price} CR` : (sel ? '적용 중' : d.sub)}</em></button>`;
+        return `<button class="opt ${sel ? 'on' : ''} ${locked ? 'locked' : ''}" data-slot="${slot}" data-key="${k}" type="button"><b>${d.name}</b><em>${locked ? `${garage.formatCR(price)} CR` : (sel ? '적용 중' : d.sub)}</em></button>`;
       }).join('');
-      return `<div class="look-sec"><div class="ls-head"><b>${title}</b><span>${cur.name}</span></div><div class="opt-row">${chips}</div></div>`;
+      return `<div class="look-sec"><div class="ls-head"><b>${title}</b><span>${cur.name}${hint ? ' · ' + hint : ''}</span></div><div class="opt-row ${c2.order.length === 3 ? 'cols3' : ''}">${chips}</div></div>`;
     };
     content = `<div class="look-list">
       ${swatchRow('body', '페인트 컬러', '10종')}
       ${swatchRow('wheelColor', '휠 컬러', '5종')}
-      ${chipsRow('spoiler', '스포일러 · 윙')}
-      ${chipsRow('wheelStyle', '휠 디자인')}
-      ${chipsRow('exhaust', '배기 · 디퓨저')}
+      ${chipsRow('wheelStyle', '휠 디자인', '10종')}
+      ${chipsRow('spoiler', '스포일러 · 윙', '4종')}
+      ${chipsRow('exhaust', '배기 · 디퓨저', '3종')}
       ${swatchRow('neon', '언더글로우 네온', '5종')}
     </div><div class="tune-note">외관 변경은 쇼룸과 인게임 레이스 차량에 실시간으로 반영됩니다.</div>`;
   }
@@ -1075,6 +1093,9 @@ function setupAttractScreen(screen) {
   state.paused = false;
   state.autoPaused = false;
   R = null;
+  frontTitleOpen = false;
+  document.body.classList.remove('front-title-open');
+  if ($('frontTitle')) $('frontTitle').classList.add('hidden');
   $('hud').classList.add('hidden');
   $('touch').classList.add('hidden');
   $('pause').classList.add('hidden');
@@ -1102,13 +1123,76 @@ function setupAttractScreen(screen) {
   updateShowroomShift();
   if (bumperPool) bumperPool.visible = false;
   audio.setMode('drift');
-  audio.engineOn(true);
+  audio.stopRace();   // v8: leaving the race kills every engine/wind/skid/turbo/DRS gain instantly (no lingering whine)
   if (bgm) bgm.setMode('home');
   updateMuteButtons();
 }
 
 function setupHome() { setupAttractScreen('home'); refreshHomeRank(true); }
 function setupTitle() { setupAttractScreen('title'); }
+
+// ---------------------------------------------------------------------------
+// v8 — full-screen front main title (double tap / Enter / Space → 3D showroom home)
+// ---------------------------------------------------------------------------
+function showFrontTitle() {
+  if (state.screen !== 'home') return;
+  if (!$('account').classList.contains('hidden')) return;
+  frontTitleOpen = true;
+  document.body.classList.add('front-title-open');
+  $('home').classList.add('hidden');
+  $('frontTitle').classList.remove('hidden');
+}
+function hideFrontTitle() {
+  frontTitleOpen = false;
+  document.body.classList.remove('front-title-open');
+  if ($('frontTitle')) $('frontTitle').classList.add('hidden');
+  if ($('home')) $('home').classList.remove('hidden');
+}
+function enterFromTitle() {
+  if (!frontTitleOpen) return;
+  hideFrontTitle();
+  // synchronous inside the gesture → unlocks Web Audio + BGM on iOS Safari
+  if (audio) audio.unlock();
+  if (bgm) bgm.unlock();
+  updateMuteButtons();
+  refreshCreditsUI(); refreshHomeCarPlate(); refreshModeCars(); syncShowroomToGarage();
+  if (audio && audio.lapBeep) audio.lapBeep();
+  refreshHomeRank(false);
+  if (mail) mail.onLoginChange();
+}
+// v8.1 (user correction): ONE tap / click anywhere on the title starts the game immediately
+// (still synchronous inside the gesture, so iOS Safari unlocks Web Audio + BGM on that first tap).
+function onFrontTitleTap(ev) {
+  if (!frontTitleOpen) return;
+  if (ev && ev.target && ev.target.closest && ev.target.closest('#ftSettings')) return;
+  enterFromTitle();
+}
+
+// ---------------------------------------------------------------------------
+// v8 — notice ticker · admin / mail UI refresh
+// ---------------------------------------------------------------------------
+function updateTicker(cfg) {
+  const box = $('homeTicker'), txt = $('homeTickerText');
+  if (!box || !txt) return;
+  const t = cfg && cfg.ticker && cfg.ticker.text ? String(cfg.ticker.text) : '';
+  if (!t) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  txt.textContent = t;
+  txt.style.animation = 'none'; void txt.offsetWidth; txt.style.animation = '';
+}
+function refreshAdminUI() {
+  const on = admin.isAdmin();
+  document.body.classList.toggle('is-admin', on);
+  const b = $('adminBtn'); if (b) b.classList.toggle('hidden', !on);
+  if (!on) admin.closeAdmin();
+}
+function refreshCarNamesUI() {
+  refreshHomeCarPlate();
+  refreshModeCars();
+  if (!$('shop').classList.contains('hidden')) renderShop();
+  if (!$('tuning').classList.contains('hidden')) renderTuning();
+  if (R && R.carDef) R.carDef = garage.getCarDef(R.carDef.id) || R.carDef;
+}
 
 // ---------------------------------------------------------------------------
 // Attract / title demo
@@ -1598,6 +1682,7 @@ function finalizeRace(race, res, isMulti) {
   res.saved = saved;
   // CR / GEM rewards (garage economy)
   res.reward = garage.grantReward(race.mode, res);
+  admin.logActivity('race', `${race.mode.toUpperCase()} 완주 · ${rank}위 · +${garage.formatCR(res.reward.cr)} CR / +${res.reward.gem} GEM`);
   if (isMulti) {
     const bonus = garage.grantMultiBonus(rank);
     res.multiBonus = bonus;
@@ -2528,6 +2613,8 @@ function openAccountModal() {
   $('account').classList.remove('gate');
   $('account').classList.remove('hidden');
   $('acctErr').textContent = '';
+  // opening the account modal normally always lands on the login tab (logout -> login again is the common case)
+  if (!cloud.getState().loggedIn) { acctTab = 'login'; setAcctTab('login'); }
   renderAccountView();
 }
 // First-entry gate: login / signup first over the dimmed 3D showroom (guest can still skip).
@@ -2605,8 +2692,11 @@ async function submitAccount(e) {
       if (audio && audio.lapBeep) audio.lapBeep();
     }
     $('acctPw').value = '';
-    if (accountGate) closeAccountModal();
+    if (accountGate) { closeAccountModal(); showFrontTitle(); }
     renderAccountView();
+    admin.logActivity('login', acctTab === 'signup' ? '회원가입' : '로그인');
+    refreshAdminUI();
+    mail.onLoginChange();
   } catch (ex) {
     err.textContent = String(ex && ex.message ? ex.message : ex);
   } finally {
@@ -2703,6 +2793,7 @@ function bindAccountUI() {
   $('account').addEventListener('click', (e) => { if (e.target === $('account') && !accountGate) closeAccountModal(); });
   $('acctGuest') && $('acctGuest').addEventListener('click', () => {
     closeAccountModal();
+    if (state.screen === 'home') showFrontTitle();
     showHomeToast('게스트로 둘러보는 중 · 로그인하면 기록이 클라우드에 저장돼요.');
   });
   $('acctTabLogin').addEventListener('click', () => setAcctTab('login'));
@@ -2875,6 +2966,38 @@ function bindUI() {
   bindClick('setClose', () => closeSettings());
   $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) closeSettings(); });
   bindClick('titleHome', () => { unlockAudio(); setupHome(); });
+  bindClick('titleBrand', () => { unlockAudio(); setupHome(); });
+  // ---- v8 front main title (double tap / Enter / Space) ----
+  const ftEl = $('frontTitle');
+  if (ftEl) ftEl.addEventListener('click', onFrontTitleTap);
+  bindClick('ftSettings', (e) => { if (e && e.stopPropagation) e.stopPropagation(); if (audio) audio.unlock(); openSettings(); });
+  // ---- v8 mailbox + admin console + bug report ----
+  bindClick('mailBtn', () => { unlockAudio(); if (!cloud.getId()) showHomeToast('로그인하면 우편함을 확인할 수 있어요.'); });
+  bindClick('adminBtn', () => { unlockAudio(); admin.toggleAdmin(); });
+  const adminCr = $('homeCrChip'), adminGem = $('homeGemChip');
+  if (adminCr) adminCr.addEventListener('click', () => {
+    if (!admin.isAdmin()) return;
+    unlockAudio(); garage.addCurrency({ cr: 50000 });
+    showHomeToast('<b>ADMIN</b> · CR +50,000 무료 충전!');
+    admin.logActivity('charge', 'CR +50,000');
+    if (audio && audio.comboChime) audio.comboChime(4);
+  });
+  if (adminGem) adminGem.addEventListener('click', () => {
+    if (!admin.isAdmin()) return;
+    unlockAudio(); garage.addCurrency({ gem: 500 });
+    showHomeToast('<b>ADMIN</b> · GEM +500 무료 충전!');
+    admin.logActivity('charge', 'GEM +500');
+    if (audio && audio.comboChime) audio.comboChime(4);
+  });
+  bindClick('bugSend', async () => {
+    const ta = $('bugText');
+    try {
+      await admin.submitBugReport(ta ? ta.value : '');
+      if (ta) ta.value = '';
+      showHomeToast('버그 제보 접수 완료! 감사합니다.');
+      if (audio && audio.lapBeep) audio.lapBeep();
+    } catch (ex) { showHomeToast(String(ex && ex.message ? ex.message : '제보를 보내지 못했어요')); }
+  });
 
   // ---- fullscreen dealership (car shop) ----
   bindClick('shopClose', () => closeShop());
@@ -2902,6 +3025,7 @@ function bindUI() {
     } else {
       const res = garage.buyCar(def.id);
       if (res.ok) {
+        admin.logActivity('buy', `${res.car.name} 구매 (-${garage.formatCR(res.spent)} CR)`);
         showHomeToast(`<b>${res.car.name}</b> 구매 완료! · -${garage.formatCR(res.spent)} CR`);
         if (audio && audio.lapBeep) audio.lapBeep();
         renderShop(0);
@@ -2934,6 +3058,7 @@ function bindUI() {
       const part = garage.TUNE_PARTS.find((x) => x.id === partId);
       const res = garage.upgradeTune(def.id, partId);
       if (res.ok) {
+        admin.logActivity('tune', `${def.name} ${part ? part.name : partId} Lv.${res.level}`);
         showHomeToast(`<b>${def.name}</b> · ${part ? part.name : partId} Lv.${res.level} 완료! (-${garage.formatCR(res.spent)} CR)`);
         if (audio && audio.comboChime) audio.comboChime(2);
       } else if (res.reason === 'cr') {
@@ -2948,6 +3073,7 @@ function bindUI() {
       if (res.ok) {
         if (res.spent) {
           const d = garage.getSlotCatalog(slot).defs[key];
+          admin.logActivity('cosmetic', `${def.name} ${d.name} 해금 (-${garage.formatCR(res.spent)} CR)`);
           showHomeToast(`<b>${d.name}</b> 해금 완료! (-${garage.formatCR(res.spent)} CR)`);
           if (audio && audio.lapBeep) audio.lapBeep();
         }
@@ -2981,8 +3107,8 @@ function bindUI() {
   $('pauseRestart').addEventListener('click', () => { if (R) { setPaused(false); resetRace(R); applyTouchUI(); } });
   $('pauseCam').addEventListener('click', () => { toggleCamera(); });
   $('pauseMute').addEventListener('click', () => toggleMute());
-  $('pauseQuit').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.engineOn(true); setupTitle(); });
-  $('pauseHome').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.engineOn(true); setupHome(); });
+  $('pauseQuit').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.stopRace(); setupTitle(); });
+  $('pauseHome').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.stopRace(); setupHome(); });
   $('resRetry').addEventListener('click', () => {
     if (!R) return;
     $('results').classList.add('hidden');
@@ -3031,8 +3157,20 @@ function bindUI() {
     if (document.hidden) {
       keys.clear();
       if (state.screen === 'race' && R && R.phase !== 'finished' && !state.paused) setPaused(true);
+      // v8: background playback fix — pause BGM channels + suspend AudioContext immediately
+      if (bgm) bgm.backgroundPause();
+      if (audio) audio.suspend();
+    } else {
+      if (audio) audio.resume();
+      if (bgm) bgm.backgroundResume();
     }
   });
+  const bgOut = () => { if (bgm) bgm.backgroundPause(); if (audio) audio.suspend(); };
+  const bgIn = () => { if (audio) audio.resume(); if (bgm) bgm.backgroundResume(); };
+  window.addEventListener('pagehide', bgOut);
+  window.addEventListener('blur', bgOut);
+  window.addEventListener('pageshow', bgIn);
+  window.addEventListener('focus', bgIn);
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => { setTimeout(() => { onResize(); handleRotateLock(); }, 120); });
   if (rotateMq.addEventListener) rotateMq.addEventListener('change', handleRotateLock);
@@ -3050,15 +3188,29 @@ function boot() {
     applyRecords: (data) => { records.replace(data); refreshTitleRecords(); refreshHomeBest(); },
     onAdopt: () => { refreshCreditsUI(); refreshHomeCarPlate(); refreshModeCars(); syncShowroomToGarage(); showHomeToast('다른 기기에서 더 최신 기록을 불러왔어요.'); },
   });
-  cloud.subscribe(() => { refreshDriverBadge(); if ($('account') && !$('account').classList.contains('hidden')) renderAccountView(); if (state.screen === 'home' && !rankUI.modal) refreshHomeRank(false); });
+  cloud.subscribe(() => { refreshDriverBadge(); refreshAdminUI(); mail.onLoginChange(); if ($('account') && !$('account').classList.contains('hidden')) renderAccountView(); if (state.screen === 'home' && !rankUI.modal) refreshHomeRank(false); });
   onResize();
   setupHome();
   refreshDriverBadge();
+  admin.initAdmin({ onToast: (msg) => showHomeToast(msg) });
+  admin.onConfigChange((cfg) => { updateTicker(cfg); refreshCarNamesUI(); });
+  admin.initConfig();
+  mail.initMail({
+    onToast: (msg) => showHomeToast(msg),
+    onClaim: (m) => admin.logActivity('mailClaim', `${m.title} (+${m.cr} CR / +${m.gem} GEM)`),
+  });
+  refreshAdminUI();
   // First entry: if no saved account session is logged in, show the login / signup gate over the dimmed showroom.
   // A session restored by autoLogin goes straight to the showroom (gate skipped).
   cloud.autoLogin().then((st) => {
     const c = st || cloud.getState();
-    if (c.loggedIn || c.hasSession) return;
+    refreshAdminUI(); mail.onLoginChange();
+    if (c.loggedIn || c.hasSession) {
+      setTimeout(() => {
+        if (state.screen === 'home' && $('account').classList.contains('hidden') && !frontTitleOpen) showFrontTitle();
+      }, 240);
+      return;
+    }
     setTimeout(() => {
       if (!cloud.getState().loggedIn && state.screen === 'home' && $('account').classList.contains('hidden')) openLoginGate();
     }, 420);
@@ -3117,6 +3269,10 @@ function boot() {
         shopOpen: !$('shop').classList.contains('hidden'), tuningOpen: !$('tuning').classList.contains('hidden'),
         accountOpen: !$('account').classList.contains('hidden'), loginGate: accountGate, multiOpen: !$('multi').classList.contains('hidden'),
         resultsOpen: !$('results').classList.contains('hidden'), resultsTitle: $('resTitle') ? $('resTitle').textContent : null,
+        frontTitle: frontTitleOpen, frontTitleVisible: !!$('frontTitle') && !$('frontTitle').classList.contains('hidden'),
+        isAdmin: admin.isAdmin(), adminOpen: !!$('adminModal') && !$('adminModal').classList.contains('hidden'),
+        mailOpen: !!$('mailModal') && !$('mailModal').classList.contains('hidden'),
+        mail: mail.getMailDebug(), ticker: admin.getConfig() && admin.getConfig().ticker ? admin.getConfig().ticker.text : null,
       };
     },
     bgm: () => (bgm ? bgm.getDebug() : null),
@@ -3134,6 +3290,10 @@ function boot() {
     startMultiRace: (room) => startMultiRace(room),
     startMode, setupTitle, setupHome, records, garage,
     openShop, closeShop, openTuning, closeTuning, closeDrawers, stepShowcase,
+    showFrontTitle, hideFrontTitle, enterFromTitle,
+    admin: () => ({ isAdmin: admin.isAdmin(), open: !!$('adminModal') && !$('adminModal').classList.contains('hidden') }),
+    adminApi: admin, mailApi: mail,
+    refreshConfig: () => admin.refreshConfig(),
     showroomState: () => (showroom ? showroom.getState() : null),
     qa: {
       freeze(on) { qaFreezeRender = !!on; return qaFreezeRender; },
