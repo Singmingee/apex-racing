@@ -1,0 +1,534 @@
+// APEX RACING — garage / economy / save module (localStorage persisted)
+// Credits (CR), Gems (GEM), 12 cars (DRIFT / STREET / F1 × 4), performance tuning and cosmetics.
+import { clamp } from './util.js';
+
+const SAVE_KEY = 'apex.garage.v1';
+const SAVE_VERSION = 1;
+
+export const TUNE_MAX = 5;
+// cost to go from Lv.0->1, 1->2, 2->3, 3->4, 4->5
+export const TUNE_COSTS = [600, 1200, 2200, 3800, 6000];
+export const START_CR = 2500;
+export const START_GEM = 50;
+
+export const TUNE_PARTS = [
+  { id: 'engine', name: '엔진', sub: '최고속도 · 가속력', effect: '+최고속도 / +가속' },
+  { id: 'brake', name: '브레이크', sub: '제동력 · 후진 반응', effect: '+제동력 / +후진' },
+  { id: 'tire', name: '타이어 · 서스펜션', sub: '그립 · 코너링', effect: '+그립 / +조향' },
+  { id: 'nitro', name: '니트로 · 부스트', sub: '부스트 출력 · 용량 · 충전', effect: '+부스트 출력 / +용량 / +충전' },
+];
+
+export const CATEGORY_ORDER = ['drift', 'street', 'f1'];
+export const CATEGORY_INFO = {
+  drift: { id: 'drift', label: 'DRIFT', ko: '드리프트', color: '#ffb020', mode: 'drift' },
+  street: { id: 'street', label: 'STREET', ko: '일반', color: '#2ad8ff', mode: 'street' },
+  f1: { id: 'f1', label: 'F1', ko: '오픈휠', color: '#ff3a4c', mode: 'f1' },
+};
+
+// ---------------------------------------------------------------------------
+// Cosmetic catalogues
+// ---------------------------------------------------------------------------
+export const PAINTS = {
+  silver: { id: 'silver', name: '실버', hex: 0xc8ced8, price: 0 },
+  white: { id: 'white', name: '펄 화이트', hex: 0xf2f4f8, price: 0 },
+  black: { id: 'black', name: '옵시디언 블랙', hex: 0x14171d, price: 380 },
+  red: { id: 'red', name: '스칼렛 레드', hex: 0xd81f2a, price: 420 },
+  teal: { id: 'teal', name: '시안 틸', hex: 0x17b6c9, price: 420 },
+  blue: { id: 'blue', name: '로얄 블루', hex: 0x234fd6, price: 420 },
+  orange: { id: 'orange', name: '선셋 오렌지', hex: 0xff6a1a, price: 420 },
+  amber: { id: 'amber', name: '앰버 골드', hex: 0xff9a1f, price: 380 },
+  emerald: { id: 'emerald', name: '에메랄드', hex: 0x1fc98f, price: 450 },
+  violet: { id: 'violet', name: '바이올렛', hex: 0x8a4fff, price: 480 },
+};
+export const PAINT_ORDER = ['silver', 'white', 'black', 'red', 'teal', 'blue', 'orange', 'amber', 'emerald', 'violet'];
+
+export const WHEEL_COLORS = {
+  silver: { id: 'silver', name: '실버', hex: 0xd6dce6, price: 0 },
+  black: { id: 'black', name: '블랙', hex: 0x1a1d24, price: 260 },
+  gold: { id: 'gold', name: '골드', hex: 0xe0ad3c, price: 350 },
+  bronze: { id: 'bronze', name: '브론즈', hex: 0xb5763a, price: 350 },
+  white: { id: 'white', name: '화이트', hex: 0xf1f3f6, price: 300 },
+};
+export const WHEEL_COLOR_ORDER = ['silver', 'black', 'gold', 'bronze', 'white'];
+
+export const SPOILERS = {
+  none: { id: 'none', name: '순정', sub: '노 스포일러', price: 0 },
+  lip: { id: 'lip', name: '립 스포일러', sub: '트렁크 립', price: 280 },
+  gt: { id: 'gt', name: 'GT 윙', sub: '리어 윙', price: 420 },
+  high: { id: 'high', name: '하이 윙', sub: '빅 다운포스', price: 620 },
+};
+export const SPOILER_ORDER = ['none', 'lip', 'gt', 'high'];
+
+export const WHEEL_STYLES = {
+  '5spoke': { id: '5spoke', name: '5스포크', sub: '5-스포크 딥 디시', price: 0 },
+  '10spoke': { id: '10spoke', name: '10스포크', sub: '10-스포크 알로이', price: 300 },
+  mesh: { id: 'mesh', name: '메쉬', sub: '멀티 메쉬 레이싱', price: 320 },
+};
+export const WHEEL_STYLE_ORDER = ['5spoke', '10spoke', 'mesh'];
+
+export const EXHAUSTS = {
+  single: { id: 'single', name: '싱글', sub: '센터 싱글 배기', price: 0 },
+  twin: { id: 'twin', name: '트윈', sub: '듀얼 배기', price: 300 },
+  quad: { id: 'quad', name: '쿼드', sub: '쿼드 배기 · 디퓨저', price: 520 },
+};
+export const EXHAUST_ORDER = ['single', 'twin', 'quad'];
+
+export const NEONS = {
+  none: { id: 'none', name: '없음', hex: 0, price: 0 },
+  cyan: { id: 'cyan', name: '시안', hex: 0x2ad8ff, price: 380 },
+  amber: { id: 'amber', name: '앰버', hex: 0xffb020, price: 380 },
+  red: { id: 'red', name: '레드', hex: 0xff2f45, price: 380 },
+  purple: { id: 'purple', name: '퍼플', hex: 0xa45bff, price: 450 },
+};
+export const NEON_ORDER = ['none', 'cyan', 'amber', 'red', 'purple'];
+
+// ---------------------------------------------------------------------------
+// Car line-up — 3 categories × 4 cars (each category has 1 free starter)
+// ratings are 0..100-ish base performance points (topSpeed / accel / grip / boost)
+// ---------------------------------------------------------------------------
+export const CARS = [
+  // ---------------- DRIFT (드리프트 전용) ----------------
+  {
+    id: 'apex86s', cat: 'drift', name: 'APEX 86 S', price: 0, tagline: '밸런스형 입문 드리프트',
+    stats: { topSpeed: 58, accel: 55, grip: 68, boost: 55 },
+    accent: 0x14161b, decal: ['86', 'DRIFT'],
+    defaults: { body: 'amber', wheelColor: 'silver', spoiler: 'gt', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'kuro_r32', cat: 'drift', name: 'KURO R32 GT', price: 4500, tagline: '미드나잇 블루 · 고속 안정성',
+    stats: { topSpeed: 64, accel: 62, grip: 74, boost: 60 },
+    accent: 0x11141c, decal: ['32', 'KURO'],
+    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'touge_s15', cat: 'drift', name: 'TOUGE S15 PRO', price: 9500, tagline: '에메랄드 민트 · 산악 코너링',
+    stats: { topSpeed: 70, accel: 70, grip: 80, boost: 66 },
+    accent: 0x0f1512, decal: ['15', 'TOUGE'],
+    defaults: { body: 'emerald', wheelColor: 'gold', spoiler: 'high', wheelStyle: '10spoke', exhaust: 'quad', neon: 'cyan' },
+  },
+  {
+    id: 'valkyrie_rx', cat: 'drift', name: 'VALKYRIE RX', price: 18000, tagline: '크림슨 골드 · 드리프트 머신',
+    stats: { topSpeed: 80, accel: 80, grip: 86, boost: 78 },
+    accent: 0xe7b23a, decal: ['RX', 'VALKYRIE'],
+    defaults: { body: 'red', wheelColor: 'gold', spoiler: 'high', wheelStyle: 'mesh', exhaust: 'quad', neon: 'amber' },
+  },
+
+  // ---------------- STREET (일반 / 슈퍼카) ----------------
+  {
+    id: 'apex07gt', cat: 'street', name: 'APEX 07 GT', price: 0, tagline: '틸 시안 · 밸런스 GT',
+    stats: { topSpeed: 60, accel: 58, grip: 64, boost: 56 },
+    accent: 0x0e1420, decal: ['07', 'APEX'],
+    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'lip', wheelStyle: 'mesh', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'strada_v8', cat: 'street', name: 'STRADA V8', price: 5000, tagline: '펄 화이트 · 롱 스트로크 V8',
+    stats: { topSpeed: 66, accel: 64, grip: 66, boost: 62 },
+    accent: 0x15181f, decal: ['08', 'STRADA'],
+    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'lip', wheelStyle: '10spoke', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'solar_r10', cat: 'street', name: 'SOLAR R10', price: 11000, tagline: '선셋 오렌지 · 미드십 슈퍼',
+    stats: { topSpeed: 74, accel: 72, grip: 74, boost: 70 },
+    accent: 0x1a1208, decal: ['10', 'SOLAR'],
+    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'quad', neon: 'amber' },
+  },
+  {
+    id: 'phantom_one', cat: 'street', name: 'PHANTOM ONE', price: 22000, tagline: '건메탈 실버 · 하이퍼 GT',
+    stats: { topSpeed: 85, accel: 84, grip: 84, boost: 84 },
+    accent: 0xffb020, decal: ['01', 'PHANTOM'],
+    defaults: { body: 'silver', wheelColor: 'gold', spoiler: 'gt', wheelStyle: 'mesh', exhaust: 'quad', neon: 'cyan' },
+  },
+
+  // ---------------- F1 (오픈휠) ----------------
+  {
+    id: 'apx01_rookie', cat: 'f1', name: 'APX-01 ROOKIE', price: 0, tagline: '스칼렛 레드 · 루키 머신',
+    stats: { topSpeed: 62, accel: 60, grip: 62, boost: 58 },
+    accent: 0xf2f4f8, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: '10spoke', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'veloce_f2', cat: 'f1', name: 'VELOCE F2', price: 6500, tagline: '로얄 블루 · 제로 포드 윙',
+    stats: { topSpeed: 70, accel: 68, grip: 70, boost: 66 },
+    accent: 0xffd23a, decal: null,
+    defaults: { body: 'blue', wheelColor: 'silver', spoiler: 'lip', wheelStyle: '10spoke', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'kinetic_f1', cat: 'f1', name: 'KINETIC F1', price: 14000, tagline: '옵시디언 민트 · 에어로 패키지',
+    stats: { topSpeed: 80, accel: 78, grip: 78, boost: 76 },
+    accent: 0x2ee6a8, decal: null,
+    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'gt', wheelStyle: '10spoke', exhaust: 'twin', neon: 'cyan' },
+  },
+  {
+    id: 'zero_x_pro', cat: 'f1', name: 'ZERO-X PRO', price: 28000, tagline: '샴페인 골드 · 챔피언십 스펙',
+    stats: { topSpeed: 90, accel: 88, grip: 88, boost: 88 },
+    accent: 0xd4a233, decal: null,
+    defaults: { body: 'white', wheelColor: 'gold', spoiler: 'high', wheelStyle: 'mesh', exhaust: 'quad', neon: 'amber' },
+  },
+];
+
+export const CAR_BY_ID = Object.fromEntries(CARS.map((c) => [c.id, c]));
+
+export function getCarDef(id) { return CAR_BY_ID[id] || null; }
+export function carsByCat(cat) { return CARS.filter((c) => c.cat === cat); }
+
+const SLOT_CATALOG = {
+  body: { defs: PAINTS, order: PAINT_ORDER, label: '페인트' },
+  wheelColor: { defs: WHEEL_COLORS, order: WHEEL_COLOR_ORDER, label: '휠 컬러' },
+  spoiler: { defs: SPOILERS, order: SPOILER_ORDER, label: '스포일러' },
+  wheelStyle: { defs: WHEEL_STYLES, order: WHEEL_STYLE_ORDER, label: '휠 디자인' },
+  exhaust: { defs: EXHAUSTS, order: EXHAUST_ORDER, label: '배기' },
+  neon: { defs: NEONS, order: NEON_ORDER, label: '네온' },
+};
+export function getSlotCatalog(slot) { return SLOT_CATALOG[slot]; }
+
+// ---------------------------------------------------------------------------
+// Save state
+// ---------------------------------------------------------------------------
+let data = null;
+const listeners = new Set();
+
+function defaultCarState(def) {
+  const d = def.defaults;
+  const uniq = (arr) => [...new Set(arr)];
+  return {
+    owned: true,
+    tune: { engine: 0, brake: 0, tire: 0, nitro: 0 },
+    look: { body: d.body, wheelColor: d.wheelColor, spoiler: d.spoiler, wheelStyle: d.wheelStyle, exhaust: d.exhaust, neon: d.neon },
+    unlocked: {
+      body: uniq([d.body, 'silver', 'white']),
+      wheelColor: uniq([d.wheelColor, 'silver']),
+      spoiler: uniq([d.spoiler, 'none']),
+      wheelStyle: uniq([d.wheelStyle, '5spoke']),
+      exhaust: uniq([d.exhaust, 'single']),
+      neon: uniq([d.neon, 'none']),
+    },
+  };
+}
+
+function freshData() {
+  const owned = {};
+  const equipped = {};
+  for (const cat of CATEGORY_ORDER) {
+    const starter = CARS.find((c) => c.cat === cat && c.price === 0);
+    owned[starter.id] = defaultCarState(starter);
+    equipped[cat] = starter.id;
+  }
+  return {
+    v: SAVE_VERSION,
+    cr: START_CR,
+    gem: START_GEM,
+    owned,
+    equipped,
+    showcase: equipped.drift,
+    races: 0,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+function sanitize(raw) {
+  const base = freshData();
+  if (!raw || typeof raw !== 'object') return base;
+  const out = {
+    v: SAVE_VERSION,
+    cr: Number.isFinite(raw.cr) ? Math.max(0, Math.floor(raw.cr)) : base.cr,
+    gem: Number.isFinite(raw.gem) ? Math.max(0, Math.floor(raw.gem)) : base.gem,
+    owned: {},
+    equipped: { ...base.equipped },
+    showcase: base.showcase,
+    races: Number.isFinite(raw.races) ? Math.floor(raw.races) : 0,
+    createdAt: raw.createdAt || base.createdAt,
+    updatedAt: raw.updatedAt || Date.now(),
+  };
+  // starters are always owned
+  for (const cat of CATEGORY_ORDER) {
+    const starter = CARS.find((c) => c.cat === cat && c.price === 0);
+    if (!out.owned[starter.id]) out.owned[starter.id] = defaultCarState(starter);
+  }
+  if (raw.owned && typeof raw.owned === 'object') {
+    for (const def of CARS) {
+      const src = raw.owned[def.id];
+      if (!src || !src.owned) continue;
+      const st = defaultCarState(def);
+      if (src.tune) for (const p of TUNE_PARTS) {
+        const lv = Number(src.tune[p.id]);
+        if (Number.isFinite(lv)) st.tune[p.id] = clamp(Math.floor(lv), 0, TUNE_MAX);
+      }
+      if (src.look) for (const slot of Object.keys(SLOT_CATALOG)) {
+        const k = src.look[slot];
+        if (k && SLOT_CATALOG[slot].defs[k]) st.look[slot] = k;
+      }
+      if (src.unlocked) for (const slot of Object.keys(SLOT_CATALOG)) {
+        const arr = Array.isArray(src.unlocked[slot]) ? src.unlocked[slot].filter((k) => SLOT_CATALOG[slot].defs[k]) : [];
+        st.unlocked[slot] = [...new Set([...st.unlocked[slot], ...arr])];
+      }
+      // the selected look must be unlocked
+      for (const slot of Object.keys(SLOT_CATALOG)) {
+        if (!st.unlocked[slot].includes(st.look[slot])) st.unlocked[slot].push(st.look[slot]);
+      }
+      out.owned[def.id] = st;
+    }
+  }
+  if (raw.equipped && typeof raw.equipped === 'object') {
+    for (const cat of CATEGORY_ORDER) {
+      const id = raw.equipped[cat];
+      if (id && out.owned[id] && CAR_BY_ID[id] && CAR_BY_ID[id].cat === cat) out.equipped[cat] = id;
+    }
+  }
+  if (raw.showcase && out.owned[raw.showcase]) out.showcase = raw.showcase;
+  else out.showcase = out.equipped.drift;
+  return out;
+}
+
+export function load() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { raw = null; }
+  data = sanitize(raw);
+  return data;
+}
+
+export function save() {
+  if (!data) return;
+  data.updatedAt = Date.now();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
+}
+
+export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+function notify() { save(); for (const fn of listeners) { try { fn(); } catch (e) {} } }
+
+load();
+
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+export function getCR() { return data.cr; }
+export function getGEM() { return data.gem; }
+export function getState() { return data; }
+export function isOwned(id) { return !!(data.owned[id] && data.owned[id].owned); }
+export function getCarState(id) { return data.owned[id] || null; }
+export function getEquippedId(cat) { return data.equipped[cat]; }
+export function getEquippedDef(cat) { return CAR_BY_ID[data.equipped[cat]] || null; }
+export function getShowcaseId() { return data.showcase; }
+export function getShowcaseDef() { return CAR_BY_ID[data.showcase] || CAR_BY_ID[data.equipped.drift]; }
+export function ownedIds() { return CARS.filter((c) => isOwned(c.id)).map((c) => c.id); }
+export function isEquipped(id) {
+  const def = CAR_BY_ID[id];
+  return !!def && data.equipped[def.cat] === id;
+}
+
+export function formatCR(n) { return Math.round(n).toLocaleString('en-US'); }
+
+// ---------------------------------------------------------------------------
+// Performance stats
+// ---------------------------------------------------------------------------
+export function getStats(id) {
+  const def = CAR_BY_ID[id];
+  if (!def) return null;
+  const st = data.owned[id] || defaultCarState(def);
+  const t = st.tune;
+  const ts = def.stats.topSpeed + t.engine * 1.4;
+  const ac = def.stats.accel + t.engine * 2.0;
+  const gr = def.stats.grip + t.tire * 1.8;
+  const bo = def.stats.boost + t.nitro * 2.2;
+  const mult = (r) => 0.86 + r * 0.0028;
+  const pr = Math.round(ts * 2.0 + ac * 1.5 + gr * 1.7 + bo * 1.3 + t.brake * 0.8);
+  return {
+    carId: id,
+    pr,
+    // physics multipliers applied on top of each mode's base physics (js/game.js)
+    topSpeed: mult(ts),
+    accel: mult(ac),
+    grip: mult(gr),
+    boostPower: mult(bo),
+    brake: 1 + 0.03 * t.brake,
+    rev: 1 + 0.03 * t.brake,
+    steer: 1 + 0.012 * t.tire,
+    boostDrain: 1 - 0.035 * t.nitro,
+    gaugeRegen: 1 + 0.07 * t.nitro,
+    // display ratings (0..100 scale with tuning)
+    ratings: { topSpeed: ts, accel: ac, grip: gr, boost: bo },
+    tune: { ...t },
+  };
+}
+
+export function getAppearance(id) {
+  const def = CAR_BY_ID[id];
+  if (!def) return null;
+  const st = data.owned[id] || defaultCarState(def);
+  const look = st.look;
+  return {
+    carId: id,
+    kind: def.cat === 'drift' ? 'drift' : def.cat === 'f1' ? 'f1' : 'coupe',
+    color: PAINTS[look.body].hex,
+    accent: def.accent,
+    wheelColor: WHEEL_COLORS[look.wheelColor].hex,
+    spoiler: look.spoiler,
+    wheelStyle: look.wheelStyle,
+    exhaust: look.exhaust,
+    neon: NEONS[look.neon] ? NEONS[look.neon].hex : 0,
+    neonId: look.neon,
+    decal: def.decal,
+    bodyId: look.body,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Actions — cars
+// ---------------------------------------------------------------------------
+export function buyCar(id) {
+  const def = CAR_BY_ID[id];
+  if (!def) return { ok: false, reason: 'unknown' };
+  if (isOwned(id)) return { ok: false, reason: 'owned' };
+  if (data.cr < def.price) return { ok: false, reason: 'cr', need: def.price - data.cr };
+  data.cr -= def.price;
+  data.owned[id] = defaultCarState(def);
+  data.equipped[def.cat] = id;
+  data.showcase = id;
+  notify();
+  return { ok: true, car: def, spent: def.price };
+}
+
+export function equipCar(id) {
+  const def = CAR_BY_ID[id];
+  if (!def) return { ok: false, reason: 'unknown' };
+  if (!isOwned(id)) return { ok: false, reason: 'not-owned' };
+  data.equipped[def.cat] = id;
+  data.showcase = id;
+  notify();
+  return { ok: true, car: def };
+}
+
+export function setShowcase(id) {
+  if (!isOwned(id)) return false;
+  data.showcase = id;
+  notify();
+  return true;
+}
+
+// Cycle among owned cars in showcase (also equips that car for its category)
+export function cycleShowcase(dir) {
+  const ids = ownedIds();
+  if (!ids.length) return null;
+  const cur = Math.max(0, ids.indexOf(data.showcase));
+  const next = ids[(cur + (dir < 0 ? -1 : 1) + ids.length) % ids.length];
+  data.showcase = next;
+  const def = CAR_BY_ID[next];
+  data.equipped[def.cat] = next;
+  notify();
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Actions — performance tuning
+// ---------------------------------------------------------------------------
+export function tuneCost(id, part) {
+  const st = data.owned[id];
+  if (!st || !(part in st.tune)) return null;
+  const lv = st.tune[part];
+  if (lv >= TUNE_MAX) return null;
+  return TUNE_COSTS[lv];
+}
+
+export function upgradeTune(id, part) {
+  const st = data.owned[id];
+  if (!st || !(part in st.tune)) return { ok: false, reason: 'unknown' };
+  if (st.tune[part] >= TUNE_MAX) return { ok: false, reason: 'max' };
+  const cost = TUNE_COSTS[st.tune[part]];
+  if (data.cr < cost) return { ok: false, reason: 'cr', need: cost - data.cr };
+  data.cr -= cost;
+  st.tune[part] += 1;
+  notify();
+  return { ok: true, level: st.tune[part], spent: cost };
+}
+
+// ---------------------------------------------------------------------------
+// Actions — cosmetics (unlock once with CR, then freely switch)
+// ---------------------------------------------------------------------------
+export function cosmeticPrice(id, slot, key) {
+  const def = CAR_BY_ID[id];
+  const st = data.owned[id];
+  const cat = SLOT_CATALOG[slot];
+  if (!def || !st || !cat || !cat.defs[key]) return null;
+  if (st.unlocked[slot].includes(key)) return 0;      // already unlocked
+  if (def.defaults[slot] === key) return 0;
+  return cat.defs[key].price || 0;
+}
+
+export function isUnlocked(id, slot, key) {
+  const st = data.owned[id];
+  return !!(st && st.unlocked[slot] && st.unlocked[slot].includes(key));
+}
+
+export function selectCosmetic(id, slot, key) {
+  const def = CAR_BY_ID[id];
+  const st = data.owned[id];
+  const cat = SLOT_CATALOG[slot];
+  if (!def || !st || !cat || !cat.defs[key]) return { ok: false, reason: 'unknown' };
+  const unlockedNow = isUnlocked(id, slot, key);
+  if (!unlockedNow) {
+    const price = cosmeticPrice(id, slot, key);
+    if (price == null) return { ok: false, reason: 'unknown' };
+    if (data.cr < price) return { ok: false, reason: 'cr', need: price - data.cr };
+    data.cr -= price;
+    st.unlocked[slot].push(key);
+  }
+  st.look[slot] = key;
+  notify();
+  return { ok: true, unlockedNow: !unlockedNow, spent: unlockedNow ? 0 : cosmeticPrice(id, slot, key) };
+}
+
+// ---------------------------------------------------------------------------
+// Rewards
+// ---------------------------------------------------------------------------
+export function computeReward(mode, res) {
+  const lines = [];
+  let cr = 0, gem = 0;
+  if (mode === 'drift') {
+    const score = Math.max(0, res.driftScore || 0);
+    const base = 400;
+    const bonus = clamp(Math.round(score / 25), 0, 800);
+    cr = base + bonus;
+    lines.push({ label: '완주 보상', cr: base });
+    if (bonus > 0) lines.push({ label: `드리프트 콤보 보너스 · ${Math.round(score).toLocaleString('en-US')} PTS`, cr: bonus });
+    gem = score >= 6000 ? 5 : score >= 2500 ? 3 : 2;
+  } else {
+    const rankCr = { 1: 1500, 2: 1000, 3: 650, 4: 400 }[res.rank] || 400;
+    cr += rankCr;
+    lines.push({ label: `${res.rank}위 완주 보상`, cr: rankCr });
+    const lapCount = (res.laps && res.laps.length) || 3;
+    const lapBonus = lapCount * 80;
+    cr += lapBonus;
+    lines.push({ label: `완주 랩 보너스 ×${lapCount}`, cr: lapBonus });
+    const driftBonus = clamp(Math.round((res.driftScore || 0) / 25), 0, 300);
+    if (driftBonus > 0) { cr += driftBonus; lines.push({ label: '드리프트 보너스', cr: driftBonus }); }
+    gem = { 1: 5, 2: 3, 3: 2, 4: 1 }[res.rank] || 1;
+  }
+  return { cr, gem, lines };
+}
+
+export function grantReward(mode, res) {
+  const reward = computeReward(mode, res);
+  data.cr += reward.cr;
+  data.gem += reward.gem;
+  data.races += 1;
+  notify();
+  return reward;
+}
+
+// ---------------------------------------------------------------------------
+// Debug snapshot
+// ---------------------------------------------------------------------------
+export function getDebug() {
+  return {
+    cr: data.cr, gem: data.gem,
+    equipped: { ...data.equipped }, showcase: data.showcase,
+    owned: ownedIds(),
+    cars: Object.fromEntries(CARS.map((c) => [c.id, {
+      owned: isOwned(c.id),
+      pr: isOwned(c.id) ? getStats(c.id).pr : null,
+      tune: isOwned(c.id) ? { ...data.owned[c.id].tune } : null,
+      look: isOwned(c.id) ? { ...data.owned[c.id].look } : null,
+      unlocked: isOwned(c.id) ? Object.fromEntries(Object.entries(data.owned[c.id].unlocked).map(([k, v]) => [k, [...v]])) : null,
+    }])),
+  };
+}

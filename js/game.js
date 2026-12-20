@@ -5,6 +5,8 @@ import { buildWorld } from './world.js';
 import { buildCar, disposeCarModel, initCarEnvironment } from './car.js';
 import { RaceAudio } from './audio.js';
 import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js';
+import * as garage from './garage.js';
+import { createShowroom } from './showroom.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -25,7 +27,7 @@ const MODES = {
       maxSpeed: 62, boostMul: 1.14, boostAccel: 1.7, accel: 15, brake: 26, revMax: 13,
       grip: 8.5, driftGrip: 1.45, steerRate: 2.55, steerFalloff: 0.024, driftYawMul: 1.42,
       alignDrift: 1.05, alignGrip: 3.6, driftMinSpeed: 7, gearCount: 6, driftScrub: 0.5,
-      boostDrain: 0.24, gaugeStart: 0.42, gaugeRegen: 0.015, driftGaugeRate: 0.085,
+      boostDrain: 0.24, gaugeStart: 0.42, gaugeRegen: 0.03, driftGaugeRate: 0.085,
     },
     ai: { count: 0, colors: [], accents: [], names: [] },
   },
@@ -61,7 +63,7 @@ const MODES = {
       maxSpeed: 70, boostMul: 1.12, boostAccel: 1.7, accel: 17, brake: 29, revMax: 13,
       grip: 10.5, driftGrip: 2.9, steerRate: 2.6, steerFalloff: 0.023, driftYawMul: 1.28,
       alignDrift: 1.6, alignGrip: 4.4, driftMinSpeed: 8, gearCount: 6, driftScrub: 0.45,
-      boostDrain: 0.26, gaugeStart: 0.5, gaugeRegen: 0.035, driftGaugeRate: 0.06,
+      boostDrain: 0.26, gaugeStart: 0.5, gaugeRegen: 0.05, driftGaugeRate: 0.06,
     },
     ai: {
       count: 3, aLat: 35, brake: 22, vmax: 64.5, accel: 13.5, lineAmount: 0.8, drsMul: 1.0,
@@ -71,12 +73,15 @@ const MODES = {
   },
 };
 
+const DEFAULT_CAR_STATS = { topSpeed: 1, accel: 1, grip: 1, boostPower: 1, brake: 1, rev: 1, steer: 1, boostDrain: 1, gaugeRegen: 1, pr: 0 };
+
 // ---------------------------------------------------------------------------
 // Globals
 // ---------------------------------------------------------------------------
 let renderer, scene, camera, clockLast = 0;
 let world = null, track = null, curMode = null;
 let playerCar = null, aiCars = [];
+let showroom = null; // 3D showroom (home / garage / tuning backdrop)
 let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
@@ -383,6 +388,34 @@ function initGL() {
   audio = new RaceAudio();
   records.load();
   updateMuteButtons();
+  // 3D showroom shares this single WebGLRenderer / canvas (one WebGL context for iOS Safari)
+  try {
+    showroom = createShowroom(renderer);
+    showroom.resize(window.innerWidth, window.innerHeight);
+    const gc = $('gl');
+    if (gc) {
+      gc.style.touchAction = 'none';
+      // WebGL context loss recovery: allow restore; on real devices reload cleanly (progress is saved in localStorage).
+      gc.addEventListener('webglcontextlost', (e) => { if (e && e.preventDefault) e.preventDefault(); }, false);
+      gc.addEventListener('webglcontextrestored', () => {
+        if (IS_AUTOMATED) return; // headless QA keeps running with state checks
+        try { location.reload(); } catch (err) {}
+      }, false);
+      gc.addEventListener('pointerdown', (e) => {
+        if (state.screen !== 'home' || !showroom) return;
+        showroom.dragStart(e.clientX, e.clientY);
+        try { gc.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      gc.addEventListener('pointermove', (e) => {
+        if (state.screen !== 'home' || !showroom) return;
+        showroom.dragMove(e.clientX, e.clientY);
+      });
+      const endDrag = () => { if (showroom) showroom.dragEnd(); };
+      gc.addEventListener('pointerup', endDrag);
+      gc.addEventListener('pointercancel', endDrag);
+      gc.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+  } catch (e) { showroom = null; }
 }
 
 let maxDpr = 1.5;
@@ -402,6 +435,8 @@ function onResize() {
   fxDpr = Math.min(window.devicePixelRatio || 1, 1.25);
   fxCanvas.width = Math.round(w * fxDpr);
   fxCanvas.height = Math.round(h * fxDpr);
+  if (showroom) showroom.resize(w, h);
+  updateShowroomShift();
   applyTouchUI();
 }
 
@@ -434,7 +469,14 @@ function buildMode(mode) {
   track = buildTrack(TRACK_DEFS[mode]);
   world = buildWorld(scene, track, mode);
   const cfg = MODES[mode];
-  playerCar = buildCar(cfg.carKind, { color: cfg.carColor, accent: cfg.carAccent, night: mode !== 'f1', isPlayer: true });
+  // player car = equipped garage car for this category (spec + tuned cosmetic look)
+  const eqDef = garage.getEquippedDef(mode);
+  const app = garage.getAppearance(eqDef.id);
+  playerCar = buildCar(cfg.carKind, {
+    color: app.color, accent: app.accent, wheelColor: app.wheelColor, spoiler: app.spoiler,
+    wheelStyle: app.wheelStyle, exhaust: app.exhaust, neon: app.neon, decal: app.decal,
+    night: mode !== 'f1', isPlayer: true,
+  });
   scene.add(playerCar.group);
   for (let i = 0; i < cfg.ai.count; i++) {
     const car = buildCar(cfg.carKind, { color: cfg.ai.colors[i], accent: cfg.ai.accents[i], night: mode !== 'f1' });
@@ -506,6 +548,7 @@ function makePlayer(r) {
     totalDist: 0, lapsDone: -1, gauge: 0, boosting: false, drsActive: false, drifting: false,
     slip: 0, slipAngle: 0, gear: 1, rpm: 0.15, kmh: 0, rank: 1,
     chainTime: 0, driftIdle: 0, pendingScore: 0, bankedScore: 0, totalScore: 0, bestCombo: 1, combo: 1,
+    boostLatch: false, ersActive: false,
     finished: false, finishTime: 0, topKmh: 0, smokeAcc: 0, wallCooldown: 0,
   };
 }
@@ -622,9 +665,12 @@ function startMode(mode) {
   audio && audio.unlock();
   buildMode(mode);
   const cfg = MODES[mode];
+  const eqDef = garage.getEquippedDef(mode);
+  const carStats = garage.getStats(eqDef.id);
   R = {
     mode, cfg, track, world, playerCar, ai: [], allCars: [],
     player: makePlayer(), phase: 'countdown', paused: false,
+    stats: carStats, carDef: eqDef,
     countdownT: 0, lightsOn: 0, raceTime: 0, lapStart: 0, lapTimes: [], goTimer: 0,
     shake: 0, roll: 0, camMode: cfg.defaultCam, fov: cfg.fovBase, fxIntensity: 0,
     totalLaps: cfg.laps, totalCars: 1 + cfg.ai.count, result: null, finishedShown: false,
@@ -669,7 +715,222 @@ function initAttract() {
   updateAttract(0.016);
 }
 
-// shared background screen: 'home' (lobby hub) or 'title' (mode select)
+// ---------------------------------------------------------------------------
+// Home / shop / tuning UI (garage economy + 3D showroom)
+// ---------------------------------------------------------------------------
+const ui = { shopTab: 'drift', tuneTab: 'perf' };
+
+function refreshCreditsUI() {
+  const cr = garage.formatCR(garage.getCR());
+  const gem = String(garage.getGEM());
+  for (const [id, v] of [['homeCr', cr], ['homeGem', gem], ['shopCr', cr], ['tuneCr', cr]]) {
+    const el = $(id); if (el) el.textContent = v;
+  }
+}
+
+function refreshHomeCarPlate() {
+  const def = garage.getShowcaseDef(); if (!def) return;
+  const st = garage.getStats(def.id);
+  const cat = garage.CATEGORY_INFO[def.cat];
+  const catEl = $('cpCat'); if (catEl) { catEl.textContent = cat.label; catEl.style.setProperty('--catc', cat.color); }
+  const n = $('cpName'); if (n) n.textContent = def.name;
+  const pr = $('cpPr'); if (pr) pr.textContent = st.pr;
+  const eq = $('cpEquip'); if (eq) eq.textContent = garage.isEquipped(def.id) ? '장착 중' : '보유';
+}
+
+function refreshModeCars() {
+  for (const cat of garage.CATEGORY_ORDER) {
+    const def = garage.getEquippedDef(cat); if (!def) continue;
+    const st = garage.getStats(def.id);
+    document.querySelectorAll(`[data-car-name="${cat}"]`).forEach((el) => { el.textContent = def.name; });
+    document.querySelectorAll(`[data-car-pr="${cat}"]`).forEach((el) => { el.textContent = st.pr; });
+  }
+}
+
+function syncShowroomToGarage() {
+  if (!showroom) return;
+  const id = garage.getShowcaseId();
+  if (!garage.isOwned(id)) return;
+  showroom.setCar(garage.getAppearance(id));
+}
+
+function stepShowcase(dir) {
+  const def = garage.cycleShowcase(dir);
+  if (!def) return;
+  if (showroom) showroom.setCar(garage.getAppearance(def.id));
+  if (audio && audio.unlock) audio.unlock();
+}
+
+// ---- shop / garage drawer ----
+function statBar(label, val) {
+  const pct = clamp(Math.round(val), 4, 100);
+  return `<div class="sb"><label>${label}</label><div class="sb-track"><i style="width:${pct}%"></i></div><b>${Math.round(val)}</b></div>`;
+}
+
+function renderShop() {
+  const list = $('shopList'); if (!list) return;
+  document.querySelectorAll('#shopTabs .stab').forEach((b) => b.classList.toggle('on', b.dataset.stab === ui.shopTab));
+  const cr = garage.getCR();
+  list.innerHTML = garage.carsByCat(ui.shopTab).map((def) => {
+    const owned = garage.isOwned(def.id);
+    const eq = garage.isEquipped(def.id);
+    const st = garage.getStats(def.id);
+    const r = st.ratings;
+    const cat = garage.CATEGORY_INFO[def.cat];
+    const btn = owned
+      ? (eq ? `<button class="car-btn equipped" data-act="equip" data-car="${def.id}" disabled>장착 중 ✓</button>`
+            : `<button class="car-btn equip" data-act="equip" data-car="${def.id}">장착하기</button>`)
+      : `<button class="car-btn buy ${cr < def.price ? 'poor' : ''}" data-act="buy" data-car="${def.id}">구매 · ${garage.formatCR(def.price)} CR</button>`;
+    return `<article class="car-card ${owned ? 'owned' : 'locked'} ${eq ? 'is-eq' : ''}" data-card="${def.id}">
+      <div class="cc-head">
+        <div class="cc-title">
+          <span class="cc-cat" style="--catc:${cat.color}">${cat.label}</span>
+          <h3>${def.name}</h3>
+          <p>${def.tagline}</p>
+        </div>
+        <div class="cc-pr"><label>PR</label><b>${st.pr}</b></div>
+      </div>
+      <div class="cc-stats">${statBar('TOP SPEED', r.topSpeed)}${statBar('ACCEL', r.accel)}${statBar('GRIP', r.grip)}${statBar('BOOST', r.boost)}</div>
+      <div class="cc-foot">${btn}<span class="cc-state">${owned ? (eq ? '현재 장착' : '보유 중') : `${garage.formatCR(def.price)} CR`}</span></div>
+    </article>`;
+  }).join('');
+}
+
+function updateShowroomShift() {
+  if (!showroom || !showroom.setViewShift) return;
+  const dlg = !$('shop').classList.contains('hidden') ? $('shop') : (!$('tuning').classList.contains('hidden') ? $('tuning') : null);
+  let shift = 0;
+  if (dlg) {
+    const dw = dlg.querySelector('.drawer');
+    const w = dw ? dw.getBoundingClientRect().width : 0;
+    shift = Math.round(Math.min(w, window.innerWidth * 0.72) / 2);
+  }
+  showroom.setViewShift(shift);
+}
+function openShop(tab) {
+  if (tab && garage.CATEGORY_INFO[tab]) ui.shopTab = tab;
+  $('tuning').classList.add('hidden');
+  $('shop').classList.remove('hidden');
+  renderShop();
+  refreshCreditsUI();
+  updateShowroomShift();
+}
+function closeShop() {
+  $('shop').classList.add('hidden');
+  updateShowroomShift();
+  syncShowroomToGarage();
+}
+
+// ---- tuning drawer ----
+function renderTuning() {
+  const def = garage.getShowcaseDef(); if (!def) return;
+  const st = garage.getStats(def.id);
+  const cat = garage.CATEGORY_INFO[def.cat];
+  const stState = garage.getCarState(def.id);
+  const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  setT('tuneCat', `${cat.label} · ${cat.ko} TUNING`);
+  setT('tuneCarName', def.name);
+  setT('tunePr', st.pr);
+  setT('tuneCr', garage.formatCR(garage.getCR()));
+  document.querySelectorAll('#tuneTabs .ttab').forEach((b) => b.classList.toggle('on', b.dataset.ttab === ui.tuneTab));
+  const body = $('tuneBody'); if (!body) return;
+  const ownedStrip = `<div class="owned-strip">${garage.ownedIds().map((id) => {
+    const d = garage.getCarDef(id), s = garage.getStats(id);
+    return `<button class="own-chip ${id === def.id ? 'on' : ''}" data-pick-car="${id}" type="button"><b>${d.name}</b><em>PR ${s.pr}</em></button>`;
+  }).join('')}</div>`;
+
+  let content = '';
+  if (ui.tuneTab === 'perf') {
+    content = `<div class="perf-list">${garage.TUNE_PARTS.map((part) => {
+      const lv = st.tune[part.id];
+      const cost = garage.tuneCost(def.id, part.id);
+      const maxed = cost == null;
+      const poor = !maxed && garage.getCR() < cost;
+      const pips = Array.from({ length: garage.TUNE_MAX }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+      const btn = maxed
+        ? `<button class="tune-btn maxed" type="button" disabled>MAX</button>`
+        : `<button class="tune-btn ${poor ? 'poor' : ''}" data-upgrade="${part.id}" type="button">강화 · ${garage.formatCR(cost)} CR</button>`;
+      return `<div class="perf-row" data-part="${part.id}">
+        <div class="pr-head"><b>${part.name}</b><span>${part.sub}</span></div>
+        <div class="pr-mid"><div class="pr-pips">${pips}<em>Lv.${lv}/${garage.TUNE_MAX}</em></div><span class="pr-fx">${part.effect}</span></div>
+        ${btn}
+      </div>`;
+    }).join('')}</div><div class="tune-note">성능 튜닝은 차량마다 개별 저장되며 레이스 주행 물리에 바로 반영됩니다.</div>`;
+  } else {
+    const look = stState.look;
+    const swatchRow = (slot, title, hint) => {
+      const c2 = garage.getSlotCatalog(slot);
+      const cur = c2.defs[look[slot]];
+      const sw = c2.order.map((k) => {
+        const d = c2.defs[k];
+        const sel = look[slot] === k;
+        const price = garage.cosmeticPrice(def.id, slot, k);
+        const locked = price > 0;
+        const hex = d.hex ? '#' + d.hex.toString(16).padStart(6, '0') : 'transparent';
+        const isNone = slot === 'neon' && k === 'none';
+        return `<button class="sw ${sel ? 'on' : ''} ${locked ? 'locked' : ''} ${isNone ? 'none' : ''}" data-slot="${slot}" data-key="${k}" type="button" style="--sw:${hex}" title="${d.name}${locked ? ` · ${price} CR` : ''}" aria-label="${d.name}">${isNone ? '<span>✕</span>' : ''}${locked ? `<i class="sw-pr">${price}</i>` : ''}</button>`;
+      }).join('');
+      return `<div class="look-sec"><div class="ls-head"><b>${title}</b><span>${cur.name}${hint ? ' · ' + hint : ''}</span></div><div class="sw-row">${sw}</div></div>`;
+    };
+    const chipsRow = (slot, title) => {
+      const c2 = garage.getSlotCatalog(slot);
+      const cur = c2.defs[look[slot]];
+      const chips = c2.order.map((k) => {
+        const d = c2.defs[k];
+        const sel = look[slot] === k;
+        const price = garage.cosmeticPrice(def.id, slot, k);
+        const locked = price > 0;
+        return `<button class="opt ${sel ? 'on' : ''} ${locked ? 'locked' : ''}" data-slot="${slot}" data-key="${k}" type="button"><b>${d.name}</b><em>${locked ? `${price} CR` : (sel ? '적용 중' : d.sub)}</em></button>`;
+      }).join('');
+      return `<div class="look-sec"><div class="ls-head"><b>${title}</b><span>${cur.name}</span></div><div class="opt-row">${chips}</div></div>`;
+    };
+    content = `<div class="look-list">
+      ${swatchRow('body', '페인트 컬러', '10종')}
+      ${swatchRow('wheelColor', '휠 컬러', '5종')}
+      ${chipsRow('spoiler', '스포일러 · 윙')}
+      ${chipsRow('wheelStyle', '휠 디자인')}
+      ${chipsRow('exhaust', '배기 · 디퓨저')}
+      ${swatchRow('neon', '언더글로우 네온', '5종')}
+    </div><div class="tune-note">외관 변경은 쇼룸과 인게임 레이스 차량에 실시간으로 반영됩니다.</div>`;
+  }
+  body.innerHTML = ownedStrip + content;
+}
+
+function openTuning(tab) {
+  if (tab) ui.tuneTab = tab;
+  const def = garage.getShowcaseDef(); if (!def) return;
+  $('shop').classList.add('hidden');
+  $('tuning').classList.remove('hidden');
+  if (showroom) showroom.setCar(garage.getAppearance(def.id));
+  renderTuning();
+  refreshCreditsUI();
+  updateShowroomShift();
+}
+function closeTuning() {
+  $('tuning').classList.add('hidden');
+  updateShowroomShift();
+  syncShowroomToGarage();
+}
+function closeDrawers() {
+  if (!$('shop').classList.contains('hidden')) closeShop();
+  if (!$('tuning').classList.contains('hidden')) closeTuning();
+}
+function anyDrawerOpen() {
+  return !$('shop').classList.contains('hidden') || !$('tuning').classList.contains('hidden');
+}
+
+// garage state changes -> refresh all bound UI + showroom car
+garage.subscribe(() => {
+  refreshCreditsUI();
+  refreshHomeCarPlate();
+  refreshModeCars();
+  if (state.screen === 'race') return;
+  if (!$('shop').classList.contains('hidden')) renderShop();
+  if (!$('tuning').classList.contains('hidden')) renderTuning();
+  syncShowroomToGarage();
+});
+
+// shared background screen: 'home' (3D showroom) or 'title' (mode select)
 function setupAttractScreen(screen) {
   state.screen = screen === 'home' ? 'home' : 'title';
   state.paused = false;
@@ -680,12 +941,18 @@ function setupAttractScreen(screen) {
   $('pause').classList.add('hidden');
   $('results').classList.add('hidden');
   $('settings').classList.add('hidden');
+  $('shop').classList.add('hidden');
+  $('tuning').classList.add('hidden');
   $('home').classList.toggle('hidden', state.screen !== 'home');
   $('title').classList.toggle('hidden', state.screen !== 'title');
   document.body.classList.remove('is-touch', 'kb-active');
   refreshTitleRecords();
-  if (!attractReady) initAttract();
-  if (playerCar) playerCar.group.visible = true;
+  refreshCreditsUI();
+  refreshHomeCarPlate();
+  refreshModeCars();
+  syncShowroomToGarage();
+  if (showroom) showroom.resize(window.innerWidth, window.innerHeight);
+  updateShowroomShift();
   if (bumperPool) bumperPool.visible = false;
   audio.setMode('drift');
   audio.engineOn(true);
@@ -759,6 +1026,7 @@ function updateAttract(dt) {
 // ---------------------------------------------------------------------------
 function stepPlayer(race, h, inp) {
   const p = race.player, cfg = race.cfg, ph = cfg.phys, tr = race.track;
+  const st = race.stats || DEFAULT_CAR_STATS;
   // steering smoothing
   const steerTarget = inp.steer;
   const rate = Math.abs(steerTarget) > Math.abs(p.steer) ? 5.5 : 8.0;
@@ -772,36 +1040,46 @@ function stepPlayer(race, h, inp) {
   const driftNow = inp.drift && vL > ph.driftMinSpeed;
   p.drifting = driftNow;
 
-  // boost / DRS gating
-  let canBoost = false;
-  if (race.phase === 'race') {
-    if (cfg.gauge === 'drs') canBoost = inp.boost && tr.inDrs(p.s) && p.gauge > 0.02 && vL > 12;
-    else canBoost = inp.boost && p.gauge > 0.01 && vL > 5;
+  // ---------- boost / DRS / ERS overtake (always instant while charge remains) ----------
+  // BOOST_MIN: charge required to (re)ignite. Once latched it keeps firing until released or 0%.
+  const BOOST_MIN = 0.04;
+  const isDrsCar = cfg.gauge === 'drs';
+  const inDrsZone = isDrsCar && tr.inDrs(p.s);
+  const minBoostSpeed = 1.0; // fires right after GO even at low speed — no dead presses
+  if (race.phase === 'race' && inp.boost && vL > minBoostSpeed && (p.boostLatch ? p.gauge > 0 : p.gauge >= BOOST_MIN)) {
+    p.boostLatch = true;
+  } else {
+    p.boostLatch = false;
   }
-  if (canBoost) p.gauge = Math.max(0, p.gauge - ph.boostDrain * h);
-  else if (race.phase === 'race') p.gauge = Math.min(1, p.gauge + ph.gaugeRegen * h);
-  const boosting = canBoost;
+  const canBoost = !!p.boostLatch;
+  if (canBoost) p.gauge = Math.max(0, p.gauge - ph.boostDrain * st.boostDrain * h);
+  else if (race.phase === 'race') p.gauge = Math.min(1, p.gauge + ph.gaugeRegen * st.gaugeRegen * h);
+  if (p.gauge <= 0.0001) p.boostLatch = false;
+  const boosting = canBoost && p.gauge >= 0;
   p.boosting = boosting;
-  p.drsActive = boosting;
-  const vmax = ph.maxSpeed * (boosting ? ph.boostMul : 1);
+  // F1: ERS overtake boost fires anywhere; inside a DRS zone the rear wing opens too for extra punch.
+  p.drsActive = boosting && inDrsZone;
+  p.ersActive = boosting && isDrsCar && !inDrsZone;
+  const boostMul = 1 + (ph.boostMul - 1) * st.boostPower;
+  const vmax = ph.maxSpeed * st.topSpeed * (boosting ? boostMul * (p.drsActive ? 1.03 : 1) : 1);
 
   if (race.phase === 'race' || race.phase === 'finished') {
     const finished = race.phase === 'finished';
     const thr = finished ? 0 : inp.throttle;
     const brk = finished ? 0.45 : inp.brake;
     if (thr > 0 && vL < vmax) {
-      const a = ph.accel * (boosting ? ph.boostAccel : 1) * Math.max(0, 1 - Math.pow(Math.max(0, vL) / vmax, 2.0));
+      const a = ph.accel * st.accel * (boosting ? ph.boostAccel : 1) * Math.max(0, 1 - Math.pow(Math.max(0, vL) / vmax, 2.0));
       vL += a * thr * h;
     }
     if (brk > 0) {
-      if (vL > 0.6) vL -= ph.brake * brk * h;
-      else vL = Math.max(vL - ph.accel * 0.55 * brk * h, -ph.revMax);
+      if (vL > 0.6) vL -= ph.brake * st.brake * brk * h;
+      else vL = Math.max(vL - ph.accel * 0.55 * st.rev * brk * h, -ph.revMax);
     }
     if (thr === 0 && brk === 0) vL -= vL * 0.32 * h;
     if (vL > vmax) vL -= (vL - vmax) * 2.2 * h;
 
     // lateral grip
-    const grip = driftNow ? ph.driftGrip : ph.grip;
+    const grip = (driftNow ? ph.driftGrip : ph.grip) * st.grip;
     vR *= Math.exp(-grip * h);
     // slide scrubs speed
     const slipNow = Math.abs(Math.atan2(vR, Math.max(absVL, 0.5)));
@@ -812,7 +1090,7 @@ function stepPlayer(race, h, inp) {
     // p.steer: +1 = steer to the driver's right (screen right).
     // World axes: forward = (sin yaw, cos yaw); car-local +x points to the driver's LEFT (Three.js camera looks along +z), so
     // a right turn decreases yaw.
-    let yawRate = -p.steer * ph.steerRate * speedFac * (vL >= 0 ? 1 : -1);
+    let yawRate = -p.steer * ph.steerRate * st.steer * speedFac * (vL >= 0 ? 1 : -1);
     if (driftNow) yawRate *= ph.driftYawMul;
     // in F1, high downforce keeps the car planted
     if (cfg.key === 'f1' && absVL > 20) yawRate *= 1.06;
@@ -1133,6 +1411,8 @@ function finishRace(race) {
   }
   if (saved) records.save();
   res.saved = saved;
+  // CR / GEM rewards (garage economy)
+  res.reward = garage.grantReward(race.mode, res);
   race.result = res;
   showResults(race);
   refreshTitleRecords();
@@ -1163,6 +1443,15 @@ function showResults(race) {
     res.laps.forEach((t, i) => rows.push([`LAP ${i + 1}`, fmtTime(t)]));
   }
   $('resRows').innerHTML = rows.map((r) => `<div class="res-row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  // reward breakdown (CR / GEM)
+  const rw = res.reward || { cr: 0, gem: 0, lines: [] };
+  const rcEl = $('resCr'), rgEl = $('resGem');
+  if (rcEl) rcEl.textContent = `+${garage.formatCR(rw.cr)}`;
+  if (rgEl) rgEl.textContent = `+${rw.gem}`;
+  const rlEl = $('resRewardLines');
+  if (rlEl) rlEl.innerHTML = rw.lines.map((l) => `<span class="rw-line"><i>${l.label}</i><b>+${garage.formatCR(l.cr)} CR</b></span>`).join('');
+  const rtEl = $('resTotal');
+  if (rtEl) rtEl.textContent = `보유: ${garage.formatCR(garage.getCR())} CR · ${garage.getGEM()} GEM`;
   const flags = res.newFlags;
   const rec = $('resRecord');
   if (flags.lap || flags.score || flags.rank || flags.total) {
@@ -1422,12 +1711,21 @@ function updateHUD(race, dt) {
     if (ring) ring.style.strokeDashoffset = (282.74 * (1 - clamp(p.gauge, 0, 1))).toFixed(1);
   }
   const activeBoost = p.boosting;
-  if (hudCache.boostCls !== activeBoost) {
-    hudCache.boostCls = activeBoost;
+  const boostReady = p.gauge >= 0.04;
+  const boostState = activeBoost ? 'active' : boostReady ? 'ready' : 'empty';
+  if (hudCache.boostState !== boostState) {
+    hudCache.boostState = boostState;
     $('gaugeFill').parentElement.parentElement.classList.toggle('active', activeBoost);
-    const bb = $('btnBoost'); if (bb) bb.classList.toggle('active', activeBoost);
+    const bb = $('btnBoost');
+    if (bb) {
+      bb.classList.toggle('active', activeBoost);
+      bb.classList.toggle('ready', boostReady && !activeBoost);
+      bb.classList.toggle('empty', !boostReady && !activeBoost);
+    }
   }
-  const gLabel = cfg.gauge === 'drs' ? (p.drsActive ? 'DRS ON' : 'DRS') : (p.boosting ? 'BOOST ON' : 'BOOST');
+  const gLabel = cfg.gauge === 'drs'
+    ? (p.drsActive ? 'DRS ON' : p.ersActive ? 'ERS ON' : 'DRS')
+    : (p.boosting ? 'BOOST ON' : 'BOOST');
   setText('gaugeLabel', gLabel);
 
   const timeStr = fmtTime(Math.max(0, race.raceTime));
@@ -1535,7 +1833,7 @@ function frame(now) {
   clockLast = now;
   const dt = clamp(isFinite(dtRaw) && dtRaw > 0 ? dtRaw : 0.016, 0.001, 0.05);
   if (state.screen === 'home' || state.screen === 'title') {
-    updateAttract(dt);
+    if (showroom) { showroom.update(dt); showroom.render(); }
     drawFx(0);
   } else if (R) {
     if (!state.paused) {
@@ -1543,8 +1841,8 @@ function frame(now) {
       adaptQuality(dt);
       if (world) world.update(dt, now / 1000);
     }
+    renderer.render(scene, camera);
   }
-  renderer.render(scene, camera);
 }
 
 // ---------------------------------------------------------------------------
@@ -1569,30 +1867,128 @@ function handleRotateLock() {
 // Boot
 // ---------------------------------------------------------------------------
 function bindUI() {
-  // home lobby hub
-  $('btnRaceStart').addEventListener('click', () => { audio && audio.unlock(); setupTitle(); });
-  document.querySelectorAll('[data-quick]').forEach((chip) => {
-    chip.addEventListener('click', () => startMode(chip.dataset.quick));
+  // ---- home (3D showroom) ----
+  const unlockAudio = () => { if (audio) audio.unlock(); };
+  const bindClick = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
+  bindClick('btnPlayRace', () => { unlockAudio(); setupTitle(); });
+  bindClick('btnMultiPlay', () => { unlockAudio(); showHomeToast('<b>멀티 플레이</b> · 곧 오픈!'); });
+  bindClick('btnOpenShop', () => { unlockAudio(); openShop(); });
+  bindClick('btnOpenTuning', () => { unlockAudio(); openTuning(); });
+  bindClick('homeGarage', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat); });
+  bindClick('qrGarage', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat); });
+  bindClick('qrShop', () => { unlockAudio(); openShop(); });
+  bindClick('qrTuning', () => { unlockAudio(); openTuning(); });
+  bindClick('qrRanking', () => { unlockAudio(); showHomeToast('<b>RANKING</b> · 곧 오픈!'); });
+  bindClick('carPrev', () => stepShowcase(-1));
+  bindClick('carNext', () => stepShowcase(1));
+  bindClick('homeMute', () => { unlockAudio(); toggleMute(); });
+  bindClick('homeSettings', () => openSettings());
+  bindClick('setSound', () => { unlockAudio(); toggleMute(); });
+  bindClick('setTouch', () => cycleTouchSetting());
+  bindClick('setClose', () => closeSettings());
+  $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) closeSettings(); });
+  bindClick('titleHome', () => { unlockAudio(); setupHome(); });
+
+  // ---- shop / garage drawer ----
+  bindClick('shopClose', () => closeShop());
+  $('shop').addEventListener('click', (e) => { if (e.target === $('shop')) closeShop(); });
+  document.querySelectorAll('#shopTabs .stab').forEach((b) => {
+    b.addEventListener('click', () => { ui.shopTab = b.dataset.stab; renderShop(); syncShowroomToGarage(); unlockAudio(); });
   });
-  document.querySelectorAll('.h-tile').forEach((tile) => {
-    tile.addEventListener('click', () => {
-      audio && audio.unlock();
-      if (tile.dataset.act === 'modes') setupTitle();
-      else showHomeToast(`<b>${tile.dataset.tile}</b> · 곧 오픈!`);
+  $('shopList').addEventListener('click', (e) => {
+    unlockAudio();
+    const btn = e.target.closest('button[data-act]');
+    const card = e.target.closest('.car-card');
+    if (btn) {
+      const id = btn.dataset.car;
+      if (btn.dataset.act === 'buy') {
+        const res = garage.buyCar(id);
+        if (res.ok) {
+          showHomeToast(`<b>${res.car.name}</b> 구매 완료! · -${garage.formatCR(res.spent)} CR`);
+          if (audio && audio.lapBeep) audio.lapBeep();
+          if (showroom) showroom.setCar(garage.getAppearance(id));
+        } else if (res.reason === 'cr') {
+          showHomeToast(`CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
+        }
+      } else if (btn.dataset.act === 'equip') {
+        const res = garage.equipCar(id);
+        if (res.ok) {
+          if (showroom) showroom.setCar(garage.getAppearance(id));
+          showHomeToast(`<b>${res.car.name}</b> 장착 완료!`);
+        }
+      }
+      return;
+    }
+    if (card) {
+      const id = card.dataset.card;
+      if (garage.isOwned(id)) {
+        garage.equipCar(id);
+        if (showroom) showroom.setCar(garage.getAppearance(id));
+      } else if (showroom) {
+        showroom.setCar(garage.getAppearance(id)); // preview an unowned car
+      }
+    }
+  });
+
+  // ---- tuning drawer ----
+  bindClick('tuneClose', () => closeTuning());
+  $('tuning').addEventListener('click', (e) => { if (e.target === $('tuning')) closeTuning(); });
+  document.querySelectorAll('#tuneTabs .ttab').forEach((b) => {
+    b.addEventListener('click', () => { ui.tuneTab = b.dataset.ttab; renderTuning(); unlockAudio(); });
+  });
+  $('tuneBody').addEventListener('click', (e) => {
+    unlockAudio();
+    const def = garage.getShowcaseDef(); if (!def) return;
+    const pick = e.target.closest('[data-pick-car]');
+    if (pick) {
+      const id = pick.dataset.pickCar;
+      garage.equipCar(id);
+      if (showroom) showroom.setCar(garage.getAppearance(id));
+      renderTuning();
+      return;
+    }
+    const up = e.target.closest('[data-upgrade]');
+    if (up) {
+      const partId = up.dataset.upgrade;
+      const part = garage.TUNE_PARTS.find((x) => x.id === partId);
+      const res = garage.upgradeTune(def.id, partId);
+      if (res.ok) {
+        showHomeToast(`<b>${def.name}</b> · ${part ? part.name : partId} Lv.${res.level} 완료! (-${garage.formatCR(res.spent)} CR)`);
+        if (audio && audio.comboChime) audio.comboChime(2);
+      } else if (res.reason === 'cr') {
+        showHomeToast(`CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
+      }
+      return;
+    }
+    const opt = e.target.closest('[data-slot]');
+    if (opt) {
+      const slot = opt.dataset.slot, key = opt.dataset.key;
+      const res = garage.selectCosmetic(def.id, slot, key);
+      if (res.ok) {
+        if (res.spent) {
+          const d = garage.getSlotCatalog(slot).defs[key];
+          showHomeToast(`<b>${d.name}</b> 해금 완료! (-${garage.formatCR(res.spent)} CR)`);
+          if (audio && audio.lapBeep) audio.lapBeep();
+        }
+      } else if (res.reason === 'cr') {
+        showHomeToast(`CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
+      }
+    }
+  });
+
+  // ---- mode cards (div[role=button] + nested car change button) ----
+  document.querySelectorAll('.mode-card').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      const chg = e.target.closest('[data-change-car]');
+      if (chg) { e.stopPropagation(); unlockAudio(); openShop(chg.dataset.changeCar); return; }
+      unlockAudio();
+      startMode(card.dataset.mode);
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); startMode(card.dataset.mode); }
     });
   });
-  $('homeMute').addEventListener('click', () => { audio.unlock(); toggleMute(); });
-  $('homeSettings').addEventListener('click', () => openSettings());
-  $('setSound').addEventListener('click', () => { audio.unlock(); toggleMute(); });
-  $('setTouch').addEventListener('click', () => cycleTouchSetting());
-  $('setClose').addEventListener('click', () => closeSettings());
-  $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) closeSettings(); });
-  $('titleHome').addEventListener('click', () => { audio && audio.unlock(); setupHome(); });
-  // mode cards
-  document.querySelectorAll('.mode-card').forEach((card) => {
-    card.addEventListener('click', () => startMode(card.dataset.mode));
-  });
-  $('titleMute').addEventListener('click', () => { audio.unlock(); toggleMute(); });
+  bindClick('titleMute', () => { unlockAudio(); toggleMute(); });
   $('btnCam').addEventListener('click', () => toggleCamera());
   $('btnMute').addEventListener('click', () => toggleMute());
   $('btnPause').addEventListener('click', () => togglePause());
@@ -1657,20 +2053,38 @@ function boot() {
           camMode: R.camMode, kmh: Math.round(p.kmh), speed: p.speed, gear: p.gear, rpm: p.rpm,
           lap: Math.floor(Math.max(0, p.totalDist) / R.track.L) + 1, totalDist: p.totalDist,
           lapTimes: R.lapTimes.slice(), raceTime: R.raceTime, rank: p.rank, totalCars: R.totalCars,
-          gauge: p.gauge, boosting: p.boosting, drsActive: p.drsActive, drifting: p.drifting, slipAngle: p.slipAngle,
+          gauge: p.gauge, boosting: p.boosting, drsActive: p.drsActive, ersActive: !!p.ersActive, boostLatch: !!p.boostLatch,
+          boostReady: p.gauge >= 0.04, inDrs: R.cfg.gauge === 'drs' && R.track.inDrs(p.s), drifting: p.drifting, slipAngle: p.slipAngle,
           combo: p.combo, pendingScore: p.pendingScore, bankedScore: p.bankedScore, bestCombo: p.bestCombo,
           s: p.s, lat: p.lat, x: p.x, z: p.z, yaw: p.yaw, len: R.track.L, drsZone: R.track.drsZone,
           steer: p.steer, vLong: p.vLong, vLat: p.vLat, pitch: 0,
           fxIntensity: R.fxIntensity, fov: camera.fov, aiCount: R.ai.length,
+          carId: R.carDef ? R.carDef.id : null, carName: R.carDef ? R.carDef.name : null,
+          stats: R.stats ? { pr: R.stats.pr, topSpeed: R.stats.topSpeed, accel: R.stats.accel, grip: R.stats.grip, boostPower: R.stats.boostPower, brake: R.stats.brake, steer: R.stats.steer, boostDrain: R.stats.boostDrain, gaugeRegen: R.stats.gaugeRegen } : null,
+          reward: R.result && R.result.reward ? R.result.reward : null,
+          playerCarLook: playerCar ? {
+            bodyHex: '#' + playerCar.bodyMat.color.getHexString(),
+            wheelHex: playerCar.rimMat ? '#' + playerCar.rimMat.color.getHexString() : null,
+            spoiler: playerCar.spoiler, wheelStyle: playerCar.wheelStyle, exhaust: playerCar.exhaust,
+            neon: !!(playerCar.neonGroup && playerCar.neonGroup.visible),
+          } : null,
           camPos: camera.position.toArray().map((n) => Math.round(n * 100) / 100), carVisible: playerCar.group.visible,
           touchUI: wantsTouchUI(), kbActive: kbMode, touchCapable,
           keys: [...keys], touch: { ...touchState }, pointers: activePointers.size,
           aiTotal: R.ai.map((a) => ({ d: a.totalDist, s: a.s, drs: a.drsActive, fin: a.finished })),
+          garage: { cr: garage.getCR(), gem: garage.getGEM(), showcase: garage.getShowcaseId(), equipped: { ...garage.getState().equipped }, owned: garage.ownedIds() },
         };
       }
-      return { screen: state.screen, mode: curMode, touchUI: wantsTouchUI(), kbActive: document.body.classList.contains('kb-active'), touchCapable };
+      return {
+        screen: state.screen, mode: curMode, touchUI: wantsTouchUI(), kbActive: document.body.classList.contains('kb-active'), touchCapable,
+        showroom: showroom ? showroom.getState() : null,
+        garage: { cr: garage.getCR(), gem: garage.getGEM(), showcase: garage.getShowcaseId(), equipped: { ...garage.getState().equipped }, owned: garage.ownedIds() },
+        shopOpen: !$('shop').classList.contains('hidden'), tuningOpen: !$('tuning').classList.contains('hidden'),
+      };
     },
-    startMode, setupTitle, setupHome, records,
+    startMode, setupTitle, setupHome, records, garage,
+    openShop, closeShop, openTuning, closeTuning, closeDrawers, stepShowcase,
+    showroomState: () => (showroom ? showroom.getState() : null),
     qa: {
       finishNow() {
         if (!R || R.phase !== 'race') return false;
@@ -1691,6 +2105,18 @@ function boot() {
           R.phase = 'countdown'; R.countdownT = 0.2; R.raceTime = 0; R.lightsOn = 0; R.goTimer = 0;
           const p = R.player; p.speed = 0; p.vx = 0; p.vz = 0; p.vLong = 0; p.vLat = 0; p.kmh = 0; p.steer = 0; p.rpm = 0.2;
         }
+      },
+      setGauge(v) { if (R) { R.player.gauge = clamp(v, 0, 1); R.player.boostLatch = false; } return R ? R.player.gauge : null; },
+      toDrs() {
+        if (!R || !R.track.drsZone) return false;
+        const p = R.player, tr = R.track;
+        const s = (tr.drsZone.s0 + tr.drsZone.s1) / 2;
+        const pt = tr.pointAt(s, 0, {});
+        p.x = pt.x; p.z = pt.z; p.yaw = pt.yaw; p.s = s; p.totalDist = Math.max(0, s); p.lapsDone = Math.floor(p.totalDist / tr.L);
+        p.vx = Math.sin(pt.yaw) * 40; p.vz = Math.cos(pt.yaw) * 40;
+        const nr = tr.nearest(p.x, p.z, null, 0, {});
+        p.idx = nr.idx; p.lat = nr.lat; p.s = nr.s;
+        return true;
       },
     },
     setTimeScale(scale) { /* reserved */ },

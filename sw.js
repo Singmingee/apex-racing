@@ -1,8 +1,9 @@
 // APEX RACING — lightweight network-first service worker (offline fallback)
-const CACHE = 'apex-racing-v3';
+const CACHE = 'apex-racing-v4';
 const CORE = [
   './', './index.html', './css/style.css', './manifest.json',
   './js/game.js', './js/tracks.js', './js/world.js', './js/car.js', './js/audio.js', './js/util.js',
+  './js/garage.js', './js/showroom.js',
   './vendor/three.module.min.js',
   './assets/icon-192.png', './assets/icon-512.png', './assets/favicon-64.png',
 ];
