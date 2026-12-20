@@ -2,7 +2,10 @@
 // Segment formats: ['S', length] | ['L', angleDeg, radius] | ['R', angleDeg, radius]
 // World convention: forward(yaw) = (sin yaw, cos yaw) in (x, z); right(yaw) = (cos yaw, -sin yaw).
 // kappa > 0 means the track turns RIGHT as you drive forward.
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=11';
+// v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
+//      and generic elevation profile support (track.elevY / track.elevAt(s)).
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=12';
+import { NORD_DATA } from './norddata.js?v=12';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -11,8 +14,13 @@ const K_CURV = 3; // +-samples used for curvature (6 m baseline)
 // v9 — six dynamic map themes.
 //   DRIFT / STREET maps (ramps = air time!):  touge · harbor · canyon · rain
 //   F1 circuits:                               apexgp · monaco
+// v11 additions:
+//   nord  — real 20.7 km Nürburgring Nordschleife (ODbL centreline + EU-DEM elevation, 1-lap flagship circuit)
+//   metro — SKYLINE EXPRESS (vertical city, elevated expressway, A→B SPRINT point-to-point)
 // Each map: its own closed turtle layout, weather / time-of-day theme and ramp list.
 // ramps: { at: fraction of the longest straight (0..1), lat, len, width, height }
+// elev: optional elevation control points [[sFraction 0..1, heightM], ...] (smooth cosine blend)
+// sprint: true → open A→B course (NO lap looping; finish at s = L)
 // ---------------------------------------------------------------------------
 export const TRACK_DEFS = {
   // 1) NIGHT TOUGE — night mountain pass (legacy DRIFT circuit) with 3 ramps
@@ -55,6 +63,8 @@ export const TRACK_DEFS = {
     name: 'SUNSET CANYON',
     theme: 'canyon',
     width: 11, laps: 3, drs: false, wallMargin: 0.3,
+    // v11 verticality: long rolling ridges through the canyon
+    elev: [[0, 0], [0.18, 14], [0.36, 5], [0.55, 22], [0.74, 9], [0.9, 17], [1, 0]],
     ramps: [
       { at: 0.26, lat: -1.9, len: 11, width: 3.8, height: 1.65 },
       { at: 0.55, lat: 1.9, len: 11, width: 3.8, height: 1.7 },
@@ -65,12 +75,13 @@ export const TRACK_DEFS = {
       ['S', 116.8], ['L', 50, 60], ['S', 74.8], ['L', 60, 42], ['S', 101.9], ['L', 60, 42], ['S', 43.5],
     ],
   },
-  // 4) DOWNTOWN RAIN — rainy city, wet road, skyline + tunnel arches + 3 ramps
+  // 4) DOWNTOWN RAIN — rainy city, wet road, skyline + tunnel arches + 3 ramps (v11: rolling overpass grades)
   rain: {
     id: 'rain',
     name: 'DOWNTOWN RAIN',
     theme: 'rain',
     width: 12, laps: 3, drs: false, wallMargin: 0.35,
+    elev: [[0, 0], [0.14, 9], [0.3, 4], [0.46, 14], [0.62, 7], [0.8, 12], [1, 0]],
     ramps: [
       { at: 0.24, lat: 2.2, len: 10, width: 3.6, height: 1.3 },
       { at: 0.52, lat: -2.2, len: 10, width: 3.6, height: 1.35 },
@@ -108,13 +119,61 @@ export const TRACK_DEFS = {
       ['S', 90.3], ['R', 90, 24], ['S', 44.9], ['R', 90, 32], ['S', 119.2], ['L', 90, 24], ['S', 77.4], ['L', 90, 28], ['S', 110.7],
     ],
   },
+  // 7) v11 flagship — NÜRBURGRING NORDSCHLEIFE (real centreline + 290 m elevation drop, 20.7 km, 1 lap)
+  nord: {
+    id: 'nord',
+    name: 'NORDSCHLEIFE',
+    theme: 'nord',
+    width: 10.6, laps: 1, drs: true, wallMargin: 1.35,
+    ramp: [], ramps: [],
+    nord: true,
+    credit: 'Centreline © OpenStreetMap contributors (ODbL) · Elevation Copernicus EU-DEM · Mesh by Mr.xu (CC BY-SA 4.0)',
+  },
+  // 8) v11 vertical city — SKYLINE EXPRESS, elevated expressway A→B SPRINT (no lap looping!)
+  metro: {
+    id: 'metro',
+    name: 'SKYLINE EXPRESS',
+    theme: 'metro',
+    width: 13.5, laps: 1, drs: false, wallMargin: 0.85, sprint: true, vertical: true,
+    elev: [[0, 0], [0.08, 4], [0.2, 24], [0.32, 20], [0.44, 34], [0.56, 30], [0.68, 14], [0.78, 22], [0.9, 6], [1, 0]],
+    ramps: [
+      { at: 0.36, lat: -2.4, len: 11, width: 3.8, height: 1.5 },
+      { at: 0.62, lat: 2.4, len: 11, width: 3.8, height: 1.55 },
+      { at: 0.86, lat: 0.0, len: 11, width: 4.0, height: 1.6 },
+    ],
+    segs: [
+      ['S', 190], ['L', 22, 90], ['S', 170], ['R', 35, 70], ['S', 150], ['L', 14, 110], ['S', 210],
+      ['R', 30, 80], ['S', 170], ['L', 26, 75], ['S', 140], ['R', 18, 95], ['S', 180],
+      ['L', 24, 85], ['S', 130], ['R', 12, 120], ['S', 200],
+    ],
+  },
 };
 
 // legacy aliases so old references keep resolving to the v9 default map of each category
 export const DEFAULT_MAP = { drift: 'touge', street: 'rain', f1: 'apexgp' };
 
+function decodeNord(def) {
+  const D = NORD_DATA;
+  const n = D.n;
+  const raw = (b64) => {
+    const bin = atob(b64);
+    const out = new Int16Array(n);
+    for (let i = 0; i < n; i++) out[i] = (bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8)) << 16 >> 16;
+    return out;
+  };
+  const xi = raw(D.x), zi = raw(D.z), yi = raw(D.y), yawi = raw(D.yaw);
+  const x = new Float32Array(n), z = new Float32Array(n), elev = new Float32Array(n), yaw = new Float32Array(n);
+  const sc = D.scale;
+  for (let i = 0; i < n; i++) {
+    x[i] = xi[i] / sc; z[i] = zi[i] / sc; elev[i] = D.yMin + yi[i] / sc; yaw[i] = yawi[i] * (Math.PI / 32767);
+  }
+  return { x, z, yaw, elev, n, L: D.L, ds: D.ds };
+}
+
 export function buildTrack(def) {
+  if (def && def.nord) return buildNordTrack(def);
   const STEP = 0.5;
+  const sprint = !!def.sprint;
   // ---- dense sampling of turtle path ----
   let pts = [];
   let h = 0, px = 0, pz = 0;
@@ -147,48 +206,66 @@ export function buildTrack(def) {
       h += ang * turn;
     }
   }
+  if (sprint) {
+    const hr = (h * Math.PI) / 180;
+    const n = Math.max(1, Math.round(DS / STEP));
+    for (let k = 0; k <= n; k++) pts.push([px + Math.cos(hr) * (k * DS / n), pz + Math.sin(hr) * (k * DS / n)]);
+  }
   // ---- resample to uniform DS ----
   const m = pts.length;
-  const cum = new Float64Array(m);
+  const cum = new Float64Array(m + (sprint ? 0 : 1));
   let total = 0;
   for (let i = 0; i < m; i++) {
-    const a = pts[i], b = pts[(i + 1) % m];
-    total += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const a = pts[i], b = pts[sprint ? Math.min(m - 1, i + 1) : (i + 1) % m];
+    if (!sprint && i === m - 1) total += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    else if (i < m - 1) total += Math.hypot(b[0] - a[0], b[1] - a[1]);
     cum[i] = total;
   }
-  const n = Math.round(total / DS);
-  const rx = new Float64Array(n), rz = new Float64Array(n);
+  const n = Math.max(8, Math.round(total / DS));
+  const rx = new Float32Array(n), rz = new Float32Array(n);
   let j = 0;
   for (let k = 0; k < n; k++) {
     const target = (total * k) / n;
     while (j < m - 2 && cum[j] < target) j++;
-    const a = pts[j], b = pts[(j + 1) % m];
+    const a = pts[j], b = pts[Math.min(m - 1, j + 1)];
     const s0 = j > 0 ? cum[j - 1] : 0;
-    const t = (target - s0) / Math.max(cum[j] - s0, 1e-6);
+    const t = clamp((target - s0) / Math.max(cum[j] - s0, 1e-6), 0, 1);
     rx[k] = a[0] + (b[0] - a[0]) * t;
     rz[k] = a[1] + (b[1] - a[1]) * t;
   }
+  // open sprint: append the final point so the full length is drivable
+  if (sprint) { const last = pts[m - 1]; rx[n - 1] = last[0]; rz[n - 1] = last[1]; }
   const L = n * DS;
 
   // ---- yaw (game convention) and curvature ----
   let yaw = new Float32Array(n);
   let kappa = new Float32Array(n);
-  const computeYawKappa = () => {
-    for (let i = 0; i < n; i++) {
-      const a = (i - 1 + n) % n, b = (i + 1) % n;
-      yaw[i] = Math.atan2(rx[b] - rx[a], rz[b] - rz[a]);
-    }
-    for (let i = 0; i < n; i++) {
-      kappa[i] = wrapAngle(yaw[(i + K_CURV) % n] - yaw[(i - K_CURV + n) % n]) / (2 * K_CURV * DS);
-    }
-  };
-  computeYawKappa();
+  const idxOf = (i) => sprint ? clamp(i, 0, n - 1) : ((i % n) + n) % n;
+  for (let i = 0; i < n; i++) {
+    const a = idxOf(i - 1), b = idxOf(i + 1);
+    yaw[i] = Math.atan2(rx[b] - rx[a], rz[b] - rz[a]);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = idxOf(i - K_CURV), b = idxOf(i + K_CURV);
+    const span = Math.max(1, b - a) * DS;
+    kappa[i] = wrapAngle(yaw[b] - yaw[a]) / span;
+  }
 
   // ---- longest straight (circular run of |kappa| < 1/140) ----
   const good = new Uint8Array(n);
   for (let i = 0; i < n; i++) good[i] = Math.abs(kappa[i]) < 1 / 140 ? 1 : 0;
   let runStart = 0, runLen = 0;
-  {
+  if (sprint) {
+    let anchor = 0;
+    for (let i = 0; i < n; i++) if (!good[i]) { anchor = i; break; }
+    let run = 0, rs = 0;
+    for (let d = 1; d <= n; d++) {
+      const idx = Math.min(n - 1, anchor + d);
+      if (good[idx]) { if (run === 0) rs = idx; run++; if (run > runLen) { runLen = run; runStart = rs; } }
+      else run = 0;
+      if (idx >= n - 1) break;
+    }
+  } else {
     let anchor = 0;
     for (let i = 0; i < n; i++) if (!good[i]) { anchor = i; break; }
     let run = 0, rs = 0;
@@ -201,12 +278,12 @@ export function buildTrack(def) {
       } else run = 0;
     }
   }
-  // Finish line ~20m after the straight starts so the full straight follows the line
-  const startIdx = (runStart + Math.min(10, Math.max(0, runLen - 20))) % n;
+  // Finish line ~20m after the straight starts so the full straight follows the line (sprint keeps s=0 start)
+  const startIdx = sprint ? 0 : (runStart + Math.min(10, Math.max(0, runLen - 20))) % n;
   const straightAheadM = Math.max(0, (runLen - 10)) * DS;
 
-  // rotate arrays so index 0 == finish line
   const rot = (arr) => {
+    if (sprint) return arr;
     const out = new Float32Array(n);
     for (let i = 0; i < n; i++) out[i] = arr[(startIdx + i) % n];
     return out;
@@ -229,17 +306,13 @@ export function buildTrack(def) {
   const halfWidth = def.width / 2;
   const drsZone = def.drs ? { s0: 70, s1: Math.max(120, Math.min(L * 0.5, straightAheadM - 30)) } : null;
 
-  // v9 ramps: resolved along the longest straight (finish line sits ~20 m into it, so s=0..straightAheadM is clear road)
   const straightLenM = runLen * DS;
   const straightClear = Math.min(straightAheadM, straightLenM);
-  const ramps = (def.ramps || []).map((r, i) => {
+  const ramps = (sprint ? [] : (def.ramps || [])).map((r, i) => {
     const len = r.len || 9, width = r.width || 3.4, height = r.height || 1.3;
     const maxS0 = Math.max(24, straightClear - len - 10);
     const s0 = clamp((r.at == null ? 0.4 : r.at) * straightClear, 22, maxS0);
-    return {
-      id: i, s0, s1: s0 + len, len, width, lat: r.lat || 0, height,
-      slope: height / len, angle: Math.atan2(height, len),
-    };
+    return { id: i, s0, s1: s0 + len, len, width, lat: r.lat || 0, height, slope: height / len, angle: Math.atan2(height, len) };
   });
 
   const track = {
@@ -248,6 +321,7 @@ export function buildTrack(def) {
     wallMargin: def.wallMargin ?? 0.6,
     straightLen: runLen * DS, straightAheadM, drsZone, ramps,
     bounds: { minX, maxX, minZ, maxZ }, radius,
+    sprint, vertical: !!def.vertical,
     rightX: new Float32Array(n), rightZ: new Float32Array(n),
     tanX: new Float32Array(n), tanZ: new Float32Array(n),
   };
@@ -255,12 +329,102 @@ export function buildTrack(def) {
     track.rightX[i] = Math.cos(yaw[i]); track.rightZ[i] = -Math.sin(yaw[i]);
     track.tanX[i] = Math.sin(yaw[i]); track.tanZ[i] = Math.cos(yaw[i]);
   }
+  // v11 elevation profile (optional): elevation in meters at every sample
+  let elev = null;
+  if (def.elev && def.elev.length) {
+    elev = new Float32Array(n);
+    const cp = def.elev.slice().sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < n; i++) {
+      const f = i / n;
+      let a = cp[0], b = cp[cp.length - 1];
+      for (let k = 0; k < cp.length - 1; k++) { if (f >= cp[k][0] && f <= cp[k + 1][0]) { a = cp[k]; b = cp[k + 1]; break; } }
+      const t = b[0] > a[0] ? clamp((f - a[0]) / (b[0] - a[0]), 0, 1) : 0;
+      const sm = 0.5 - 0.5 * Math.cos(t * Math.PI);
+      elev[i] = a[1] + (b[1] - a[1]) * sm;
+    }
+  }
+  attachTrackApi(track, elev, sprint);
+  // v11 sprint: build the 3 big jump ramps along the straight sections after the curve sampling
+  if (sprint) {
+    const cands = [];
+    for (let i = 0; i < n; i++) if (Math.abs(kappa[i]) < 1 / 120) cands.push(i);
+    const picks = [];
+    const want = def.ramps || [];
+    for (let k = 0; k < want.length; k++) {
+      const target = Math.round((want[k].at || 0.5) * n) % n;
+      let best = -1, bd = 1e9;
+      for (const c of cands) { const dd = Math.min(Math.abs(c - target), n - Math.abs(c - target)); if (dd < bd) { bd = dd; best = c; } }
+      if (best >= 0 && bd < 60 && !picks.some((p) => Math.abs(p - best) < 30)) picks.push(best);
+    }
+    for (let i = 0; i < picks.length; i++) {
+      const c = picks[i], w = want[i] || want[0] || {};
+      const s0 = clamp(c * DS - 6, 30, L - 60);
+      const len = w.len || 10, height = w.height || 1.5;
+      track.ramps.push({ id: i, s0, s1: s0 + len, len, width: w.width || 3.6, lat: w.lat || 0, height, slope: height / len, angle: Math.atan2(height, len) });
+    }
+    track.ramps.sort((a, b) => a.s0 - b.s0);
+  }
+  return track;
+}
+
+// Nürburgring Nordschleife — real OSM centreline + elevation (samples already in driving order, s=0 = start/finish)
+function buildNordTrack(def) {
+  const D = decodeNord(def);
+  const n = D.n;
+  const x = D.x, z = D.z, yaw = D.yaw;
+  const elev = D.elev;
+  const kappa = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = (i - K_CURV + n) % n, b = (i + K_CURV) % n;
+    kappa[i] = wrapAngle(yaw[b] - yaw[a]) / (2 * K_CURV * D.ds);
+  }
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, radius = 0;
+  for (let i = 0; i < n; i++) {
+    if (x[i] < minX) minX = x[i]; if (x[i] > maxX) maxX = x[i];
+    if (z[i] < minZ) minZ = z[i]; if (z[i] > maxZ) maxZ = z[i];
+    radius = Math.max(radius, Math.hypot(x[i], z[i]));
+  }
+  const halfWidth = def.width / 2;
+  const track = {
+    def, id: def.id, name: def.name, theme: 'nord',
+    n, ds: D.ds, L: D.L, x, z, yaw, kappa, halfWidth, width: def.width,
+    wallMargin: def.wallMargin ?? 1.35,
+    straightLen: 2200, straightAheadM: 2200,
+    drsZone: { s0: 19900, s1: 20500 },   // Döttinger Höhe straight
+    ramps: [],
+    bounds: { minX, maxX, minZ, maxZ }, radius,
+    sprint: false, vertical: false, nord: true,
+    rightX: new Float32Array(n), rightZ: new Float32Array(n),
+    tanX: new Float32Array(n), tanZ: new Float32Array(n),
+  };
+  for (let i = 0; i < n; i++) {
+    track.rightX[i] = Math.cos(yaw[i]); track.rightZ[i] = -Math.sin(yaw[i]);
+    track.tanX[i] = Math.sin(yaw[i]); track.tanZ[i] = Math.cos(yaw[i]);
+  }
+  attachTrackApi(track, elev, false);
+  return track;
+}
+
+function attachTrackApi(track, elev, sprint) {
+  const { n, ds, x, z, yaw, kappa, L } = track;
+  track.elevY = elev;
+  track.hasElev = !!elev;
+  track.elevAt = function (s) {
+    if (!elev) return 0;
+    const f = mod(s / ds, n);
+    const i0 = Math.floor(f) % n, i1 = sprint ? Math.min(n - 1, i0 + 1) : (i0 + 1) % n;
+    const t = f - Math.floor(f);
+    return elev[i0] + (elev[i1] - elev[i0]) * t;
+  };
+  track.elevIndex = function (i) { return elev ? elev[((i % n) + n) % n] : 0; };
 
   track.at = function (i, lat, out) {
+    if (sprint) i = Math.max(0, Math.min(n - 1, i));
     i = ((i % n) + n) % n;
     out = out || {};
     out.x = x[i] + track.rightX[i] * lat;
     out.z = z[i] + track.rightZ[i] * lat;
+    out.y = elev ? elev[i] : 0;
     out.yaw = yaw[i]; out.kappa = kappa[i];
     out.tx = track.tanX[i]; out.tz = track.tanZ[i];
     out.rx = track.rightX[i]; out.rz = track.rightZ[i];
@@ -269,14 +433,17 @@ export function buildTrack(def) {
 
   track.pointAt = function (s, lat, out) {
     out = out || {};
-    const f = mod(s / DS, n);
-    const i0 = Math.floor(f) % n, i1 = (i0 + 1) % n;
+    let f;
+    if (sprint) f = clamp(s / ds, 0, n - 1.0001);
+    else f = mod(s / ds, n);
+    const i0 = Math.floor(f) % n, i1 = sprint ? Math.min(n - 1, i0 + 1) : (i0 + 1) % n;
     const t = f - Math.floor(f);
     const cx = lerp(x[i0], x[i1], t), cz = lerp(z[i0], z[i1], t);
     const yw = yaw[i0] + wrapAngle(yaw[i1] - yaw[i0]) * t;
     const kp = lerp(kappa[i0], kappa[i1], t);
     const rx_ = Math.cos(yw), rz_ = -Math.sin(yw);
     out.x = cx + rx_ * lat; out.z = cz + rz_ * lat;
+    out.y = elev ? lerp(elev[i0], elev[i1], t) : 0;
     out.yaw = yw; out.kappa = kp;
     out.tx = Math.sin(yw); out.tz = Math.cos(yw);
     out.rx = rx_; out.rz = rz_;
@@ -295,31 +462,30 @@ export function buildTrack(def) {
     } else {
       win = win == null ? 30 : win;
       for (let k = -win; k <= win; k++) {
-        const i = ((hint + k) % n + n) % n;
+        const i = sprint ? clamp(hint + k, 0, n - 1) : (((hint + k) % n) + n) % n;
         const dx = px_ - x[i], dz = pz_ - z[i];
         const d = dx * dx + dz * dz;
         if (d < bestD) { bestD = d; best = i; }
       }
     }
     const dx = px_ - x[best], dz = pz_ - z[best];
-    const sAlong = best * DS + dx * track.tanX[best] + dz * track.tanZ[best];
+    const sAlong = best * ds + dx * track.tanX[best] + dz * track.tanZ[best];
     out.idx = best;
-    out.s = mod(sAlong, L);
+    out.s = sprint ? clamp(sAlong, 0, L) : mod(sAlong, L);
     out.lat = dx * track.rightX[best] + dz * track.rightZ[best];
     out.dist2 = bestD;
     return out;
   };
 
   track.inDrs = function (s) {
-    if (!drsZone) return false;
-    s = mod(s, L);
-    return s >= drsZone.s0 && s <= drsZone.s1;
+    if (!track.drsZone) return false;
+    s = sprint ? s : mod(s, L);
+    return s >= track.drsZone.s0 && s <= track.drsZone.s1;
   };
 
-  // Ramp under a car at (s, lat): returns { ramp, progress 0..1 } or null
   track.rampAt = function (s, lat) {
-    s = mod(s, L);
-    for (const r of ramps) {
+    s = sprint ? s : mod(s, L);
+    for (const r of track.ramps) {
       if (s >= r.s0 && s <= r.s1 && Math.abs(lat - r.lat) <= r.width / 2 + 0.3) {
         return { ramp: r, progress: (s - r.s0) / r.len };
       }
@@ -327,7 +493,6 @@ export function buildTrack(def) {
     return null;
   };
 
-  // AI speed profile: corner speed from lateral accel + backward braking pass
   track.speedProfile = function (aLat, brakeDecel, vmax) {
     const v = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -336,28 +501,29 @@ export function buildTrack(def) {
     }
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 2 * n - 1; i >= 0; i--) {
-        const c = i % n, nx = (c + 1) % n;
-        const lim = Math.sqrt(v[nx] * v[nx] + 2 * brakeDecel * DS);
+        const c = i % n, nx = sprint ? Math.min(n - 1, c + 1) : (c + 1) % n;
+        if (nx === c) continue;
+        const lim = Math.sqrt(v[nx] * v[nx] + 2 * brakeDecel * ds);
         if (v[c] > lim) v[c] = lim;
       }
     }
     return v;
   };
 
-  // Next upcoming corner (for HUD corner warning)
   track.findNextCorner = function (s, minAbsK = 1 / 75) {
-    const i0 = Math.floor(mod(s / DS, n));
+    const i0 = Math.floor(sprint ? s / ds : mod(s / ds, n));
     for (let k = 0; k < 90; k++) {
-      const i = (i0 + k) % n;
-      if (Math.abs(kappa[i]) >= minAbsK && Math.abs(kappa[(i + 2) % n]) >= minAbsK) {
+      const i = sprint ? Math.min(n - 1, i0 + k) : (i0 + k) % n;
+      if (i >= n - 1 && sprint) break;
+      const i2 = sprint ? Math.min(n - 1, i + 2) : (i + 2) % n;
+      if (Math.abs(kappa[i]) >= minAbsK && Math.abs(kappa[i2]) >= minAbsK) {
         let peakI = i, peakK = kappa[i];
         for (let j = 0; j < 36; j++) {
-          const ii = (i + j) % n;
+          const ii = sprint ? Math.min(n - 1, i + j) : (i + j) % n;
           if (Math.abs(kappa[ii]) > Math.abs(peakK)) { peakK = kappa[ii]; peakI = ii; }
         }
         return {
-          dist: k * DS,
-          // kappa > 0 turns yaw toward car-local +x, which is the driver's LEFT on screen
+          dist: k * ds,
           dir: peakK > 0 ? 'L' : 'R',
           hairpin: Math.abs(peakK) >= 1 / 19,
           kappa: peakK,
@@ -366,8 +532,6 @@ export function buildTrack(def) {
     }
     return null;
   };
-
-  return track;
 }
 
 export { wrapDelta };

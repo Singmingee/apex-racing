@@ -1,7 +1,7 @@
 // APEX RACING v10 — full-screen Season / Stage Select with D→S class requirements + class-only events
 // 3 categories × 6 stages (4 rules) + 5 CLASS-ONLY events. Stage cards show real map preview thumbnails.
-import * as garage from './garage.js?v=11';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=11';
+import * as garage from './garage.js?v=12';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=12';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {
@@ -14,6 +14,7 @@ export const RULES = {
   drift: { id: 'drift', label: 'DRIFT', ko: '드리프트 챌린지', desc: '제한 시간 안 목표 드리프트 점수 돌파' },
   time: { id: 'time', label: 'TIME', ko: '타임 어택', desc: '컷 타임 안 완주 (★1/★2/★3)' },
   knockout: { id: 'knockout', label: 'KNOCKOUT', ko: '녹아웃', desc: '일정 시간마다 최하위 1대 탈락 · 최후의 1위 생존!' },
+  sprint: { id: 'sprint', label: 'SPRINT', ko: 'A→B 스프린트', desc: '점대점 원샷 질주 · 0% → 100% (랩 반복 없음!)' },
 };
 
 const R_D = { cr: 4000, gem: 4, perStarCr: 800, perStarGem: 1 };
@@ -23,29 +24,47 @@ const R_A = { cr: 55000, gem: 16, perStarCr: 8000, perStarGem: 3 };
 const R_S = { cr: 120000, gem: 25, perStarCr: 18000, perStarGem: 4 };
 
 export const STAGES = [
-  // ---------------- DRIFT ----------------
+  // ---------------- DRIFT (12 stages) ----------------
   { id: 'drift-1', cat: 'drift', idx: 1, cls: 'D', name: 'FIRST NIGHT', map: 'touge', rule: 'classic', laps: 2, aiCount: 3, aiSkill: 0.84, reward: R_D, pr: 330, blurb: '야간 고갯길 첫 스프린트' },
   { id: 'drift-2', cat: 'drift', idx: 2, cls: 'D', name: 'HARBOR SLIDE', map: 'harbor', rule: 'drift', timeLimit: 60, targets: [1200, 2400, 4000], aiCount: 0, reward: R_D, pr: 345, blurb: '항만 부두 드리프트 점수 챌린지' },
   { id: 'drift-3', cat: 'drift', idx: 3, cls: 'C', name: 'CANYON CLOCK', map: 'canyon', rule: 'time', laps: 2, cutSpeeds: [24, 28, 32], aiCount: 0, reward: R_C, pr: 420, blurb: '석양 협곡 컷 타임 안에 완주' },
   { id: 'drift-4', cat: 'drift', idx: 4, cls: 'C', name: 'RAIN ROYALE', map: 'rain', rule: 'knockout', koInterval: 20, aiCount: 3, aiSkill: 0.9, reward: R_C, pr: 445, blurb: '20초마다 최하위 탈락 — 최후 1위 생존!' },
   { id: 'drift-5', cat: 'drift', idx: 5, cls: 'B', name: 'NEON DUEL', map: 'harbor', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 0.97, reward: R_B, pr: 505, blurb: '네온 항만 3랩 정면 승부' },
   { id: 'drift-6', cat: 'drift', idx: 6, cls: 'B', name: 'MIDNIGHT LEGEND', map: 'touge', rule: 'drift', timeLimit: 75, targets: [3000, 5200, 8000], aiCount: 0, reward: R_B, pr: 535, blurb: '75초 · 전설의 산악 드리프트' },
+  { id: 'drift-7', cat: 'drift', idx: 7, cls: 'A', name: 'CANYON KING', map: 'canyon', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.0, reward: R_A, pr: 595, blurb: '요동치는 협곡 능선 3랩 왕좌전' },
+  { id: 'drift-8', cat: 'drift', idx: 8, cls: 'A', name: 'SKYLINE SPRINT', map: 'metro', rule: 'sprint', laps: 1, aiCount: 3, aiSkill: 0.98, reward: R_A, pr: 610, blurb: '고가도로 스카이라인 A→B 원샷 질주!' },
+  { id: 'drift-9', cat: 'drift', idx: 9, cls: 'S', name: 'CITY LIGHTS', map: 'rain', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.02, reward: R_S, pr: 665, blurb: '야간 도심 3랩 하이퍼 드리프트' },
+  { id: 'drift-10', cat: 'drift', idx: 10, cls: 'S', name: 'DOCK KNOCKOUT', map: 'harbor', rule: 'knockout', koInterval: 18, aiCount: 3, aiSkill: 1.03, reward: R_S, pr: 680, blurb: '18초마다 1대 탈락 — 항만 생존전' },
+  { id: 'drift-11', cat: 'drift', idx: 11, cls: 'S', name: 'GREEN HELL', map: 'nord', rule: 'classic', laps: 1, aiCount: 3, aiSkill: 0.98, reward: R_S, pr: 700, blurb: '뉘르부르크링 노르드슐라이페 20.7km 1랩!' },
+  { id: 'drift-12', cat: 'drift', idx: 12, cls: 'S', name: 'EXPRESS FINAL', map: 'metro', rule: 'sprint', laps: 1, aiCount: 3, aiSkill: 1.05, reward: R_S, pr: 720, blurb: '스카이라인 익스프레스 최종 결승 스프린트' },
 
-  // ---------------- STREET ----------------
+  // ---------------- STREET (12 stages) ----------------
   { id: 'street-1', cat: 'street', idx: 1, cls: 'D', name: 'WET START', map: 'rain', rule: 'classic', laps: 2, aiCount: 3, aiSkill: 0.85, reward: R_D, pr: 330, blurb: '비 오는 도심 첫 레이스' },
   { id: 'street-2', cat: 'street', idx: 2, cls: 'D', name: 'DUSK SPRINT', map: 'canyon', rule: 'time', laps: 2, cutSpeeds: [26, 30, 34], aiCount: 0, reward: R_D, pr: 350, blurb: '석양 협곡 타임 어택' },
   { id: 'street-3', cat: 'street', idx: 3, cls: 'C', name: 'NEON DRIFT', map: 'harbor', rule: 'drift', timeLimit: 60, targets: [1400, 2800, 4600], aiCount: 0, reward: R_C, pr: 425, blurb: '항만 60초 드리프트 스코어' },
   { id: 'street-4', cat: 'street', idx: 4, cls: 'C', name: 'PASS IN THE RAIN', map: 'touge', rule: 'knockout', koInterval: 20, aiCount: 3, aiSkill: 0.92, reward: R_C, pr: 450, blurb: '산악 도로 녹아웃 서바이벌' },
   { id: 'street-5', cat: 'street', idx: 5, cls: 'B', name: 'HARBOR CLOCK', map: 'harbor', rule: 'time', laps: 2, cutSpeeds: [27, 31, 35], aiCount: 0, reward: R_B, pr: 510, blurb: '항만 컷 타임 챌린지' },
-  { id: 'street-6', cat: 'street', idx: 6, cls: 'A', name: 'DOWNTOWN KING', map: 'rain', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.0, reward: R_A, pr: 600, blurb: '빗길 도심 3랩 왕좌전' },
+  { id: 'street-6', cat: 'street', idx: 6, cls: 'B', name: 'CANYON RUN', map: 'canyon', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 0.96, reward: R_B, pr: 525, blurb: '능선을 넘는 협곡 3랩 배틀' },
+  { id: 'street-7', cat: 'street', idx: 7, cls: 'A', name: 'DOWNTOWN KING', map: 'rain', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.0, reward: R_A, pr: 600, blurb: '빗길 도심 3랩 왕좌전' },
+  { id: 'street-8', cat: 'street', idx: 8, cls: 'A', name: 'OVERPASS SPRINT', map: 'metro', rule: 'sprint', laps: 1, aiCount: 3, aiSkill: 0.98, reward: R_A, pr: 615, blurb: '고가 고속도로 A→B 스프린트!' },
+  { id: 'street-9', cat: 'street', idx: 9, cls: 'S', name: 'MIDNIGHT MONACO', map: 'monaco', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.02, reward: R_S, pr: 668, blurb: '해안 시가지 3랩 하이퍼 배틀' },
+  { id: 'street-10', cat: 'street', idx: 10, cls: 'S', name: 'HARBOUR CLOCK', map: 'monaco', rule: 'time', laps: 2, cutSpeeds: [30, 34, 38], aiCount: 0, reward: R_S, pr: 688, blurb: '모나코 타임 어택' },
+  { id: 'street-11', cat: 'street', idx: 11, cls: 'S', name: 'NORDSCHLEIFE 1 LAP', map: 'nord', rule: 'classic', laps: 1, aiCount: 3, aiSkill: 1.0, reward: R_S, pr: 710, blurb: '그린 헬 20.7km · 290m 고저차 1랩' },
+  { id: 'street-12', cat: 'street', idx: 12, cls: 'S', name: 'EXPRESS FINAL', map: 'metro', rule: 'sprint', laps: 1, aiCount: 3, aiSkill: 1.04, reward: R_S, pr: 730, blurb: '스카이라인 익스프레스 최종 스프린트' },
 
-  // ---------------- F1 ----------------
+  // ---------------- F1 (12 stages) ----------------
   { id: 'f1-1', cat: 'f1', idx: 1, cls: 'D', name: 'ROOKIE LIGHTS', map: 'apexgp', rule: 'classic', laps: 2, aiCount: 3, aiSkill: 0.86, reward: R_D, pr: 335, blurb: '그랑프리 데뷔전 · 2랩' },
   { id: 'f1-2', cat: 'f1', idx: 2, cls: 'D', name: 'HARBOUR LAP', map: 'monaco', rule: 'time', laps: 2, cutSpeeds: [24, 28, 32], aiCount: 0, reward: R_D, pr: 355, blurb: '타이트 항만 시가지 컷 타임' },
   { id: 'f1-3', cat: 'f1', idx: 3, cls: 'B', name: 'DRS HUNT', map: 'apexgp', rule: 'knockout', koInterval: 22, aiCount: 3, aiSkill: 0.92, reward: R_B, pr: 510, blurb: '22초마다 1대 탈락 — 서바이벌 GP' },
   { id: 'f1-4', cat: 'f1', idx: 4, cls: 'B', name: 'BARRIER RUN', map: 'monaco', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 0.95, reward: R_B, pr: 535, blurb: '배리어 바로 옆 고속 코너링 3랩' },
   { id: 'f1-5', cat: 'f1', idx: 5, cls: 'A', name: 'TIME TRIAL GP', map: 'apexgp', rule: 'time', laps: 2, cutSpeeds: [34, 40, 46], aiCount: 0, reward: R_A, pr: 600, blurb: '그랑프리 서킷 타임 어택' },
-  { id: 'f1-6', cat: 'f1', idx: 6, cls: 'S', name: 'GRAND FINAL', map: 'monaco', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.02, reward: R_S, pr: 690, blurb: '항만 3랩 최종 결승' },
+  { id: 'f1-6', cat: 'f1', idx: 6, cls: 'A', name: 'CITY SPRINT GP', map: 'metro', rule: 'sprint', laps: 1, aiCount: 3, aiSkill: 0.96, reward: R_A, pr: 618, blurb: '고가도로 위 오픈휠 A→B 스프린트' },
+  { id: 'f1-7', cat: 'f1', idx: 7, cls: 'A', name: 'PRINCIPALITY', map: 'monaco', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.0, reward: R_A, pr: 635, blurb: '모나코 3랩 정면 승부' },
+  { id: 'f1-8', cat: 'f1', idx: 8, cls: 'S', name: 'APEX FINAL', map: 'apexgp', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.02, reward: R_S, pr: 670, blurb: '그랑프리 서킷 3랩 결승' },
+  { id: 'f1-9', cat: 'f1', idx: 9, cls: 'S', name: 'GRAND FINAL', map: 'monaco', rule: 'classic', laps: 3, aiCount: 3, aiSkill: 1.03, reward: R_S, pr: 690, blurb: '항만 3랩 최종 결승' },
+  { id: 'f1-10', cat: 'f1', idx: 10, cls: 'S', name: 'NORDSCHLEIFE TIME', map: 'nord', rule: 'time', laps: 1, cutSpeeds: [42, 47, 52], aiCount: 0, reward: R_S, pr: 705, blurb: '그린 헬 1랩 타임 어택 (컷 타임 ★1/★2/★3)' },
+  { id: 'f1-11', cat: 'f1', idx: 11, cls: 'S', name: 'NORDSCHLEIFE GP', map: 'nord', rule: 'classic', laps: 1, aiCount: 3, aiSkill: 0.98, reward: R_S, pr: 715, blurb: '그린 헬 20.7km 라이벌 3대와 1랩 승부' },
+  { id: 'f1-12', cat: 'f1', idx: 12, cls: 'S', name: 'EXPRESS SPRINT', map: 'metro', rule: 'sprint', laps: 1, aiCount: 3, aiSkill: 1.05, reward: R_S, pr: 740, blurb: '스카이라인 익스프레스 최종 스프린트' },
 ];
 
 // v10 CLASS-ONLY events — only a car of the exact class can enter; uses the best owned car of that class
@@ -87,11 +106,23 @@ export function stageStars(id) { return garage.getStageStars(id); }
 export function categoryStars(cat) { return stagesOf(cat).reduce((a, s) => a + garage.getStageStars(s.id), 0); }
 export function totalStars() { return STAGES.reduce((a, s) => a + garage.getStageStars(s.id), 0); }
 
-// The car used for a stage: best owned car of the required class in that category.
+// v11 pre-race select: every owned car eligible for this stage — same class + category first,
+// then any owned car of the required class (so DRIFT/F1 seasons stay playable while the roster fills out), best-PR first
+export function eligibleCarsForStage(stage) {
+  if (!stage) return [];
+  if (stage.ruleId === 'free') { const eq = garage.getEquippedDef(stage.cat); return eq && garage.isOwned(eq.id) ? [eq] : []; }
+  let list = garage.CARS.filter((c) => c.cat === stage.cat && c.cls === stage.cls && garage.isOwned(c.id));
+  const sameCat = list.length > 0;
+  if (!sameCat) list = garage.CARS.filter((c) => c.cls === stage.cls && garage.isOwned(c.id));
+  list.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+  return list.map((c) => ({ ...c, __crossCat: !sameCat && c.cat !== stage.cat }));
+}
+// The car used for a stage: best owned car of the required class (same category preferred).
 export function carForStage(stage) {
   if (!stage) return null;
   if (stage.ruleId === 'free') { return garage.getEquippedDef(stage.cat); }
-  return garage.getBestOwnedOfClass(stage.cat, stage.cls);
+  const list = eligibleCarsForStage(stage);
+  return list[0] || null;
 }
 export function stageLockReason(stage) {
   if (!stage) return '스테이지를 찾을 수 없습니다';
@@ -114,6 +145,11 @@ export function carForClassEvent(ev) {
 // ---------------------------------------------------------------------------
 export function evaluateStars(stage, race, res) {
   const rule = stage.rule;
+  if (rule === 'sprint') {
+    const rank = res.rank || 1;
+    const stars = rank === 1 ? 3 : rank <= 2 ? 2 : 1;
+    return { stars, detail: `A→B 스프린트 ${rank}위 완주` };
+  }
   if (rule === 'classic') {
     const rank = res.rank || 1;
     const stars = rank === 1 ? 3 : rank <= 2 ? 2 : 1;
@@ -210,7 +246,8 @@ export function init(h) {
     const reason = stageLockReason(stage);
     if (reason) { hooks.onToast(reason); return; }
     closeSeason();
-    hooks.onStart(stage, carForStage(stage));
+    if (hooks.onPreRace) hooks.onPreRace(stage);
+    else hooks.onStart(stage, carForStage(stage));
   });
   const clsBar = $('stageClsFilter');
   if (clsBar) clsBar.addEventListener('click', (e) => {
@@ -242,6 +279,7 @@ function objectiveText(stage) {
   if (rule === 'drift') { const t = stage.targets || []; return `${stage.timeLimit || 60}초 · 목표 ${t.map((x) => Math.round(x).toLocaleString('en-US')).join(' / ')} PTS`; }
   if (rule === 'time') { const c = stageCuts(stage) || []; return `${stage.laps || 2}랩 · 컷 타임 ${c.map(fmtT).join(' / ')}`; }
   if (rule === 'knockout') return `${stage.koInterval || 20}초마다 최하위 탈락 · ★1 생존 / ★2 결승 / ★3 우승`;
+  if (rule === 'sprint') return `A→B 원샷 스프린트 · ${(mapLength(stage.map) / 1000).toFixed(2)}km · AI ${stage.aiCount || 3}대 · ★1 완주 / ★2 2위 / ★3 1위`;
   return '';
 }
 
@@ -328,13 +366,13 @@ export function renderSeason() {
     tabsEl.innerHTML = CATS.map((c) => {
       const ci = CAT_INFO[c];
       const st = categoryStars(c);
-      return `<button class="st-tab ${c === cat ? 'on' : ''}" data-scat="${c}" type="button" style="--tc:${ci.color}"><b>${ci.label}</b><span>★ ${st}/18</span></button>`;
+      return `<button class="st-tab ${c === cat ? 'on' : ''}" data-scat="${c}" type="button" style="--tc:${ci.color}"><b>${ci.label}</b><span>★ ${st}/36</span></button>`;
     }).join('');
   }
   const title = $('stageTitle');
   if (title) title.textContent = `${info.ko} 시즌`;
   const sub = $('stageSub');
-  if (sub) sub.textContent = `SEASON CAREER · ${info.label} · 6 STAGES · CLASS D → S · 총 ★ ${totalStars()}/54`;
+  if (sub) sub.textContent = `SEASON CAREER · ${info.label} · 12 STAGES · CLASS D → S · 총 ★ ${totalStars()}/108`;
   const cr = $('stageCr'); if (cr) cr.textContent = fmtCR(garage.getCR());
   const gem = $('stageGem'); if (gem) gem.textContent = String(garage.getGEM());
   // class filter chips

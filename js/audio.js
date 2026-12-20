@@ -44,6 +44,27 @@ const ENGINE_PARAMS = {
   },
 };
 
+// v11 — REAL recorded supercar engine stems (Open-Grid, CC BY 3.0 via Wikimedia Commons — see CREDITS.md)
+// Each family holds 4 looped layers recorded at idle → mid → high RPM; the engine crossfades between them by RPM.
+export const ENGINE_TYPES = {
+  v12: ['eng_v12_low', 'eng_v12_1000', 'eng_v12_5000', 'eng_v12_8000'],
+  v10: ['eng_v10_low', 'eng_v10_1000', 'eng_v10_5500', 'eng_v10_7800'],
+  v8cross: ['eng_v8_cross_low', 'eng_v8_cross_900', 'eng_v8_cross_4200', 'eng_v8_cross_6800'],
+  v8flat: ['eng_v8_flat_low', 'eng_v8_flat_1100', 'eng_v8_flat_5500', 'eng_v8_flat_8000'],
+  flat6: ['eng_flat6_low', 'eng_flat6_1000', 'eng_flat6_4000', 'eng_flat6_7800'],
+  v6tt: ['eng_v6_tt_low', 'eng_v6_tt_1000', 'eng_v6_tt_4500', 'eng_v6_tt_7200'],
+  tti6: ['eng_tt_i6_low', 'eng_tt_i6_1000', 'eng_tt_i6_4000', 'eng_tt_i6_7000'],
+  rotary: ['eng_rotary4_low', 'eng_rotary4_1100', 'eng_rotary4_6000', 'eng_rotary4_8500'],
+  scv8: ['eng_v8_cross_low', 'eng_v8_cross_900', 'eng_v8_cross_4200', 'eng_sc_v8_6800'],
+  f1: null, ev: null,
+};
+const STEM_CENTERS = [0.03, 0.24, 0.62, 0.95];
+const SFX_FILES = {
+  go: 'sfx_go', beep: 'sfx_beep', boost: 'sfx_boost', bump0: 'sfx_bump_0', bump1: 'sfx_bump_1', bump2: 'sfx_bump_2',
+  hit: 'sfx_hit', pickup: 'sfx_pickup', finish: 'sfx_finish', lap: 'sfx_lap', finallap: 'sfx_finallap',
+  select: 'sfx_select', cancel: 'sfx_cancel', tick: 'sfx_tick', pop: 'sfx_pop', gotitem: 'sfx_gotitem',
+};
+
 export class RaceAudio {
   constructor() {
     this.ctx = null;
@@ -69,6 +90,19 @@ export class RaceAudio {
     this.finishMix = false;
     this._wasBoost = false;
     this._blowoffs = 0; this._pickups = 0; this._uiSfx = 0; this._rivalUpdates = 0;
+    // v11 real stem engine + EV inverter voice + sample SFX
+    this.engType = 'synth';
+    this._evMode = false;
+    this._stemBufs = {};
+    this._stemLoading = {};
+    this._stemNodes = null;
+    this._stemAssetReady = false;
+    this._assetsLoading = false;
+    this._sfxBuf = {};
+    this._sfxReady = false;
+    this._popBuf = null;
+    this._bovBuf = null;
+    this._rivalDist = 99;
     try { this.muted = localStorage.getItem('apex.muted') === '1'; } catch (e) {}
     this._applyAudioSession();
   }
@@ -261,6 +295,107 @@ export class RaceAudio {
     ro1.start(); ro2.start();
     rv.ro1 = ro1; rv.ro2 = ro2;
     this.rival = rv;
+
+    // ---- v11 real recorded engine stems (Open-Grid CC BY 3.0) — 4 RPM layers crossfaded live ----
+    const st = {};
+    st.out = ctx.createGain(); st.out.gain.value = 0; st.out.connect(this.master);
+    st.type = null; st.bufs = null;
+    this.stem = st;
+
+    // ---- v11 EV inverter whine voice (harmonic hum + futuristic drive whine) ----
+    const ev = {};
+    ev.out = ctx.createGain(); ev.out.gain.value = 0; ev.out.connect(this.master);
+    ev.o1 = ctx.createOscillator(); ev.o1.type = 'sine'; ev.o1.frequency.value = 180;
+    ev.o2 = ctx.createOscillator(); ev.o2.type = 'triangle'; ev.o2.frequency.value = 360;
+    ev.o3 = ctx.createOscillator(); ev.o3.type = 'sawtooth'; ev.o3.frequency.value = 720;
+    ev.g1 = ctx.createGain(); ev.g1.gain.value = 0.55;
+    ev.g2 = ctx.createGain(); ev.g2.gain.value = 0.28;
+    ev.g3 = ctx.createGain(); ev.g3.gain.value = 0.10;
+    ev.bp = ctx.createBiquadFilter(); ev.bp.type = 'bandpass'; ev.bp.frequency.value = 1100; ev.bp.Q.value = 2.4;
+    ev.noise = ctx.createBufferSource(); ev.noise.buffer = buf; ev.noise.loop = true;
+    ev.ng = ctx.createGain(); ev.ng.gain.value = 0.09;
+    ev.nbp = ctx.createBiquadFilter(); ev.nbp.type = 'bandpass'; ev.nbp.frequency.value = 2600; ev.nbp.Q.value = 1.4;
+    ev.o1.connect(ev.g1); ev.g1.connect(ev.out);
+    ev.o2.connect(ev.g2); ev.g2.connect(ev.bp); ev.bp.connect(ev.out);
+    ev.o3.connect(ev.g3); ev.g3.connect(ev.out);
+    ev.noise.connect(ev.nbp); ev.nbp.connect(ev.ng); ev.ng.connect(ev.out);
+    ev.o1.start(); ev.o2.start(); ev.o3.start(); ev.noise.start();
+    this.ev = ev;
+
+    this._loadAssets();
+  }
+
+  // v11 — lazy audio assets: small CC0 SFX + pop/BOV are loaded up-front (~150KB); recorded engine stems
+  // (~17KB x 4 per engine) are decoded ONLY for the car's active engine (iOS Safari RAM guard).
+  _decodeUrl(url) {
+    const ctx = this.ctx;
+    return new Promise((resolve) => {
+      if (!ctx) return resolve(null);
+      fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('http ' + r.status)))).then((ab) => {
+        try { ctx.decodeAudioData(ab, (b) => resolve(b), () => resolve(null)); } catch (e) { resolve(null); }
+      }).catch(() => resolve(null));
+    });
+  }
+  _loadAssets() {
+    if (this._assetsLoading || !this.ctx) return;
+    this._assetsLoading = true;
+    (async () => {
+      try {
+        const jobs = [];
+        for (const [k, f] of Object.entries(SFX_FILES)) {
+          jobs.push(this._decodeUrl('assets/audio/sfx/' + f + '.ogg').then((b) => { if (b) this._sfxBuf[k] = b; }));
+        }
+        jobs.push(this._decodeUrl('assets/audio/engines/exhaust_backfire_pop.ogg').then((b) => { this._popBuf = b; }));
+        jobs.push(this._decodeUrl('assets/audio/engines/turbo_flutter_bov.ogg').then((b) => { this._bovBuf = b; }));
+        await Promise.all(jobs);
+      } catch (e) {}
+      this._sfxReady = true;
+      this._stemAssetReady = true;
+      // if a mode was already selected while SFX were loading, start that engine's stem now
+      if (this.engType) this._ensureStem(this.engType);
+    })();
+  }
+  // load ONLY the requested engine family (4 short RPM layers), cached per family
+  _ensureStem(type) {
+    if (!this.ctx || !type || type === 'synth' || type === 'f1' || type === 'ev') return;
+    if (this._stemBufs[type] !== undefined || this._stemLoading[type]) return;
+    const list = ENGINE_TYPES[type]; if (!list) return;
+    this._stemLoading[type] = true;
+    Promise.all(list.map((f) => this._decodeUrl('assets/audio/engines/' + f + '.ogg'))).then((bufs) => {
+      this._stemBufs[type] = bufs.every(Boolean) ? bufs : null;
+      this._stemLoading[type] = false;
+      if (this.engType === type && this.stem && !this._evMode && this._stemBufs[type]) this._setupStem(type);
+    });
+  }
+
+  _setupStem(type) {
+    const ctx = this.ctx, st = this.stem;
+    if (!ctx || !st) return;
+    if (this._stemNodes) {
+      for (const n of this._stemNodes) { try { n.src.stop(); } catch (e) {} try { n.g.disconnect(); } catch (e) {} }
+      this._stemNodes = null;
+    }
+    st.type = type;
+    const bufs = type ? this._stemBufs[type] : null;
+    st.bufs = bufs || null;
+    if (!bufs) return;
+    this._stemNodes = bufs.map((b) => {
+      const src = ctx.createBufferSource(); src.buffer = b; src.loop = true;
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(g); g.connect(st.out);
+      try { src.start(0); } catch (e) {}
+      return { src, g };
+    });
+  }
+
+  _playBuf(buf, vol = 1, rate = 1, delay = 0) {
+    const ctx = this.ctx; if (!ctx || !buf || this.muted) return;
+    try {
+      const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+      const g = ctx.createGain(); g.gain.value = vol;
+      src.connect(g); g.connect(this.master);
+      src.start(ctx.currentTime + delay);
+    } catch (e) {}
   }
 
   setMuted(m) {
@@ -278,10 +413,25 @@ export class RaceAudio {
     return out;
   }
 
-  setMode(mode, carClass) {
+  setMode(mode, carClass, engType) {
     this.mode = mode;
     this.carClass = (carClass && CLASS_PARAMS[carClass]) ? carClass : (this.carClass || 'D');
+    if (engType) this.engType = String(engType);
+    this._evMode = this.engType === 'ev';
     this._lastGear = 0;
+    // v11: select the real recorded stem family for this engine — lazily decoded only for the active car
+    if (this.stem) {
+      const want = (!this._evMode && this.engType !== 'synth' && this.engType !== 'f1') ? this.engType : null;
+      const hasBufs = !!(want && this._stemBufs[want]);
+      if (!hasBufs && want) this._ensureStem(want);
+      if (this.stem.type !== (hasBufs ? want : null)) {
+        // stop cleanly before switching
+        if (this.stem.out && this.ctx) { try { this.stem.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04); } catch (e) {} }
+        if (this._stemNodes) { for (const n of this._stemNodes) { try { n.src.stop(); } catch (e) {} try { n.g.disconnect(); } catch (e) {} } this._stemNodes = null; }
+        this.stem.type = hasBufs ? want : null;
+        if (hasBufs) this._setupStem(want);
+      }
+    }
     const p = this._params(mode);
     if (!this.ctx) return;
     try {
@@ -329,6 +479,8 @@ export class RaceAudio {
     try {
       if (this.eng) { zero(this.eng.out); zero(this.eng.noiseGain); }
       zero(this.skid); zero(this.wind); zero(this.drs); zero(this.turbo); zero(this.nitro); zero(this.rival);
+      if (this.stem) zero(this.stem.out);
+      if (this.ev) zero(this.ev.out);
     } catch (e) {}
     // hard cut: detach every race output from the master bus so not a single residual sample can leak
     try { this.eng.out.disconnect(); } catch (e) {}
@@ -338,6 +490,8 @@ export class RaceAudio {
     try { this.turbo.gain.disconnect(); } catch (e) {}
     try { this.nitro.gain.disconnect(); } catch (e) {}
     try { if (this.rival) { if (this.rival.pan) this.rival.pan.disconnect(); else this.rival.out.disconnect(); } } catch (e) {}
+    try { if (this.stem) this.stem.out.disconnect(); } catch (e) {}
+    try { if (this.ev) this.ev.out.disconnect(); } catch (e) {}
     this._disconnected = true;
   }
 
@@ -351,6 +505,8 @@ export class RaceAudio {
     try { this.turbo.gain.connect(this.master); } catch (e) {}
     try { this.nitro.gain.connect(this.master); } catch (e) {}
     try { if (this.rival) { if (this.rival.pan) this.rival.pan.connect(this.master); else this.rival.out.connect(this.master); } } catch (e) {}
+    try { if (this.stem) this.stem.out.connect(this.master); } catch (e) {}
+    try { if (this.ev) this.ev.out.connect(this.master); } catch (e) {}
   }
 
   engineOn(on) {
@@ -383,7 +539,7 @@ export class RaceAudio {
     if (this.finishMix) {
       const t = ctx.currentTime;
       try {
-        for (const g of [this.eng && this.eng.out, this.skid && this.skid.gain, this.wind && this.wind.gain, this.drs && this.drs.gain, this.turbo && this.turbo.gain, this.nitro && this.nitro.gain, this.rival && this.rival.out]) {
+        for (const g of [this.eng && this.eng.out, this.skid && this.skid.gain, this.wind && this.wind.gain, this.drs && this.drs.gain, this.turbo && this.turbo.gain, this.nitro && this.nitro.gain, this.rival && this.rival.out, this.stem && this.stem.out, this.ev && this.ev.out]) {
           if (g && g.gain) g.gain.setTargetAtTime(0, t, 0.06);
         }
         if (this.eng && this.eng.noiseGain) this.eng.noiseGain.gain.setTargetAtTime(0, t, 0.06);
@@ -392,33 +548,44 @@ export class RaceAudio {
   }
 
   // v10 — nearest rival proximity: { active, rpm, throttle, boost, dist, pan, doppler }
+  // v11: rivals are LOUD and alive — audible exhaust when near/overtaking (stereo pan + Doppler + boost roar)
   updateRival(r) {
     const ctx = this.ctx, rv = this.rival; if (!ctx || !rv) return;
     this._rivalUpdates++;
     try {
       const t = ctx.currentTime;
-      if (!this.eng || !this.eng.on || this.finishMix || !r || !r.active || r.dist > 85) {
+      if (!this.eng || !this.eng.on || this.finishMix || !r || !r.active || r.dist > 95) {
         rv.out.gain.setTargetAtTime(0, t, 0.08);
+        this._rivalDist = 99;
         return;
       }
-      const att = Math.max(0, 1 - r.dist / 85);
-      const g = att * att * (0.10 + 0.14 * Math.min(1, r.throttle || 0) + (r.boost ? 0.10 : 0));
+      this._rivalDist = r.dist;
+      const att = Math.max(0, 1 - r.dist / 95);
+      const g = Math.pow(att, 1.25) * (0.42 + 0.34 * Math.min(1, r.throttle || 0) + (r.boost ? 0.26 : 0));
       rv.out.gain.setTargetAtTime(g, t, 0.06);
       const dop = Math.max(0.72, Math.min(1.35, r.doppler || 1));
-      const f = 52 + (r.rpm || 0.3) * 240;
+      const f = 62 + (r.rpm || 0.3) * 300;
       rv.ro1.frequency.setTargetAtTime(f * dop, t, 0.05);
       rv.ro2.frequency.setTargetAtTime(f * 0.5 * dop, t, 0.05);
-      rv.bp.frequency.setTargetAtTime(320 + (r.rpm || 0.3) * 1500 * dop + (r.boost ? 600 : 0), t, 0.06);
+      rv.bp.frequency.setTargetAtTime(340 + (r.rpm || 0.3) * 1700 * dop + (r.boost ? 800 : 0), t, 0.06);
       if (rv.pan) rv.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.pan || 0)), t, 0.05);
     } catch (e) {}
   }
 
   // v10 crisp Web Audio UI sound effects (respects mute + master)
+  // v11: real CC0 TurboCircuit SFX samples first (low-latency decoded AudioBuffers), synth fallback when absent
   ui(kind = 'tap') {
     if (!this.ctx) return;
     this._uiSfx++;
     if (this.muted) return;
     try {
+      const SMAP = { tap: 'select', switch: 'tick', back: 'cancel', confirm: 'select', buy: 'gotitem', tune: 'gotitem', pickup: 'pickup', nitro: 'boost', knockdown: 'hit', wreck: 'hit', start: 'select' };
+      const sb = this._sfxBuf[SMAP[kind]];
+      if (sb) {
+        const vol = kind === 'pickup' ? 0.85 : kind === 'wreck' ? 0.9 : 0.68;
+        this._playBuf(sb, vol, (kind === 'knockdown' || kind === 'wreck') ? 0.92 : 1);
+        if (kind !== 'wreck') return;   // wreck keeps an extra synth thump below
+      }
       const ctx = this.ctx, t0 = ctx.currentTime;
       const blip = (f, d, v = 0.12, type = 'triangle', delay = 0, f2) => {
         const o = ctx.createOscillator(), g = ctx.createGain();
@@ -482,10 +649,48 @@ export class RaceAudio {
       const active = v.active === false ? 0.45 : 1;
       const cutting = t < this._cutUntil;
       const mix = this.finishMix ? 0.045 : 1;      // finish cinematic: whisper-level engine (<= 0.06)
+      // ---- v11 REAL RECORDED ENGINE STEMS (Open-Grid CC BY 3.0) or EV INVERTER WHINE ----
+      const st = this.stem, ev = this.ev;
+      if (this._evMode && ev) {
+        const ef = 150 + rpm * 920 + thr * 110 - (cutting ? 60 : 0);
+        const bst = boost ? 1 : 0;
+        ev.o1.frequency.setTargetAtTime(ef * 0.5, t, 0.04);
+        ev.o2.frequency.setTargetAtTime(ef * 1.01, t, 0.04);
+        ev.o3.frequency.setTargetAtTime(ef * 2.02 + bst * 420, t, 0.04);
+        ev.bp.frequency.setTargetAtTime(700 + rpm * 2600 + bst * 1400, t, 0.05);
+        ev.nbp.frequency.setTargetAtTime(1800 + rpm * 2600 + bst * 1600, t, 0.06);
+        const evVol = (0.30 * (0.42 + 0.58 * thr) * (0.5 + 0.5 * rpm) * active + (bst ? 0.09 : 0)) * mix;
+        ev.out.gain.setTargetAtTime(evVol * (cutting ? 0.35 : 1), t, 0.04);
+        e.out.gain.setTargetAtTime(0, t, 0.02);
+        e.noiseGain.gain.setTargetAtTime(0, t, 0.02);
+        if (st) st.out.gain.setTargetAtTime(0, t, 0.04);
+      } else {
+        if (ev) ev.out.gain.setTargetAtTime(0, t, 0.05);
+        // lazy init: assets may have finished loading after setMode
+        if (this.engType && this.engType !== 'synth' && this.engType !== 'f1' && st && st.type !== this.engType && this._stemBufs[this.engType]) this._setupStem(this.engType);
+      }
+      const stemActive = !!(st && st.bufs && this._stemNodes && !this._evMode);
+      if (stemActive) {
+        const rate = 0.86 + rpm * 0.30 + (boost ? 0.03 : 0);
+        const wsum = [0, 0, 0, 0];
+        let tw = 0;
+        for (let i = 0; i < 4; i++) { const w = Math.max(0, 1 - Math.abs(rpm - STEM_CENTERS[i]) / 0.40); wsum[i] = w; tw += w; }
+        if (tw < 0.001) { wsum[1] = 1; tw = 1; }
+        for (let i = 0; i < 4; i++) {
+          const n = this._stemNodes[i]; if (!n) continue;
+          n.src.playbackRate.setTargetAtTime(rate, t, 0.05);
+          n.g.gain.setTargetAtTime(wsum[i] / tw, t, 0.05);
+        }
+        const sVol = (0.62 * (0.5 + 0.5 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.08 : 0)) * mix;
+        st.out.gain.setTargetAtTime(sVol * (cutting ? 0.22 : 1), t, cutting ? 0.01 : 0.045);
+      } else if (st && !this._evMode) st.out.gain.setTargetAtTime(0, t, 0.05);
       let vol = (p.vol * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.04 : 0)) * mix;
       if (cutting) vol *= 0.24;
-      e.out.gain.setTargetAtTime(vol, t, cutting ? 0.008 : 0.045);
-      e.noiseGain.gain.setTargetAtTime(p.noise * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1) * mix, t, 0.045);
+      if (stemActive) vol *= 0.24;      // recorded stems carry the engine; the synth only adds low-end cohesion
+      if (!this._evMode) {
+        e.out.gain.setTargetAtTime(vol, t, cutting ? 0.008 : 0.045);
+        e.noiseGain.gain.setTargetAtTime(p.noise * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1) * mix * (stemActive ? 0.25 : 1), t, 0.045);
+      }
       e.noiseLp.frequency.setTargetAtTime(180 + rpm * 420 + thr * 140, t, 0.06);
 
       // skid
@@ -510,7 +715,7 @@ export class RaceAudio {
       }
 
       // soft turbo spool whistle on boost (DRIFT / STREET) + blow-off on release
-      if (p.turbo && p.turbo.vol > 0) {
+      if (p.turbo && p.turbo.vol > 0 && !this._evMode) {
         this.turbo.gain.gain.setTargetAtTime(boost * p.turbo.vol * mix, t, 0.09);
         const tf = p.turbo.base + rpm * p.turbo.span + boost * 240;
         this.turbo.osc.frequency.setTargetAtTime(tf, t, 0.10);
@@ -519,7 +724,7 @@ export class RaceAudio {
       } else {
         this.turbo.gain.gain.setTargetAtTime(0, t, 0.07);
       }
-      if (this._wasBoost && boost < 0.2 && !this.finishMix) {
+      if (this._wasBoost && boost < 0.2 && !this.finishMix && !this._evMode) {
         // turbo blow-off "psshh"
         try {
           const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
@@ -537,7 +742,12 @@ export class RaceAudio {
   pop(style = 'fat', strength = 0.9) {
     this._pops++;
     if (!this.ctx || this.muted) return;
+    if (this._evMode) return;   // EVs have no exhaust pops
     try {
+      if (this._popBuf) {
+        this._playBuf(this._popBuf, Math.min(0.85, 0.45 + strength * 0.4), style === 'sharp' ? 1.3 : 0.95 + Math.random() * 0.15);
+        if (style !== 'fat') return;
+      }
       const ctx = this.ctx, t0 = ctx.currentTime;
       const bursts = style === 'fat' ? 2 : 1;
       for (let b = 0; b < bursts; b++) {
@@ -601,18 +811,22 @@ export class RaceAudio {
     } catch (e) {}
   }
 
-  countBeep() { this.tone(680, 0.17, 0.36, 'square'); this.tone(340, 0.17, 0.18, 'sawtooth'); }
+  countBeep() { if (this._sfxBuf.beep) { this._playBuf(this._sfxBuf.beep, 0.9); return; } this.tone(680, 0.17, 0.36, 'square'); this.tone(340, 0.17, 0.18, 'sawtooth'); }
   goBeep() {
+    if (this._sfxBuf.go) { this._playBuf(this._sfxBuf.go, 1.0); return; }
     this.tone(1320, 0.65, 0.40, 'square'); this.tone(660, 0.65, 0.24, 'sawtooth');
     this.tone(1760, 0.5, 0.18, 'triangle', 0.02);
   }
-  lapBeep() { this.tone(990, 0.12, 0.26, 'triangle'); this.tone(1320, 0.2, 0.26, 'triangle', 0.11); }
-  finishBeep() { [880, 1100, 1320, 1760].forEach((f, i) => this.tone(f, 0.24, 0.28, 'triangle', i * 0.13)); }
+  lapBeep() { if (this._sfxBuf.lap) { this._playBuf(this._sfxBuf.lap, 0.8); return; } this.tone(990, 0.12, 0.26, 'triangle'); this.tone(1320, 0.2, 0.26, 'triangle', 0.11); }
+  finishBeep() { if (this._sfxBuf.finish) { this._playBuf(this._sfxBuf.finish, 0.95); return; } [880, 1100, 1320, 1760].forEach((f, i) => this.tone(f, 0.24, 0.28, 'triangle', i * 0.13)); }
 
   crash(intensity = 0.5) {
     this._crashes++;
     if (!this.ctx || this.muted) return;
     try {
+      // v11: crisp recorded bump / smash samples (CC0 TurboCircuit) layered under the low thud
+      const bump = intensity > 0.72 ? this._sfxBuf.hit : this._sfxBuf['bump' + (Math.floor(Math.random() * 3))];
+      if (bump) this._playBuf(bump, Math.min(0.9, 0.45 + intensity * 0.5), 0.9 + Math.random() * 0.18);
       const ctx = this.ctx, t0 = ctx.currentTime;
       const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
@@ -687,8 +901,15 @@ export class RaceAudio {
       layers: e ? { rumble: +(e.o1.gain.gain.value).toFixed(2), sub: +(e.o5.gain.gain.value).toFixed(2), mid: +(e.o3.gain.gain.value).toFixed(2), punch: +(e.o4.gain.gain.value).toFixed(2), pulseBase: +e.pulse.gain.value.toFixed(2) } : null,
       pops: this._pops, chimes: this._chimes, crashes: this._crashes,
       carClass: this.carClass, finishMix: !!this.finishMix, nitroGain: this.nitro ? +this.nitro.gain.gain.value.toFixed(3) : 0,
-      rivalGain: this.rival ? +this.rival.out.gain.value.toFixed(3) : 0, rivalUpdates: this._rivalUpdates,
+      rivalGain: this.rival ? +this.rival.out.gain.value.toFixed(3) : 0, rivalUpdates: this._rivalUpdates, rivalDist: this._rivalDist,
       blowoffs: this._blowoffs, uiSfx: this._uiSfx,
+      // v11 audio diagnostics
+      engType: this.engType, evMode: !!this._evMode,
+      stemReady: !!this._stemAssetReady, stemType: this.stem ? this.stem.type : null, stemLayers: this._stemNodes ? this._stemNodes.length : 0,
+      stemGain: this.stem ? +this.stem.out.gain.value.toFixed(3) : 0,
+      stemLayerGains: this._stemNodes ? this._stemNodes.map((n) => +n.g.gain.value.toFixed(2)) : [],
+      evGain: this.ev ? +this.ev.out.gain.value.toFixed(3) : 0,
+      sfxReady: !!this._sfxReady, sfxCount: Object.keys(this._sfxBuf).length,
     };
   }
 }

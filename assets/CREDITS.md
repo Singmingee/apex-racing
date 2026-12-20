@@ -1,7 +1,10 @@
-# APEX RACING · 3D Vehicle Model Credits
+# APEX RACING v11 · Credits & Licenses
 
-All real `.glb` vehicle models used in APEX RACING are credited to their original authors under the license listed below.
-Models were texture-optimised (≤512px) and normalised for in-game use; original licenses are preserved.
+All third-party `.glb` models, recorded audio, props and track data used in APEX RACING are credited below under
+their original licenses. Models were texture-optimised (≤512px), normalised for in-game use (forward +Z, ground y=0,
+wheel rigging) and — where noted — trimmed of non-essential clutter before shipping; original licenses are preserved.
+
+## Vehicles (23 curated real `.glb` cars)
 
 | Model file | Size | Car in game | Class | Original title | Author | Source | License |
 |---|---|---|---|---|---|---|---|
@@ -10,6 +13,7 @@ Models were texture-optimised (≤512px) and normalised for in-game use; origina
 | `assets/models/cc_rally.glb` | 0.73 MB | CONCEPT RALLY-RAID | CLASS B | Concept Rally-Raid | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
 | `assets/models/cc_wedge.glb` | 0.19 MB | CONCEPT WEDGE '80s | CLASS A | Concept 80s Wedge | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
 | `assets/models/dg_gt43.glb` | 1.70 MB | MERCEDES-AMG GT 43 4-DOOR | CLASS B | AMG GT 4-Door Coupe (X290) | ZapupaNekra | sketchfab.com | CC BY 4.0 |
+| `assets/models/ferrari_laferrari.glb` | 10.1 MB | FERRARI LAFERRARI | CLASS S | Ferrari LaFerrari | wwwvecarzcom | sketchfab.com (via TencentYoutuResearch/Palm-Applications) | CC BY 4.0 |
 | `assets/models/fr_458.glb` | 1.60 MB | FERRARI 458 ITALIA | CLASS A | Ferrari 458 Italia | three.js examples contributors | github.com/mrdoob/three.js | MIT |
 | `assets/models/rh_boxer.glb` | 0.22 MB | SUBARU IMPREZA WRX STI | CLASS D | 2006 Impreza WRX STI (low-poly) | iammoney45 (via game-rhyflitzer) | sketchfab.com/iammoney45 | CC BY 4.0 |
 | `assets/models/rh_bulldog.glb` | 0.44 MB | APEX CLASSIC V8 SEDAN | CLASS C | Classic Sedan (low-poly) | popit228fm (via game-rhyflitzer) | sketchfab.com/popit228fm | CC BY 4.0 |
@@ -20,14 +24,44 @@ Models were texture-optimised (≤512px) and normalised for in-game use; origina
 | `assets/models/rm_f1.glb` | 2.82 MB | APEX F1 2022 | CLASS D | F1 2022 car | Blender458 | sketchfab.com/Blender458 | CC BY 4.0 |
 | `assets/models/tr_296gt3.glb` | 2.42 MB | FERRARI 296 GT3 | CLASS A | Ferrari 296 GT3 | WillItBlender | willitblender.dev | CC0 1.0 |
 | `assets/models/tr_911gt3.glb` | 5.00 MB | PORSCHE 911 GT3 RS | CLASS A | Porsche 911 GT3 RS (992) | WillItBlender | willitblender.dev | CC0 1.0 |
+| `assets/models/tr_bmw_gt3.glb` | 2.30 MB | BMW M4 GT3 EVO | CLASS A | 2025 BMW M4 GT3 EVO G82 | Ddiaz Design (via TRAMAC / LibreCorsa car assets) | sketchfab.com/ddiaz-design | CC BY-NC-SA 4.0 |
 | `assets/models/tr_egt.glb` | 2.17 MB | APEX E-GT ELECTRIC | CLASS C | E-GT Electric Grand Tourer | tevy.dev | tevy.dev/models/electric-gt | CC0 1.0 |
-| `assets/models/tr_f1_2026.glb` | 1.83 MB | APEX F1 2026 CONCEPT | CLASS S | LC26 Prototype (F1 2026 concept) | Qvist Designs · steering wheel DeX | qvistdesigns.framer.website | CC BY 4.0 |
-| `assets/models/tr_gt.glb` | 0.91 MB | APEX SPORT COUPE | CLASS D | Sports Coupe (red) | WillItBlender | willitblender.dev | CC0 1.0 |
+| `assets/models/tr_f1_2025.glb` | 1.70 MB | APEX F1 2025 PROTOTYPE | CLASS A | LC25 Prototype (F1 2025 MCL39) · steering wheel DeX | shunqi (via TRAMAC / LibreCorsa car assets) | sketchfab.com | CC BY 4.0 |
+| `assets/models/tr_f1_2026.glb` | 1.83 MB | APEX F1 2026 CONCEPT | CLASS S | LC26 Prototype (F1 2026 concept) · steering wheel DeX | Qvist Designs | qvistdesigns.framer.website | CC BY 4.0 |
 | `assets/models/tr_lmdh.glb` | 1.89 MB | APEX LMDH ENDURANCE | CLASS B | LC-LMDH Endurance Prototype | kilianhoffmann13 | sketchfab.com | CC BY 4.0 |
 | `assets/models/tr_v8_69.glb` | 1.58 MB | APEX V8 '69 MUSCLE | CLASS C | V8 '69 Muscle Car | tevy.dev | tevy.dev/models/muscle-car | CC0 1.0 |
 | `assets/models/tr_vxr12.glb` | 6.62 MB | APEX VXR-12 SUPERCAR | CLASS S | VXR-12 Mid-Engine Supercar | tevy.dev | tevy.dev/models/supercar | CC0 1.0 |
 
-- Total shipped models: 21 files · lazy-loaded on demand — only the selected / racing cars are fetched (LRU cache keeps at most 2 source GLBs in RAM).
-- v10.1 quality audit cut 11 files that were broken, overweight, or visibly toy-like: `dg_q50`, `tr_f1_2025`, `cc_streamliner`, `rh_beetle`, `rh_knight`, `zj_bluehour`, `zj_broadside`, `zj_longnote`, `zj_quickstep`, `zj_skipjack`, `zj_windshift`.
-- Procedural cars, tracks, textures, audio and UI are original © APEX RACING.
-- Third-party runtime libraries: three.js (MIT), GLTFLoader / DRACOLoader / KTX2Loader / BufferGeometryUtils (three.js MIT), meshoptimizer decoder (MIT), Basis Universal transcoder (Apache-2.0), Zstandard decoder (MIT).
+- **v11 additions (3)**: `ferrari_laferrari` (CC BY 4.0 — vertex-cluster decimated 4 tire treads + removed bolt/brake-drill/logo/wireframe clutter: 587k → 266k tris), `tr_bmw_gt3` (CC BY-NC-SA 4.0, non-commercial free project — redistributable under the same license), `tr_f1_2025` (CC BY 4.0).
+- **v11 retired**: `tr_gt` ("APEX SPORT COUPE" — toy-like red convertible) and merged-mesh candidates `bmw_m4`, `camaro_19`, `dg_macan` (their baked single-mesh wheels failed the strict wheel-rig audit), `dg_mx5` (522k tris), `dg_w202` (402k tris), `tr_amg_gt3` (497k tris). `rh_boxer` became the free STREET CLASS D starter (saves referencing `tr_gt` migrate automatically).
+- **v10.1 retired**: `dg_q50`, `cc_streamliner`, `rh_beetle`, `rh_knight`, `zj_bluehour`, `zj_broadside`, `zj_longnote`, `zj_quickstep`, `zj_skipjack`, `zj_windshift`.
+- **v11 audits that did NOT ship**: `mos9527/Foundation-Resources` Ferrari SF90 Spider (CC0 repo; 2.87M-triangle scene that includes a room interior → over the 400k gate), `TencentYoutuResearch/Palm-Applications` ✓ shipped, `Nissmo89/Supercar-Vault-3D` / `Sunil56224972/Wretched-Lab-Nfs-Unbound-Virtual-Lab` / `vevalabs/openx-assets` (.blend/LFS only, no un-compressed GLB) / `aurelstoretn-droid/The-Classic-Vault` / `grimdeathr/models` / `gianlucadenovi/esasim-virtual-wind-tunnel` — no explicit per-model CC license stated (Sketchfab "free download" terms) → excluded by the license gate.
+
+## 3D Showroom, Track & Props
+
+| Asset | Size | Author / Source | License |
+|---|---|---|---|
+| `assets/models/env/hangar.glb` (3D hangar stage — 16k-tri base mesh used at runtime) | 1.9 MB | devvinish / `devvinish/ai-parabellum-game` ("SCI FI HANGAR" by Kerem Kavalci) | CC BY 4.0 |
+| `assets/models/env/nordschleife.glb` (Nürburgring Nordschleife circuit mesh) | 10.2 MB | gotcha-xu / `gotcha-xu/librecorsa-nordschleife-files` (converted by Mr.xu) · centreline © OpenStreetMap contributors (ODbL 1.0), elevation Copernicus EU-DEM | CC BY-SA 4.0 · ODbL 1.0 |
+| `assets/props/*.glb` (34 breakable roadside props: cones, tire stacks, chevron signs, hay bales, crates, barriers, drums, totems, flags…) | 1.1 MB total | Kayque Rotondo / `kayquer/race-track-street-props-low-poly-3d` | CC0 1.0 |
+| `assets/models/wheels/oem-*.glb` (8 OEM alloy wheel packs: gt43, macan, mx5, w202, x5, mazda3, mustang, q50) | 1.6 MB total (9 files incl. stock reference) | `dream-car-garage/web-deploy/wheels` | CC BY 4.0 |
+| `assets/maps/metro.jpg`, `assets/maps/nord.jpg` | — | rendered in-house from the track centreline data | © APEX RACING |
+
+## Audio
+
+| Asset | Author / Source | License |
+|---|---|---|
+| `assets/audio/engines/eng_*.ogg` — 4-layer real recorded supercar exhaust/RPM stems (V12, V10, V8 cross-plane, V8 flat-plane, flat-6, V6 twin-turbo, twin-turbo I6, rotary) + `exhaust_backfire_pop.ogg`, `exhaust_antilag_pop2/3.ogg`, `turbo_spool_loop.ogg`, `turbo_flutter_bov.ogg`, `tyre_scrub_dry.ogg`, `gear_whine_straightcut.ogg` (41 files, decoded lazily — only the active car's engine family on iOS) | Konstantinos Chatzistavrou / `Konstantinos-Chatzistavrou/Open-Grid` (real recordings from Wikimedia Commons) | CC BY 3.0 |
+| `assets/audio/sfx/sfx_*.ogg` — 16 CC0 racing SFX (beep, go, boost, bump_0/1/2, hit, pickup, finish, lap, finallap, select, cancel, tick, pop, gotitem) | `koshikai/TurboCircuit` | CC0 1.0 |
+| BGM playlists (`assets/audio/home_*.mp3`, `assets/audio/race_*.mp3`, 27 tracks) | original / licensed for APEX RACING | © APEX RACING |
+
+## Runtime Libraries
+
+three.js (MIT) · GLTFLoader / DRACOLoader / KTX2Loader / BufferGeometryUtils / WorkerPool (three.js MIT) ·
+meshoptimizer decoder (MIT) · Basis Universal transcoder (Apache-2.0) · Zstandard decoder (MIT) · ktx-parse (MIT).
+
+## Runtime Notes
+
+- Total shipped vehicle models: **23** `.glb` files · lazy-loaded on demand (LRU cache: 2 source GLBs on desktop, **1 on iOS/iPadOS** for Safari Jetsam safety).
+- Procedural cars, tracks, textures, UI and WebAudio synth fallbacks are original © APEX RACING.
+- No affiliation with any vehicle manufacturer or motorsport series is claimed; car names are used descriptively for the real-world models depicted.

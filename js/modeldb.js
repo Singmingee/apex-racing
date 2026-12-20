@@ -1,118 +1,130 @@
-// APEX RACING v10.1 — curated real .glb vehicle registry (21 verified models, lazy-loaded from assets/models)
+// APEX RACING v11 — curated real .glb vehicle registry (23 verified models, lazy-loaded from assets/models)
 // Every entry keeps its author / license credit for the in-game CREDITS screen and assets/CREDITS.md.
 // yaw: rotation applied to the raw GLB around Y so the nose faces +Z (game forward).
 // tris: source triangle count (used to keep AI rivals light enough for iPad Safari memory budgets).
+// eng: real recorded engine stem family wired into audio.js (v12/v10/v8cross/v8flat/flat6/v6tt/tti6/rotary/scv8/f1/ev).
 const D2R = Math.PI / 180;
 
 export const MODEL_DB = {
-  // ---------------- TARMAC (MIT runtime changes; models CC0 / CC BY 4.0) ----------------
+  // ---------------- TARMAC (MIT runtime changes; models CC0 / CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
   tr_lmdh: {
-    file: 'tr_lmdh.glb', len: 5.10, tris: 90300, yaw: 0,
+    file: 'tr_lmdh.glb', len: 5.10, tris: 90300, yaw: 0, eng: 'v8cross',
     paint: ['paint_primary'], accent: ['paint_accent'], rim: ['rim_alloy'], head: ['light_003'], tail: ['light_002'],
     credit: { title: 'LC-LMDH Endurance Prototype', author: 'kilianhoffmann13', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   tr_f1_2026: {
-    file: 'tr_f1_2026.glb', len: 5.39, tris: 177190, yaw: 0,
+    file: 'tr_f1_2026.glb', len: 5.39, tris: 177190, yaw: 0, eng: 'f1',
     paint: ['EXT_PAINT_PRIMARY'], accent: ['EXT_PAINT_ACCENT'], rim: ['EXT_RIM'], head: ['EXT_clearled_security'], tail: ['indicator_lights'],
     credit: { title: 'LC26 Prototype (F1 2026 concept)', author: 'Qvist Designs · steering wheel DeX', source: 'qvistdesigns.framer.website', license: 'CC BY 4.0' },
   },
+  tr_f1_2025: {
+    file: 'tr_f1_2025.glb', len: 5.46, tris: 195995, yaw: 0, eng: 'f1',
+    paint: ['EXT_PAINT_PRIMARY'], accent: ['EXT_PAINT_ACCENT'], rim: ['EXT_RIM'], head: ['EXT_clearled_security'], tail: ['indicator_lights'],
+    credit: { title: 'LC25 Prototype (F1 2025 MCL39)', author: 'shunqi · steering wheel DeX', source: 'sketchfab.com (via TRAMAC)', license: 'CC BY 4.0' },
+  },
   tr_296gt3: {
-    file: 'tr_296gt3.glb', len: 4.90, tris: 98708, yaw: -90 * D2R,
+    file: 'tr_296gt3.glb', len: 4.90, tris: 98708, yaw: -90 * D2R, eng: 'v6tt',
     paint: ['RossoCorsa'], accent: ['StripeWhite'], rim: ['Rim'], head: ['Headlight'], tail: ['Taillight'],
     credit: { title: 'Ferrari 296 GT3', author: 'WillItBlender', source: 'willitblender.dev', license: 'CC0 1.0' },
   },
   tr_911gt3: {
-    file: 'tr_911gt3.glb', len: 4.75, tris: 176956, yaw: 0,
+    file: 'tr_911gt3.glb', len: 4.75, tris: 176956, yaw: 0, eng: 'flat6',
     paint: ['Racing yellow clearcoat'], accent: ['GT3 RS side stripe artwork'], rim: ['Forged graphite aluminum'], head: ['LED white'], tail: ['Ruby red tail LEDs'],
     credit: { title: 'Porsche 911 GT3 RS (992)', author: 'WillItBlender', source: 'willitblender.dev', license: 'CC0 1.0' },
   },
   tr_vxr12: {
-    file: 'tr_vxr12.glb', len: 4.60, tris: 159952, yaw: 0,
+    file: 'tr_vxr12.glb', len: 4.60, tris: 159952, yaw: 0, eng: 'v12',
     paint: ['paint'], accent: ['caliper'], rim: ['rim_paint'], head: [], tail: [],
     credit: { title: 'VXR-12 Mid-Engine Supercar', author: 'tevy.dev', source: 'tevy.dev/models/supercar', license: 'CC0 1.0' },
   },
   tr_egt: {
-    file: 'tr_egt.glb', len: 4.68, tris: 125676, yaw: 0,
+    file: 'tr_egt.glb', len: 4.68, tris: 125676, yaw: 0, eng: 'ev',
     paint: ['paint_body', 'paint'], accent: ['caliper'], rim: ['rim_paint'], head: ['light_front'], tail: ['light_rear'],
     credit: { title: 'E-GT Electric Grand Tourer', author: 'tevy.dev', source: 'tevy.dev/models/electric-gt', license: 'CC0 1.0' },
   },
   tr_v8_69: {
-    file: 'tr_v8_69.glb', len: 4.90, tris: 54908, yaw: 0,
+    file: 'tr_v8_69.glb', len: 4.90, tris: 54908, yaw: 0, eng: 'v8cross',
     paint: ['paint_body', 'paint'], accent: ['stripe_body'], rim: ['rim_paint'], head: ['light_front_body'], tail: ['light_rear_body'],
     credit: { title: "V8 '69 Muscle Car", author: 'tevy.dev', source: 'tevy.dev/models/muscle-car', license: 'CC0 1.0' },
   },
-  tr_gt: {
-    file: 'tr_gt.glb', len: 4.64, tris: 42954, yaw: 0,
-    paint: ['Paint_Red'], accent: ['Caliper'], rim: ['Alloy'], head: ['Headlight'], tail: ['Taillight'],
-    credit: { title: 'Sports Coupe (red)', author: 'WillItBlender', source: 'willitblender.dev', license: 'CC0 1.0' },
+  // ---------------- v11 additions: real-world GT3 / JDM / US / KR-friendly roster ----------------
+  tr_bmw_gt3: {
+    file: 'tr_bmw_gt3.glb', len: 4.78, tris: 107980, yaw: 0, eng: 'tti6',
+    paint: ['BMWMAT_GT3_EVO_car_paint1'], accent: ['carbon_1BMW_M4_GT3_EVO_Carbon1'], rim: ['TireBMW_M4GT3_2022_Wheel1A_3D_3DWheel1A_Material1'], head: ['BMWMAT_Lights1'], tail: ['BMWMAT_Lights1'],
+    credit: { title: '2025 BMW M4 GT3 EVO G82', author: 'Ddiaz Design (via TRAMAC)', source: 'sketchfab.com/ddiaz-design', license: 'CC BY-NC-SA 4.0' },
+  },
+  ferrari_laferrari: {
+    file: 'ferrari_laferrari.glb', len: 4.70, tris: 266331, yaw: Math.PI, eng: 'v12', yLift: 0.162,
+    paint: ['Body'], accent: ['Viper'], rim: ['rim.001', 'rim.002', 'rim.003', 'rim.004', 'chrome'], head: ['Front_headlights.001', 'head_lights_glasses.002', 'run_lights'], tail: ['tail_lights', 'Rear_headlights', 'red_light', 'break_lights.001'],
+    credit: { title: 'Ferrari LaFerrari', author: 'wwwvecarzcom', source: 'sketchfab.com (via TencentYoutuResearch/Palm-Applications)', license: 'CC BY 4.0' },
   },
   // ---------------- three.js examples ----------------
   fr_458: {
-    file: 'fr_458.glb', len: 4.53, tris: 358788, yaw: 0,
+    file: 'fr_458.glb', len: 4.53, tris: 358788, yaw: 0, eng: 'v8flat',
     paint: ['Body_Color'], accent: ['Ferrari_Yellow'], rim: ['metal_gray'], head: ['Projector_Glass'], tail: ['Taillight_Glass'],
     credit: { title: 'Ferrari 458 Italia', author: 'three.js examples contributors', source: 'github.com/mrdoob/three.js', license: 'MIT' },
   },
   // ---------------- game-rhyflitzer (MIT code; models CC BY 4.0) ----------------
   rh_chiron: {
-    file: 'rh_chiron.glb', len: 4.51, tris: 30182, yaw: -90 * D2R,
+    file: 'rh_chiron.glb', len: 4.51, tris: 30182, yaw: -90 * D2R, eng: 'v12',
     paint: ['Paint'], accent: ['DarkBlue'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
     credit: { title: 'Bugatti Chiron (low-poly)', author: 'ALIEEEN (via game-rhyflitzer)', source: 'sketchfab.com/ALIEEEN', license: 'CC BY 4.0' },
   },
   rh_p1: {
-    file: 'rh_p1.glb', len: 4.58, tris: 28188, yaw: -90 * D2R,
+    file: 'rh_p1.glb', len: 4.58, tris: 28188, yaw: -90 * D2R, eng: 'v8cross',
     paint: ['Paint'], accent: ['Caliper'], rim: ['Rim'], head: ['LampHead'], tail: ['LampTail'],
     credit: { title: 'McLaren P1 (low-poly)', author: 'hartwelkisaka (via game-rhyflitzer)', source: 'sketchfab.com/hartwelkisaka', license: 'CC BY 4.0' },
   },
   rh_dmc: {
-    file: 'rh_dmc.glb', len: 4.26, tris: 7682, yaw: -90 * D2R,
+    file: 'rh_dmc.glb', len: 4.26, tris: 7682, yaw: -90 * D2R, eng: 'v6tt',
     paint: ['Steel'], accent: ['Rim'], rim: ['Rim'], head: ['LampHead'], tail: ['LampTail'],
     credit: { title: 'DeLorean DMC-12 (low-poly)', author: 'JEX-D (via game-rhyflitzer)', source: 'sketchfab.com/JEX-D', license: 'CC BY 4.0' },
   },
   rh_xke: {
-    file: 'rh_xke.glb', len: 4.44, tris: 27216, yaw: -90 * D2R,
+    file: 'rh_xke.glb', len: 4.44, tris: 27216, yaw: -90 * D2R, eng: 'tti6',
     paint: ['Paint'], accent: ['Chrome'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
     credit: { title: '1962 Jaguar XKE Coupe (low-poly)', author: 'tonielpro520 (via game-rhyflitzer)', source: 'sketchfab.com/tonielpro520', license: 'CC BY 4.0' },
   },
   rh_boxer: {
-    file: 'rh_boxer.glb', len: 4.39, tris: 17119, yaw: -90 * D2R,
+    file: 'rh_boxer.glb', len: 4.39, tris: 17119, yaw: -90 * D2R, eng: 'flat6',
     paint: ['Body'], accent: ['Rim'], rim: ['Rim'], head: ['LampHead'], tail: ['LampTail'],
     credit: { title: '2006 Impreza WRX STI (low-poly)', author: 'iammoney45 (via game-rhyflitzer)', source: 'sketchfab.com/iammoney45', license: 'CC BY 4.0' },
   },
   rh_bulldog: {
-    file: 'rh_bulldog.glb', len: 5.54, tris: 16923, yaw: -90 * D2R,
+    file: 'rh_bulldog.glb', len: 5.54, tris: 16923, yaw: -90 * D2R, eng: 'v8cross',
     paint: ['Livery'], accent: ['Chrome'], rim: [], head: ['LampHead'], tail: ['LampTail'],
     credit: { title: 'Classic Sedan (low-poly)', author: 'popit228fm (via game-rhyflitzer)', source: 'sketchfab.com/popit228fm', license: 'CC BY 4.0' },
   },
   // ---------------- drcollect/collect-cars (CC BY 4.0) ----------------
   cc_hypercar: {
-    file: 'cc_hypercar.glb', len: 4.72, tris: 196500, yaw: 0,
+    file: 'cc_hypercar.glb', len: 4.72, tris: 196500, yaw: 0, eng: 'v10',
     paint: ['Paint_SatinGraphite'], accent: ['Trim_Black'], rim: ['Wheel_Disc'], head: ['Light_White'], tail: ['Light_Red'],
     credit: { title: 'Concept Hypercar', author: 'drcollect', source: 'github.com/drcollect/collect-cars', license: 'CC BY 4.0' },
   },
   cc_endurance: {
-    file: 'cc_endurance.glb', len: 4.91, tris: 247752, yaw: 0,
+    file: 'cc_endurance.glb', len: 4.91, tris: 247752, yaw: 0, eng: 'v8cross',
     paint: ['Paint_SatinGraphite'], accent: ['Trim_Black'], rim: ['Metal_Brushed'], head: ['Light_White'], tail: ['Light_Red'],
     credit: { title: 'Concept Endurance Prototype', author: 'drcollect', source: 'github.com/drcollect/collect-cars', license: 'CC BY 4.0' },
   },
   cc_wedge: {
-    file: 'cc_wedge.glb', len: 4.43, tris: 71240, yaw: 0,
+    file: 'cc_wedge.glb', len: 4.43, tris: 71240, yaw: 0, eng: 'v12',
     paint: ['Wedge_Paint'], accent: ['Metal_Brushed'], rim: ['Metal_Brushed'], head: ['Light_White'], tail: ['Light_Red'],
     credit: { title: 'Concept 80s Wedge', author: 'drcollect', source: 'github.com/drcollect/collect-cars', license: 'CC BY 4.0' },
   },
   cc_rally: {
-    file: 'cc_rally.glb', len: 4.65, tris: 127812, yaw: 0,
+    file: 'cc_rally.glb', len: 4.65, tris: 127812, yaw: 0, eng: 'v6tt',
     paint: ['Paint_SatinGraphite'], accent: ['Metal_Brushed'], rim: ['Wheel_Disc'], head: ['Light_White'], tail: ['Light_White'],
     credit: { title: 'Concept Rally-Raid', author: 'drcollect', source: 'github.com/drcollect/collect-cars', license: 'CC BY 4.0' },
   },
   // ---------------- dream-car-garage (CC BY 4.0 models) ----------------
   dg_gt43: {
-    file: 'dg_gt43.glb', len: 4.87, tris: 389608, yaw: 0,
+    file: 'dg_gt43.glb', len: 4.87, tris: 389608, yaw: 0, eng: 'tti6',
     paint: ['gtishka_body'], accent: ['stripe_paint'], rim: ['gtishka_zapekwheel2'], head: ['amg_headlight'], tail: ['amg_taillight'],
     credit: { title: 'AMG GT 4-Door Coupe (X290)', author: 'ZapupaNekra', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   // ---------------- RM-RAIN-MASTER (F1 2022, CC BY 4.0) ----------------
   rm_f1: {
-    file: 'rm_f1.glb', len: 4.46, tris: 48966, yaw: 0,
+    file: 'rm_f1.glb', len: 4.46, tris: 48966, yaw: 0, eng: 'f1',
     paint: ['side_body', 'front_body', 'Rear_wing'], accent: ['middle'], rim: ['rim'], head: [], tail: [],
     credit: { title: 'F1 2022 car', author: 'Blender458', source: 'sketchfab.com/Blender458', license: 'CC BY 4.0' },
   },
@@ -124,7 +136,7 @@ for (const id of Object.keys(MODEL_DB)) {
   m.cap = {
     paint: m.paint.length > 0,
     wheelColor: m.rim.length > 0,
-    wheelStyle: false,     // GLB rims are baked meshes — no bolted-on wheel swaps
+    wheelStyle: (m.tris || 0) >= 90000,   // v11: real OEM alloy wheel packs mount on detailed modern rigs (legacy low-poly wheel boxes stay stock)
     spoiler: false,        // factory wings / aero only — never bolt a floating wing onto a GT3/F1 body
     exhaust: false,        // exhaust tips are part of the body mesh
     neon: true,            // additive underglow quads work on every chassis

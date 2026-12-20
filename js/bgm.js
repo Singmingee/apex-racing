@@ -1,20 +1,18 @@
-// APEX RACING — BGM controller (home showroom 7 tracks · racing 20 tracks = 27 unique tracks)
+// APEX RACING v11 — BGM controller (home showroom 7 tracks · racing 20 tracks = 27 unique tracks)
 // * Streams with HTMLAudioElement preload="none" (never stored in localStorage / RTDB; only the user volume pref is kept).
-// * Shuffle bag per playlist, 2.2s fade-in / 2.0s fade-out, 2.0s crossfade between tracks.
-// * Finish cinematic: the racing track keeps playing and its volume rises smoothly 0.28 -> 0.56.
-// * iOS Safari unlock: every first gesture calls unlock() which starts playback synchronously inside the handler.
-
+// * Shuffle bag per playlist, 1.8s fade-in / 1.4s fade-out, 2.0s crossfade between tracks of the same playlist.
+// * v11 robustness (iOS Safari): the BGM is NEVER routed through createMediaElementSource() — a MediaElementSource
+//   permanently traps the <audio> element inside the AudioContext, so a suspended/interrupted context silently
+//   killed the music (entering a race or returning home left everything muted). Instead every track plays directly
+//   through the element's own .volume, which survives AudioContext interruptions cleanly.
+// * Playlist switches (home ⇄ race) reuse the SAME already user-activated element, so iOS never rejects play().
+// * Every mode change resets duck/mute flags and the watchdog immediately revives a paused channel.
 const TRACK_COUNT = { home: 7, race: 20 };
-const BASE_VOL = { home: 0.46, race: 0.88, finish: 1.0 };
-// Web Audio Make-Up Gain: MP3s are mastered quiet, so <audio>.volume alone (max 1.0) is never loud enough.
-// same-origin MP3 -> MediaElementSource -> channel GainNode -> make-up gain (~1.9x) -> DynamicsCompressor -> out.
-const WA_BOOST = 1.9;
-const FADE_IN = 2.2;
-const FADE_OUT = 2.0;
+const BASE_VOL = { home: 0.62, race: 0.95, finish: 1.0 };
+const FADE_IN = 1.8;
+const FADE_OUT = 1.4;
 const XFADE = 2.0;
 const VOL_KEY = 'apex.bgm.volume';
-// 0.1s of silence — played once inside the unlock gesture on the idle channel so iOS Safari
-// marks that <audio> element as user-activated (a fresh element otherwise rejects play() later).
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 const wallNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
 
@@ -43,7 +41,7 @@ export class BgmPlayer {
     this.active = -1;
     this.order = [];
     this.orderPos = 0;
-    this.track = null;          // { id, src }
+    this.track = null;
     this.nextQueued = false;
     this.crossfading = false;
     this._attached = false;
@@ -55,9 +53,8 @@ export class BgmPlayer {
     this._retryAfter = 0;
     this._lastKickTry = 0;
     this._bgPaused = false;
-    this._wa = null;            // { ctx, boost, comp, gains: [GainNode|null, GainNode|null] }
-    this._waBroken = false;
     this._duck = 1;
+    this._waBroken = true;      // MediaElementSource routing intentionally disabled in v11
     try {
       const v = parseFloat(localStorage.getItem(VOL_KEY));
       if (isFinite(v)) this.userVol = Math.max(0, Math.min(1, v));
@@ -65,58 +62,15 @@ export class BgmPlayer {
     this._applyAudioSession();
   }
 
-  // iOS Safari 17+: declare media playback so the silent switch does not mute the BGM.
   _applyAudioSession() {
     try {
       if (typeof navigator !== 'undefined' && navigator.audioSession) navigator.audioSession.type = 'playback';
     } catch (e) {}
   }
 
-  // v10: route same-origin BGM <audio> through a boosted Web Audio graph (with a safe element-volume fallback).
-  _ensureWA() {
-    if (this._wa || this._waBroken) return this._wa;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) { this._waBroken = true; return null; }
-      const ctx = new AC();
-      const boost = ctx.createGain(); boost.gain.value = WA_BOOST;
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -10; comp.knee.value = 18; comp.ratio.value = 5; comp.attack.value = 0.006; comp.release.value = 0.22;
-      boost.connect(comp); comp.connect(ctx.destination);
-      this._wa = { ctx, boost, comp, gains: [null, null], srcs: [null, null] };
-      return this._wa;
-    } catch (e) { this._waBroken = true; return null; }
-  }
-  _waAttach(idx, audioEl) {
-    const wa = this._ensureWA();
-    if (!wa || this._waBroken) return null;
-    try {
-      if (!wa.srcs[idx]) {
-        const src = wa.ctx.createMediaElementSource(audioEl);
-        const g = wa.ctx.createGain(); g.gain.value = 0;
-        src.connect(g); g.connect(wa.boost);
-        wa.srcs[idx] = src; wa.gains[idx] = g;
-      }
-      return wa.gains[idx];
-    } catch (e) { this._waBroken = true; return null; }
-  }
-  _waRunning() { return !!(this._wa && !this._waBroken && this._wa.ctx && this._wa.ctx.state === 'running'); }
-  // v10.1: a MediaElementSource stays routed through the AudioContext — if iOS suspends that context
-  // (backgrounding / Siri / interruption) the <audio> element goes completely silent. Keep nudging it back to 'running'.
-  _wakeWA() {
-    if (!this._wa || this._waBroken) return;
-    try {
-      const ctx = this._wa.ctx;
-      if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') {
-        const now = wallNow();
-        if (now - (this._lastWaResume || 0) > 0.7) {
-          this._lastWaResume = now;
-          const pr = ctx.resume();
-          if (pr && pr.catch) pr.catch(() => {});
-        }
-      }
-    } catch (e) {}
-  }
+  _wakeWA() { /* no Web Audio graph for BGM in v11 — element volume only */ }
+  _waAttach() { return null; }
+  _waRunning() { return false; }
 
   _mkChannel() {
     const a = document.createElement('audio');
@@ -125,17 +79,16 @@ export class BgmPlayer {
     a.setAttribute('playsinline', '');
     a.volume = 0;
     a.addEventListener('ended', () => {
-      // Natural end of the active track: restart the next shuffle-bag track on THIS same element
-      // (crossfade=false → guaranteed iOS-safe, no fresh-element play() to be rejected).
       if (this.ch[this.active] && this.ch[this.active].audio === a) this._advance(false);
     });
-    // Second crossfade trigger for streams where duration/currentTime resolve late and the 80ms tick misses the window.
     a.addEventListener('timeupdate', () => this._onTimeUpdate(a));
     a.addEventListener('error', () => { this._errors++; });
+    a.addEventListener('pause', () => {
+      // iOS can pause an element on interruption without an event we control — watchdog revives it in _tick()
+    });
     return { audio: a, vol: 0, fadeDir: 0, fadeT: 0, fadeDur: 0, fadeFrom: 0, gain: 0 };
   }
 
-  // True when the active channel is inside the crossfade window before the end of the track.
   _inCrossfadeWindow(a) {
     if (this.mode === 'off' || !this.playKind || this.nextQueued) return false;
     if (wallNow() < (this._retryAfter || 0)) return false;
@@ -167,8 +120,9 @@ export class BgmPlayer {
     const wake = () => {
       this._applyAudioSession();
       if (this.mode === 'off') return;
+      this._retryAfter = 0;
       if (this.active < 0) this.unlock();
-      else this._kick();
+      else this._kick(true);
     };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); else this._applyAudioSession(); });
     window.addEventListener('pageshow', wake);
@@ -201,36 +155,30 @@ export class BgmPlayer {
   unlock() {
     this._applyAudioSession();
     this.unlocked = true;
-    try {
-      const wa = this._ensureWA();
-      if (wa && wa.ctx.state !== 'running') { const pr = wa.ctx.resume(); if (pr && pr.catch) pr.catch(() => {}); }
-      // attach the active channel as soon as the graph is ready (same-origin source)
-      if (this.active >= 0 && this.ch[this.active]) this._waAttach(this.active, this.ch[this.active].audio);
-    } catch (e) {}
+    this._retryAfter = 0;
     if (this.mode === 'off') {
       if (this.active < 0) this._ensureTimer();
       return;
     }
     if (this.active < 0) {
-      // mode was requested before the first gesture — start the playlist now (still inside the gesture stack)
       this._startPlaylist(this.mode === 'home' ? 'home' : 'race');
-      this._kick();
+      this._kick(true);
       this._primeInactive();
       return;
     }
-    this._kick();
+    this._kick(true);
     this._primeInactive();
   }
 
-  _kick() {
+  _kick(force) {
     this._applyAudioSession();
     if (this._bgPaused) return;
-    this._wakeWA();
     const c = this.ch[this.active];
     if (!c) return;
-    if (c.audio.paused || c.audio.ended) {
+    const a = c.audio;
+    if (a.paused || a.ended) {
       try {
-        const p = c.audio.play();
+        const p = a.play();
         if (p && p.then) p.then(() => { this._plays++; }, () => { this._blocked++; });
         else this._plays++;
       } catch (e) { this._blocked++; }
@@ -245,28 +193,42 @@ export class BgmPlayer {
 
   _baseVol() { return BASE_VOL[this.mode] || 0; }
   _desired() { return this.muted ? 0 : this._baseVol() * this.userVol * (this._duck == null ? 1 : this._duck); }
-  // engine ducking hook (kept subtle so the music always leads)
   setDuck(level) { this._duck = Math.max(0.55, Math.min(1, Number(level) || 1)); }
 
   // ---- public controls -----------------------------------------------------
   setMode(mode) {
     if (mode !== 'off' && mode !== 'home' && mode !== 'race' && mode !== 'finish') mode = 'off';
-    if (mode === this.mode) return;
     const prev = this.mode;
+    if (mode === prev) {
+      // same mode again (e.g. returning home): never leave the music stranded — revive any paused flag
+      if (mode !== 'off') { this._retryAfter = 0; this._ensureTimer(); this._kick(true); }
+      return;
+    }
     this.mode = mode;
+    this._retryAfter = 0;
+    this.nextQueued = false;
+    this.crossfading = false;
+    this._duck = 1;
     if (this._bgPaused) return;   // hidden in background: defer playback until backgroundResume()
     if (mode === 'off') { this._fadeOutActive(); return; }
-    // racing -> finish cinematic: keep the same track, just lift the volume 0.50 -> 0.68
+    // racing -> finish cinematic: keep the same track playing and just let the volume lift to 1.0
     if (mode === 'finish' && prev === 'race' && this.playKind === 'race' && this.active >= 0) {
       this._ensureTimer();
+      this._kick(true);
       return;
     }
     const kind = mode === 'home' ? 'home' : 'race';
+    // v11: when the playlist kind is unchanged (e.g. race → finish handled above), just revive.
+    if (this.playKind === kind && this.active >= 0 && this.ch[this.active] && this.ch[this.active].audio.src.indexOf(`/${kind}_`) >= 0) {
+      this._ensureTimer(); this._kick(true); return;
+    }
     this._startPlaylist(kind);
   }
 
   setMuted(m) {
     this.muted = !!m;
+    // immediately reflect the mute on the element (unmuting restores instantly without waiting for the 80ms tick)
+    try { const c = this.ch[this.active]; if (c && c.audio) c.audio.muted = false; } catch (e) {}
   }
 
   setUserVolume(v) {
@@ -276,15 +238,12 @@ export class BgmPlayer {
 
   getUserVolume() { return this.userVol; }
 
-  // QA hook: jump to the next track immediately (exercises the same 2.0s crossfade path).
   qaAdvance() { this._advance(true); return this.getDebug(); }
-  // QA hook: pretend the active track just hit its natural end (fires the real 'ended' listener path).
   qaEnded() {
     const c = this.active >= 0 ? this.ch[this.active] : null;
     if (c) { try { c.audio.dispatchEvent(new Event('ended')); } catch (e) {} }
     return this.getDebug();
   }
-  // QA hook: jump the active track to N seconds before its end so the real timeupdate / tick crossfade fires.
   qaSeekEnd(secFromEnd = 1.0) {
     const c = this.active >= 0 ? this.ch[this.active] : null;
     if (c && isFinite(c.audio.duration) && c.audio.duration > 4) {
@@ -311,17 +270,17 @@ export class BgmPlayer {
     if (!this._bgPaused) return;
     this._bgPaused = false;
     this._applyAudioSession();
-    try { if (this._wa && this._wa.ctx && this._wa.ctx.state !== 'running') { const pr = this._wa.ctx.resume(); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) {}
+    this._retryAfter = 0;
     if (this.mode === 'off' || this.muted) return;
     if (this.active < 0) {
       this._startPlaylist(this.mode === 'home' ? 'home' : 'race');
-      this._kick();
+      this._kick(true);
       return;
     }
     const c = this.ch[this.active];
     if (!c) return;
     try {
-      c.vol = 0; c.gain = 0; c.fadeDir = 1; c.fadeT = 0; c.fadeDur = 1.4; c.fadeFrom = 0;
+      c.vol = 0; c.gain = 0; c.fadeDir = 1; c.fadeT = 0; c.fadeDur = 1.2; c.fadeFrom = 0;
       c.audio.volume = 0;
       const p = c.audio.play();
       if (p && p.then) p.then(() => { this._plays++; }, () => { this._blocked++; });
@@ -336,7 +295,7 @@ export class BgmPlayer {
     this.order = shuffledOrder(TRACK_COUNT[kind]);
     this.orderPos = 0;
     this._ensureTimer();
-    this._playNext(kind, this.order[0], true);
+    this._playNext(kind, this.order[0], false);
   }
 
   _advance(crossfade = true) {
@@ -344,7 +303,6 @@ export class BgmPlayer {
     const kind = this.playKind;
     this.orderPos++;
     if (this.orderPos >= this.order.length) {
-      // new shuffle bag; avoid repeating the track that just ended
       const last = this.track ? this.track.n : -1;
       this.order = shuffledOrder(TRACK_COUNT[kind]);
       if (this.order.length > 1 && this.order[0] === last) this.order.push(this.order.shift());
@@ -357,20 +315,23 @@ export class BgmPlayer {
     const tr = trackUrl(kind, n);
     tr.n = n;
     const prevActive = this.active, prevTrack = this.track, prevOrderPos = this.orderPos;
+    // v11: playlist switches (crossfade=false) ALWAYS reuse the active element — already user-activated, iOS-safe.
     let idx;
     if (this.active < 0) idx = 0;
-    else idx = crossfade ? 1 - this.active : this.active;   // ended-fallback reuses the SAME (already unlocked) element
+    else if (!crossfade) idx = this.active;
+    else idx = 1 - this.active;
     if (!this.ch[idx]) this.ch[idx] = this._mkChannel();
     const nc = this.ch[idx];
     const oc = this.active >= 0 ? this.ch[this.active] : null;
-    // fade outgoing channel (only when actually switching to the other channel)
+    // silence the other channel (crossfade out, or immediate cut on playlist switch)
     if (oc && oc !== nc) {
-      oc.fadeDir = -1; oc.fadeT = 0; oc.fadeDur = crossfade ? XFADE : FADE_OUT; oc.fadeFrom = oc.vol;
+      if (crossfade) { oc.fadeDir = -1; oc.fadeT = 0; oc.fadeDur = XFADE; oc.fadeFrom = oc.vol; }
+      else { try { oc.audio.pause(); } catch (e) {} oc.vol = 0; oc.fadeDir = 0; oc.fadeT = 0; try { oc.audio.volume = 0; } catch (e) {} }
     }
     this.active = idx;
     this.track = tr;
     this.nextQueued = false;
-    this.crossfading = !!(oc && oc !== nc);
+    this.crossfading = !!(oc && oc !== nc && crossfade);
     const a = nc.audio;
     try {
       a.pause();
@@ -381,17 +342,11 @@ export class BgmPlayer {
     } catch (e) {}
     nc.vol = 0; nc.gain = 0;
     nc.fadeDir = 1; nc.fadeT = 0; nc.fadeDur = FADE_IN;
-    // same-origin WebAudio boost routing when the context is live; otherwise plain element volume
-    this._waAttach(idx, a);
-    // In browsers that allow autoplay (and after any gesture) this starts right away;
-    // on iOS a rejected play() is retried by unlock() on the first touch / the watchdog in _tick().
-    let failNow = false;
     const onRejected = () => {
       this._blocked++;
-      if (this.active !== idx) return;                      // stale rejection
-      // Crossfade into a fresh element was rejected (e.g. iOS without a primed channel):
-      // roll back to the outgoing track, which is still playing, instead of going silent.
+      if (this.active !== idx) return;
       if (oc && oc !== nc && !oc.audio.ended) {
+        // roll back to the outgoing track which is still playing instead of going silent
         try { a.pause(); } catch (e) {}
         nc.fadeDir = 0; nc.fadeT = 0; nc.vol = 0; nc.gain = 0;
         try { a.volume = 0; } catch (e) {}
@@ -401,9 +356,7 @@ export class BgmPlayer {
         this.orderPos = prevOrderPos;
         this.nextQueued = false;
         this.crossfading = false;
-        this._retryAfter = wallNow() + 4;                   // let the old track run to 'ended' → same-element advance
-      } else {
-        failNow = true;
+        this._retryAfter = wallNow() + 4;
       }
     };
     try {
@@ -411,12 +364,6 @@ export class BgmPlayer {
       if (p && p.then) p.then(() => { this._plays++; }, onRejected);
       else this._plays++;
     } catch (e) { onRejected(); }
-    if (failNow && oc && oc !== nc && !oc.audio.ended) {
-      // (synchronous throw from play()) — same rollback as above
-      oc.fadeDir = 1; oc.fadeT = 0; oc.fadeDur = 0.35; oc.fadeFrom = oc.vol;
-      this.active = prevActive; this.track = prevTrack; this.orderPos = prevOrderPos; this.crossfading = false;
-      this._retryAfter = wallNow() + 4;
-    }
   }
 
   _fadeOutActive() {
@@ -433,7 +380,6 @@ export class BgmPlayer {
       try { c.audio.pause(); c.audio.removeAttribute('src'); c.audio.load(); } catch (e) {}
       c.vol = 0; c.fadeDir = 0;
     }
-    if (this._wa && this._wa.gains) for (const g of this._wa.gains) { if (g) { try { g.gain.value = 0; } catch (e) {} } }
     this.active = -1; this.playKind = null; this.track = null; this.crossfading = false;
     if (this.mode === 'off' && this._timer) { clearInterval(this._timer); this._timer = null; }
   }
@@ -442,10 +388,8 @@ export class BgmPlayer {
     const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     const dt = Math.max(0.01, Math.min(0.25, now - this._lastT));
     this._lastT = now;
-    if (this._bgPaused) return;   // frozen while hidden — backgroundPause/Resume owns the channels
-    if (this.mode !== 'off') this._wakeWA();
+    if (this._bgPaused) return;
     const desired = this._desired();
-    let anyActive = false;
     for (let i = 0; i < this.ch.length; i++) {
       const c = this.ch[i]; if (!c) continue;
       const a = c.audio;
@@ -455,26 +399,18 @@ export class BgmPlayer {
           c.vol = desired * Math.min(1, c.fadeT / c.fadeDur);
           if (c.fadeT >= c.fadeDur) { c.fadeDir = 0; c.vol = desired; }
         } else {
-          // smooth exponential approach (covers finish 0.28 -> 0.56 lift & mute toggles)
           const k = 1 - Math.exp(-dt / 0.85);
           c.vol += (desired - c.vol) * k;
           if (Math.abs(desired - c.vol) < 0.0015) c.vol = desired;
         }
         c.gain = c.vol;
-        if (!a.paused) anyActive = true;
-        // watchdog: in a live mode the active channel must never stay silently paused/ended
         if (this.mode !== 'off') {
-          if (a.ended) {
-            // 'ended' event missed/delayed → fall back to the same-element advance
-            this._advance(false);
-            continue;
-          }
-          if (a.paused && now - (this._lastKickTry || 0) > 2.0) {
+          if (a.ended) { this._advance(false); continue; }
+          if (a.paused && now - (this._lastKickTry || 0) > 1.1) {
             this._lastKickTry = now;
-            this._kick();
+            this._kick(true);
           }
         }
-        // queue a 2s crossfade shortly before the track ends
         if (this._inCrossfadeWindow(a)) {
           this.nextQueued = true;
           this._advance(true);
@@ -492,20 +428,9 @@ export class BgmPlayer {
       } else if (c.fadeDir === 0 && c.vol !== 0) {
         c.vol = 0; c.gain = 0;
       }
-      if (i !== this.active || c.fadeDir === -1) {
-        // keep faded channels quiet
-      }
-      try {
-        if (this._waRunning() && this._wa.gains[i]) {
-          this._wa.gains[i].gain.value = Math.max(0, Math.min(1.5, c.vol));
-          if (!a.__waVolZeroed) { a.volume = 1; a.__waVolZeroed = true; }
-        } else {
-          if (a.__waVolZeroed) { a.volume = 0; a.__waVolZeroed = false; }
-          a.volume = Math.max(0, Math.min(1, c.vol));
-        }
-      } catch (e) {}
+      try { a.volume = Math.max(0, Math.min(1, c.vol)); } catch (e) {}
     }
-    if (this.mode !== 'off' && this.active >= 0) this.crossfading = this.ch.length > 1 && this.ch.some((c, i) => c && i !== this.active && c.fadeDir === -1 && c.vol > 0.001);
+    if (this.mode !== 'off' && this.active >= 0) this.crossfading = this.ch.some((c, i) => c && i !== this.active && c.fadeDir === -1 && c.vol > 0.001);
     if (this.mode === 'off' && this.ch.every((c) => !c || c.fadeDir !== -1 || (c.fadeT >= c.fadeDur))) {
       if (this.ch.every((c) => !c || c.vol <= 0.0001)) { this._hardStop(); }
     }
@@ -527,6 +452,7 @@ export class BgmPlayer {
       userVolume: Math.round(this.userVol * 1000) / 1000,
       targetVolume: Math.round(this._desired() * 1000) / 1000,
       volume: cur ? Math.round(cur.vol * 1000) / 1000 : 0,
+      elementVolume: cur ? Math.round(cur.audio.volume * 1000) / 1000 : 0,
       playing: !!(cur && !cur.audio.paused),
       currentTime: cur ? Math.round(cur.audio.currentTime * 100) / 100 : 0,
       duration: cur && isFinite(cur.audio.duration) ? Math.round(cur.audio.duration * 10) / 10 : 0,
@@ -537,8 +463,8 @@ export class BgmPlayer {
       channels: this.ch.map((c, i) => ({ i, active: i === this.active, vol: c ? Math.round(c.vol * 1000) / 1000 : 0, dir: c ? c.fadeDir : 0, paused: c ? c.audio.paused : true, preload: c ? c.audio.preload : null, src: c && c.audio.src ? c.audio.src.split('/').pop() : null })),
       nextQueued: !!this.nextQueued, retryBlocked: wallNow() < (this._retryAfter || 0),
       plays: this._plays, blocked: this._blocked, errors: this._errors,
-      waBoost: WA_BOOST, waState: this._wa ? this._wa.ctx.state : 'none', waBroken: !!this._waBroken, waActive: this._waRunning(), duck: this._duck,
-      effectiveGain: cur ? Math.round(cur.vol * (this._waRunning() ? WA_BOOST : 1) * 1000) / 1000 : 0,
+      waBoost: 1, waState: 'element', waBroken: true, waActive: false, duck: this._duck,
+      effectiveGain: cur ? Math.round(cur.audio.volume * 1000) / 1000 : 0,
     };
   }
 }

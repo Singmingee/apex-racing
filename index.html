@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=11" />
+<link rel="stylesheet" href="css/style.css?v=12" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -42,6 +42,16 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="fxVig" aria-hidden="true"></div>
   <div id="fxChrom" aria-hidden="true"></div>
+
+  <!-- v11 showroom GLB loading ring (keeps previous car visible + % progress, no blank turntable pop-in) -->
+  <div id="showroomLoader" class="sr-loader hidden" role="status" aria-live="polite">
+    <div class="srl-box">
+      <div class="srl-ring"><i></i><i></i><i></i></div>
+      <b id="srlPct">0%</b>
+      <span id="srlLabel">차량 로딩 중…</span>
+      <div class="srl-bar"><i class="srl-fill"></i></div>
+    </div>
+  </div>
 
   <!-- ===================== RACE HUD ===================== -->
   <div id="hud" class="hud hidden">
@@ -217,8 +227,11 @@
           <svg viewBox="0 0 48 48"><path class="sh-band" d="M24 3 L42 9 V24 C42 34.5 34.2 41.4 24 45 C13.8 41.4 6 34.5 6 24 V9 Z" /><path class="sh-a" d="M15.5 32.5 L24 13 L32.5 32.5 H27.6 L26 28.4 H22 L20.4 32.5 Z M23.1 25 H24.9 L24 22.6 Z" /></svg>
         </div>
         <div class="home-wordmark"><span>///</span>APEX <b>RACING</b></div>
+        <button class="online-badge" id="onlineBadge" type="button" title="지금 접속 중인 드라이버 · 친구 추가 & 레이싱 신청" aria-label="접속자 목록">
+          <i class="ob-dot"></i><span><b>0</b>명 플레이 중</span>
+        </button>
         <button class="ht-driver driver-btn slim" id="driverBadge" type="button" title="계정 · 클라우드 저장" aria-label="계정 · 클라우드 저장">
-          <span class="hd-top"><label>DRIVER</label><i class="cloud-dot" id="cloudDot" data-state="guest"></i></span>
+          <span class="hd-top"><label>DRIVER</label><i class="cloud-dot" id="cloudDot" data-state="guest"></i><em class="hd-title" id="driverTitle">루키 드라이버</em></span>
           <b id="driverName">GUEST · 로그인</b>
         </button>
       </div>
@@ -285,6 +298,15 @@
       <button class="dock-btn" id="qrRanking" type="button">
         <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9 5 H19 V11 A5 5 0 0 1 9 11 Z" /><path d="M9 7 H4.6 V9.5 A4 4 0 0 0 9 13 M19 7 H23.4 V9.5 A4 4 0 0 1 19 13" /><path d="M14 16 V20" /><path d="M10.5 20 H17.5 V24.5 H10.5 Z" /><path d="M8.5 24.5 H19.5" /></svg>
         <span class="db-txt"><b>RANK</b><small>랭킹</small></span>
+      </button>
+      <button class="dock-btn dock-pass" id="btnOpenPass" type="button">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 8.5 H24 V12.2 A2.3 2.3 0 0 0 24 15.8 V19.5 H4 V15.8 A2.3 2.3 0 0 0 4 12.2 Z" /><path d="M14 8.5 V19.5" /><path d="M8.5 12.5 l2 2 l3 -3.5" /></svg>
+        <span class="db-txt"><b>PASS</b><small>배틀패스</small></span>
+        <i class="dock-badge" id="passBadge">T1</i>
+      </button>
+      <button class="dock-btn dock-style" id="btnOpenStyle" type="button">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4 L17 10.5 L24 11.5 L19 16.5 L20.2 23.5 L14 20.2 L7.8 23.5 L9 16.5 L4 11.5 L11 10.5 Z" /></svg>
+        <span class="db-txt"><b>STYLE</b><small>꾸미기 상점</small></span>
       </button>
       <button class="dock-btn" id="mailBtn" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4" /><path d="M3.6 7.2 L12 13 L20.4 7.2" /></svg>
@@ -395,6 +417,7 @@
             <button class="seg-btn" data-ctrl="gyro" type="button">기울이기 자이로</button>
           </div>
         </div>
+        <button class="btn" id="setXmas" type="button">🎄 크리스마스 가라지 테마 · OFF</button>
         <button class="btn" id="setTouch" type="button">터치 컨트롤 · 자동</button>
         <button class="btn pad-set-btn" id="setPad" type="button">📱 스마트폰 패드 (APEX PAD)</button>
         <button class="btn" id="setCredits" type="button">모델 출처 · 크레딧</button>
@@ -806,13 +829,83 @@
     </div>
   </div>
 
+  <!-- ===================== v11 BATTLE PASS MODAL ===================== -->
+  <div id="passModal" class="overlay hidden" role="dialog" aria-label="배틀패스">
+    <div class="panel pass-panel">
+      <button class="modal-x" id="passClose" type="button" aria-label="닫기">✕</button>
+      <div class="pass-top">
+        <div><p class="panel-kicker">SEASON BATTLE PASS · TIER 1–30</p><h2 class="panel-title">배틀패스</h2></div>
+        <div id="passHead" class="pass-head"></div>
+      </div>
+      <div class="pass-actions">
+        <button class="btn primary" id="passClaimAll" type="button">모두 수령</button>
+        <button class="btn" id="passBuyPremium" type="button">프리미엄 패스 구매 · 300 GEM</button>
+      </div>
+      <div id="passBody" class="pass-body"></div>
+      <p class="acct-note">레이스를 완주할 때마다 배틀패스 XP가 쌓입니다 · FREE 트랙은 누구나, PREMIUM 트랙은 프리미엄 패스 보유 시 수령할 수 있어요.</p>
+    </div>
+  </div>
+
+  <!-- ===================== v11 STYLE COSMETICS SHOP ===================== -->
+  <div id="styleModal" class="overlay hidden" role="dialog" aria-label="꾸미기 상점">
+    <div class="panel style-panel">
+      <button class="modal-x" id="styleClose" type="button" aria-label="닫기">✕</button>
+      <div class="style-top">
+        <div><p class="panel-kicker">STYLE SHOP · COSMETICS</p><h2 class="panel-title">꾸미기 상점</h2></div>
+        <div id="styleCur" class="style-cur"></div>
+      </div>
+      <div class="sty-tabs" id="styleTabs"></div>
+      <div id="styleBody" class="style-body"></div>
+      <p class="acct-note">구매한 칭호 · 그라데이션 · 프레임 · 번호판 · 니트로 화염 색상은 즉시 장착되어 홈 드라이버 배지와 레이스에 표시됩니다.</p>
+    </div>
+  </div>
+
+  <!-- ===================== v11 LIVE ONLINE PLAYERS ===================== -->
+  <div id="onlineModal" class="overlay hidden" role="dialog" aria-label="접속자 목록">
+    <div class="panel online-panel">
+      <button class="modal-x" id="onlineClose" type="button" aria-label="닫기">✕</button>
+      <p class="panel-kicker">ONLINE DRIVERS · FRIEND & RACE INVITE</p>
+      <h2 class="panel-title">🟢 지금 접속 중인 드라이버</h2>
+      <div id="onlineBody" class="online-body"></div>
+      <p class="acct-note">친구 추가로 드라이버를 저장하고, 레이싱 신청을 누르면 내 친구 방 코드가 담긴 초대가 즉시 전송됩니다.</p>
+    </div>
+  </div>
+
+  <!-- ===================== v11 INVITE TOAST ===================== -->
+  <div id="inviteToast" class="invite-toast hidden" role="alert">
+    <i class="it-dot"></i>
+    <span class="it-txt"><b id="inviteFrom">RACER</b>님이 레이싱에 초대했어요! <em>ROOM <b id="inviteCode">------</b></em></span>
+    <button class="it-btn ok" id="inviteAccept" type="button">수락</button>
+    <button class="it-btn" id="inviteDecline" type="button">무시</button>
+  </div>
+
+  <!-- ===================== v11 PRE-RACE OWNED CAR SELECT ===================== -->
+  <div id="preRaceModal" class="overlay pre-race hidden" role="dialog" aria-label="출전 차량 선택">
+    <div class="prr-wrap">
+      <header class="prr-top">
+        <button class="back-btn" id="preRaceClose" type="button">← 스테이지</button>
+        <div id="preRaceHead" class="prr-head"></div>
+      </header>
+      <div class="prr-body" id="preRaceBody"></div>
+      <footer class="prr-foot">
+        <div id="preRaceDetail" class="prr-detail"></div>
+        <div class="prr-actions">
+          <button class="btn" id="preRaceTune" type="button">🔧 튜닝</button>
+          <button class="btn" id="preRaceShop" type="button">🛒 상점</button>
+          <button class="btn primary prr-go" id="preRaceGo" type="button">RACE ▶</button>
+        </div>
+        <p class="prr-shop-hint" id="preRaceShopHint" style="display:none">이 클래스의 보유 차량이 없습니다 · 차량 상점에서 구매해 주세요!</p>
+      </footer>
+    </div>
+  </div>
+
   <!-- ===================== v10 CREDITS MODAL ===================== -->
   <div id="creditsModal" class="overlay hidden" role="dialog" aria-label="모델 크레딧">
     <div class="panel credits-panel">
       <button class="modal-x" id="creditsClose" type="button" aria-label="닫기">✕</button>
       <p class="panel-kicker">CREDITS · 3D VEHICLE MODELS</p>
       <h2 class="panel-title">모델 출처 · 라이선스</h2>
-      <p class="credits-note">실사 .glb 차량 모델은 각 원저작자의 라이선스(CC0 / CC BY 4.0 / MIT)에 따라 출처를 표기하고 사용합니다. 텍스처는 512px로 최적화했으며 외형은 게임용으로 정규화했습니다.</p>
+      <p class="credits-note">실사 .glb 차량 모델 · 3D 격납고 · 서킷 · 프롭은 각 원저작자의 라이선스(CC0 / CC BY 3.0 / CC BY 4.0 / CC BY-SA 4.0 / MIT)에 따라 출처를 표기하고 사용합니다. 텍스처는 512px로 최적화했으며 외형은 게임용으로 정규화했습니다. 실제 녹음 엔진음은 Open-Grid(CC BY 3.0, Wikimedia Commons), 효과음은 TurboCircuit(CC0)을 사용합니다.</p>
       <div id="creditsBody" class="credits-list"></div>
     </div>
   </div>
@@ -830,6 +923,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=11"></script>
+<script type="module" src="js/game.js?v=12"></script>
 </body>
 </html>

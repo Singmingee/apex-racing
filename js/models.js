@@ -5,7 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=11';
+import { MODEL_DB } from './modeldb.js?v=12';
+import { IS_IOS } from './util.js?v=12';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -14,8 +15,9 @@ const cache = new Map();      // modelKey -> Promise<{ scene, size, center }>
 const pins = new Map();       // modelKey -> live clone count (instances sharing cached geometries)
 const lastUsed = new Map();   // modelKey -> counter (LRU order)
 let useTick = 0;
-const MAX_GLTF_CACHE = 2;     // iPad Safari memory budget: keep at most 2 source GLBs in RAM
-const stats = { requested: 0, loaded: 0, failed: 0, cacheHits: 0, evicted: 0, bytes: 0, keys: [] };
+const MAX_GLTF_CACHE = IS_IOS ? 1 : 2;   // v11 iOS Safari Jetsam guard: strictly ONE source GLB in RAM on iOS/iPadOS, 2 elsewhere
+let rendererRef = null;
+const stats = { requested: 0, loaded: 0, failed: 0, cacheHits: 0, evicted: 0, bytes: 0, keys: [], maxCache: IS_IOS ? 1 : 2 };
 
 function getShared() {
   if (shared) return shared;
@@ -42,6 +44,7 @@ function getShared() {
 
 export function initModels(renderer, map) {
   if (map) envMap = map;
+  if (renderer) rendererRef = renderer;
   if (loader || !renderer) return;
   loader = new GLTFLoader();
   draco = new DRACOLoader();
@@ -56,18 +59,29 @@ export function initModels(renderer, map) {
 
 export function setModelEnvMap(map) { envMap = map; }
 
+const progressMap = new Map();   // modelKey -> { frac 0..1, done, failed } (v11 showroom loading ring)
+export function getLoadProgress(modelKey) { return progressMap.get(modelKey) || null; }
+
 function loadGLTF(modelKey) {
   const def = MODEL_DB[modelKey];
   if (!def) return Promise.reject(new Error('unknown model ' + modelKey));
   if (cache.has(modelKey)) { stats.cacheHits++; return cache.get(modelKey); }
   stats.requested++; if (!stats.keys.includes(modelKey)) stats.keys.push(modelKey);
+  progressMap.set(modelKey, { frac: 0, done: false, failed: false });
   const p = new Promise((resolve, reject) => {
+    const onProg = (ev) => {
+      const cur = progressMap.get(modelKey) || { frac: 0, done: false, failed: false };
+      if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
+      progressMap.set(modelKey, cur);
+    };
     loader.load('assets/models/' + def.file, (gltf) => {
       stats.loaded++;
+      progressMap.set(modelKey, { frac: 1, done: true, failed: false });
       resolve(gltf);
-    }, undefined, (err) => {
+    }, onProg, (err) => {
       stats.failed++;
       cache.delete(modelKey);
+      progressMap.set(modelKey, { frac: 0, done: true, failed: true });
       reject(err && err.message ? err : new Error('glb load failed: ' + modelKey));
     });
   });
@@ -84,7 +98,12 @@ function evictCache(keepKey) {
     const p = cache.get(k);
     cache.delete(k);
     stats.evicted++;
-    if (p && p.then) p.then((gltf) => disposeGLTFScene(gltf)).catch(() => {});
+    if (p && p.then) p.then((gltf) => {
+      disposeGLTFScene(gltf);
+      // v11 iOS Jetsam guard: drop Three.js render lists + orphaned GPU programs right after eviction
+      try { if (rendererRef && rendererRef.renderLists && rendererRef.renderLists.dispose) rendererRef.renderLists.dispose(); } catch (e) {}
+      try { if (rendererRef && rendererRef.info && rendererRef.info.programs) { /* program cache stays tiny; textures flagged for deletion are freed by dispose() */ } } catch (e) {}
+    }).catch(() => {});
   }
 }
 function disposeGLTFScene(gltf) {
@@ -109,6 +128,24 @@ function disposeGLTFScene(gltf) {
 }
 
 export function preloadModel(modelKey) { return loadGLTF(modelKey).catch(() => null); }
+
+// v11 — real OEM alloy wheel packs (dream-car-garage CC BY 4.0) mounted onto the rigged wheel pivots
+const wheelCache = new Map();
+const wheelLoader = () => {
+  if (loader) return loader;
+  loader = new GLTFLoader();
+  draco = new DRACOLoader(); draco.setDecoderPath('vendor/libs/draco/gltf/'); loader.setDRACOLoader(draco);
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  return loader;
+};
+export function loadWheelPack(styleId) {
+  if (wheelCache.has(styleId)) return wheelCache.get(styleId);
+  const p = new Promise((resolve, reject) => {
+    wheelLoader().load('assets/models/wheels/' + styleId + '.glb', (gltf) => resolve(gltf), undefined, (err) => { wheelCache.delete(styleId); reject(err); });
+  });
+  wheelCache.set(styleId, p);
+  return p;
+}
 
 // Raw (un-normalised) GLB inspection — used by the QA tooling to find stray/outlier nodes.
 export async function inspectGLB(modelKey) {
@@ -187,6 +224,100 @@ const _boxTmp = new THREE.Box3();
 const _v3a = new THREE.Vector3();
 const _v3b = new THREE.Vector3();
 const _v3c = new THREE.Vector3();
+
+// v11 — some real-world GLBs (Sketchfab bakes) merge all four wheels of a part into ONE mesh per material
+// (e.g. "wheel-tire", "Meshesm8rim1Mtl"). Split such merged wheel meshes into 4 quadrant wheel meshes
+// (front/rear × left/right) so setupWheels can rig each corner with zero position drift.
+function splitMergedWheels(inst, group, boxLocal) {
+  inst.updateMatrixWorld(true); group.updateWorldMatrix(true, true);
+  const size = boxLocal.getSize(new THREE.Vector3());
+  const ctr = boxLocal.getCenter(new THREE.Vector3());
+  const invG = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const invInst = new THREE.Matrix4().copy(inst.matrixWorld).invert();
+  const targets = [];
+  const dbg = [];
+  window.__splitDbg = dbg;
+  inst.traverse((o) => {
+    if (!o.isMesh) return;
+    if (Array.isArray(o.material)) return;       // multi-material bakes keep the normal path
+    const nm = String(o.name || '');
+    const mn = String((o.material && o.material.name) || '');
+    const hit = /wheel|tyre|tire|rim/i.test(nm) || /(tire|tyre|rim|wheel)/i.test(mn);
+    if (hit) {
+      const bb = new THREE.Box3().setFromObject(o); const ss = bb.isEmpty() ? null : bb.getSize(new THREE.Vector3());
+      dbg.push({ nm, mn, empty: bb.isEmpty(), s: ss ? ss.toArray().map((v) => Math.round(v * 10) / 10) : null, size: size.toArray().map((v) => Math.round(v * 10) / 10) });
+    }
+    if (!hit) return;
+    if (/steer|caliper|brake|rotor|disc|exhaust|wake|badge|logo/i.test(nm) || /caliper|brake|rotor|disc/i.test(mn)) return;
+    if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+    const b = new THREE.Box3().setFromObject(o);
+    if (b.isEmpty() || !isFinite(b.min.x)) return;
+    b.applyMatrix4(invG);
+    const s = b.getSize(new THREE.Vector3());
+    const big = Math.max(s.x, s.y, s.z) > Math.min(size.x, size.z) * 0.48;
+    if (!big) return;                              // already a single wheel — normal rigging handles it
+    // a merged set of four wheels spans the wheelbase (z) or the width (x)
+    if (s.z < size.z * 0.42 && s.x < size.x * 0.55) return;
+    targets.push(o);
+  });
+  if (!targets.length) return 0;
+  let made = 0;
+  for (const o of targets) {
+    const geo = o.geometry;
+    const pos = geo.attributes.position;
+    const idxAttr = geo.index;
+    const triCount = idxAttr ? idxAttr.count / 3 : pos.count / 3;
+    const mat = new THREE.Matrix4().multiplyMatrices(invInst, o.matrixWorld);
+    // group triangles into 4 wheels by centroid quadrant in GROUP-local space
+    const buckets = { FL: [], FR: [], RL: [], RR: [] };
+    const v = new THREE.Vector3();
+    const gi = idxAttr ? idxAttr.array : null;
+    for (let t = 0; t < triCount; t++) {
+      const ia = gi ? gi[t * 3] : t * 3, ib = gi ? gi[t * 3 + 1] : t * 3 + 1, ic = gi ? gi[t * 3 + 2] : t * 3 + 2;
+      let x = 0, y = 0, z = 0;
+      for (const ii of [ia, ib, ic]) { v.fromBufferAttribute(pos, ii).applyMatrix4(mat).applyMatrix4(invG); x += v.x; y += v.y; z += v.z; }
+      x /= 3; y /= 3; z /= 3;
+      const q = (z > ctr.z ? 'F' : 'R') + (x > ctr.x ? 'L' : 'R');
+      buckets[q].push(t);
+    }
+    const names = Object.keys(buckets).filter((q) => buckets[q].length > 4);
+    if (names.length !== 4) continue;              // not a clean 4-wheel bake — leave untouched
+    for (const q of names) {
+      const tris = buckets[q];
+      const remap = new Map(); const order = [];
+      const newIdx = [];
+      for (const t of tris) {
+        for (let k = 0; k < 3; k++) {
+          const old = gi ? gi[t * 3 + k] : t * 3 + k;
+          let ni = remap.get(old);
+          if (ni === undefined) { ni = order.length; remap.set(old, ni); order.push(old); }
+          newIdx.push(ni);
+        }
+      }
+      const ng = new THREE.BufferGeometry();
+      for (const [an, attr] of Object.entries(geo.attributes)) {
+        const itemSize = attr.itemSize;
+        const arr = new Float32Array(order.length * itemSize);
+        for (let i = 0; i < order.length; i++) {
+          const oi = order[i];
+          for (let k = 0; k < itemSize; k++) arr[i * itemSize + k] = attr.array[oi * itemSize + k];
+        }
+        ng.setAttribute(an, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
+      }
+      if (mat.elements.some((e, i) => Math.abs(e - (i % 5 === 0 ? 1 : 0)) > 1e-5)) ng.applyMatrix4(mat);
+      ng.setIndex(newIdx);
+      ng.computeBoundingBox(); ng.computeBoundingSphere();
+      const nm2 = new THREE.Mesh(ng, o.material);
+      nm2.name = `${o.name || 'wheel'}_w${q}`;
+      nm2.frustumCulled = true;
+      inst.add(nm2);
+      made++;
+    }
+    if (o.parent) o.parent.remove(o);
+  }
+  inst.updateMatrixWorld(true);
+  return made;
+}
 
 function setupWheels(root, group, boxLocal) {
   const size = boxLocal.getSize(new THREE.Vector3());
@@ -438,11 +569,108 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
 
   // behaviour API (same contract as procedural cars)
   car.braking = false;
+  car.reverseOn = false;
+  car._wheelToken = 0;
   car.setBrake = (on) => {
     if (car.braking === on) return; car.braking = on;
     for (const sp of car.tailSpriteObjs || []) sp.material.opacity = on ? 0.95 : (studio ? 0.22 : 0.42);
+    if (car.reverseOn) return;
     for (const m of tailMats) if ('emissiveIntensity' in m) m.emissiveIntensity = on ? 1.35 : Math.max(0.55, m.__baseEmissive || 0.55);
   };
+  // v11 — per-car authentic reverse lights (white) & headlight power control
+  car.setReverse = (on) => {
+    on = !!on;
+    if (car.reverseOn === on) return;
+    car.reverseOn = on;
+    for (const m of tailMats) {
+      if (m.emissive && m.emissive.setHex) m.emissive.setHex(on ? 0xffffff : 0xff2a1c);
+      if ('emissiveIntensity' in m) m.emissiveIntensity = on ? 1.35 : (car.braking ? 1.35 : Math.max(0.55, m.__baseEmissive || 0.55));
+    }
+  };
+  car.headOn = !studio;
+  car.setHead = (on) => {
+    on = !!on; car.headOn = on;
+    for (const m of headMats) if ('emissiveIntensity' in m) m.emissiveIntensity = on ? 1.45 : 0.28;
+    for (const sp of car.headSpriteObjs || []) sp.material.opacity = on ? 0.85 : 0.12;
+  };
+  // v11 — real OEM wheel pack mounting (stock wheel meshes hidden — ZERO overlap, matched diameter & offset)
+  let wheelStyleCur = appearance.wheelStyle || 'stock';
+  let wheelMounts = [];
+  function clearMountedWheels() {
+    for (const m of wheelMounts) {
+      for (const ch of m.stockHidden) { try { ch.visible = true; } catch (e) {} }
+      try { if (m.group.parent) m.group.parent.remove(m.group); } catch (e) {}
+      m.group.traverse((o) => {
+        if (o.geometry && o.geometry.__wheelInst) { try { o.geometry.dispose(); } catch (e) {} }
+        if (o.material && o.material.__wheelInst) { try { o.material.dispose(); } catch (e) {} }
+      });
+    }
+    wheelMounts = [];
+  }
+  function applyCurRimToWheels() {
+    for (const m of wheelMounts) for (const mat of m.mats) if (mat.color) mat.color.setHex(curRim);
+  }
+  function mountWheelStyle(styleId) {
+    clearMountedWheels();
+    car.wheelStyleMounted = null;
+    if (!styleId || styleId === 'stock' || !car.wheels || car.wheels.length < 4) return;
+    if (!car.wheelStyleAllowed) return;   // legacy low-poly wheel boxes stay stock (their pivot boxes are not accurate)
+    const token = ++car._wheelToken;
+    loadWheelPack(styleId).then((gltf) => {
+      if (car.disposed || car._wheelToken !== token) return;
+      try {
+        const src = gltf.scene;
+        for (const w of car.wheels) {
+          const spin = w.spin;
+          const box = new THREE.Box3().setFromObject(w.pivot);
+          const size = box.getSize(new THREE.Vector3());
+          const R = Math.max(0.22, Math.min(0.52, Math.min(size.y, size.z) * 0.5));
+          const width = Math.max(0.15, Math.min(0.34, size.x || 0.24));
+          const sideSign = w.pivot.position.x >= 0 ? 1 : -1;      // +X = driver's left
+          const stockHidden = spin.children.slice();
+          for (const ch of stockHidden) ch.visible = false;
+          const g = new THREE.Group();
+          const tireGeo = new THREE.CylinderGeometry(R, R, width, 24, 1, false);
+          tireGeo.rotateZ(Math.PI / 2); tireGeo.__wheelInst = true;
+          const tireMat = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.95, metalness: 0.02 });
+          tireMat.__wheelInst = true;
+          g.add(new THREE.Mesh(tireGeo, tireMat));
+          const rim = src.clone(true);
+          const rbox = new THREE.Box3().setFromObject(rim);
+          const rsize = rbox.getSize(new THREE.Vector3());
+          const rRad = Math.max(rsize.y, rsize.z) * 0.5 || 0.27;
+          const sc = (R * 0.64) / rRad;
+          const mats = [];
+          rim.traverse((o) => {
+            if (!o.isMesh) return;
+            const ms = Array.isArray(o.material) ? o.material : [o.material];
+            const cl = ms.map((mm) => {
+              if (!mm) return mm;
+              const c = mm.clone(); c.__wheelInst = true;
+              const dark = /black|rubber|tire|tyre|disc|dark|plastic|trim/i.test(String(mm.name || ''));
+              if (c.color && !dark) c.color.setHex(curRim);
+              if ('metalness' in c) c.metalness = Math.max(c.metalness ?? 0.6, 0.55);
+              if ('roughness' in c) c.roughness = Math.min(c.roughness ?? 0.4, 0.46);
+              if (c.envMap !== undefined && envMap) { c.envMap = envMap; c.envMapIntensity = 1.1; }
+              mats.push(c); return c;
+            });
+            o.material = Array.isArray(o.material) ? cl : cl[0];
+          });
+          const rimWrap = new THREE.Group();
+          rimWrap.add(rim);
+          rimWrap.scale.setScalar(sc);
+          // OEM rim geometry: hub at origin, outer face at x=0, extends to -X (inward)
+          if (sideSign > 0) rimWrap.position.x = width * 0.48;
+          else { rimWrap.rotation.y = Math.PI; rimWrap.position.x = -width * 0.48; }
+          g.add(rimWrap);
+          spin.add(g);
+          wheelMounts.push({ spin, group: g, mats, stockHidden });
+        }
+        car.wheelStyleMounted = styleId;
+      } catch (e) {}
+    }).catch(() => {});
+  }
+  car.mountWheelStyle = mountWheelStyle;
   let boostOn = false;
   car.setBoost = (on) => { if (boostOn === on) return; boostOn = on; for (const f of car.flameSprites) f.visible = on; };
   car.setDRS = () => {};
@@ -454,8 +682,9 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
   car.applyAppearance = (app) => {
     if (!app) return;
     if (app.color != null) { curColor = app.color; car.bodyMat.color.setHex(app.color); }
-    if (app.wheelColor != null) { curRim = app.wheelColor; car.rimMat.color.setHex(app.wheelColor); }
+    if (app.wheelColor != null) { curRim = app.wheelColor; car.rimMat.color.setHex(app.wheelColor); applyCurRimToWheels(); }
     if (app.accent != null) { curAccent = app.accent; car.accentMat.color.setHex(app.accent); }
+    if (app.wheelStyle != null && app.wheelStyle !== wheelStyleCur) { wheelStyleCur = app.wheelStyle; if (car.ready) mountWheelStyle(wheelStyleCur); }
     if (app.neon !== undefined && app.neon !== look.neon) { look.neon = app.neon; buildNeon(app.neon); }
   };
   car.setPaint = (hex) => { curColor = hex; applyColor(); };
@@ -464,6 +693,7 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
   car.dispose = () => {
     if (car.__disposed) return;
     car.__disposed = true;
+    try { clearMountedWheels(); } catch (e) {}
     // source geometry/textures stay cached in the GLTF cache; dispose only per-instance cloned materials and own textures
     group.traverse((o) => {
       if (o.material) {
@@ -518,6 +748,7 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
     const norm = new THREE.Group();
     norm.add(inst);
     inst.rotation.y = def ? def.yaw : 0;
+    if (def && def.yLift) inst.position.y += def.yLift;   // v11: lift models whose lowest vertex dips under y=0
     norm.updateMatrixWorld(true);
     let box = new THREE.Box3().setFromObject(norm);
     let size = box.getSize(new THREE.Vector3());
@@ -543,8 +774,11 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
     shadow.scale.set(size.x * 1.32, 1, size.z * 1.16);
 
     // wheel rigging (group-local box; rigging preserves every wheel mesh's exact world position)
+    try { car.splitWheels = splitMergedWheels(inst, group, box); } catch (e) { car.splitWheels = -1; window.__splitErr = String(e && e.stack || e); }
     try { car.wheels = setupWheels(inst, group, box); } catch (e) { car.wheels = []; }
-    RIG_REPORT[modelKey] = { wheels: car.wheels.length, front: car.wheels.filter((w) => w.isFront).length, quads: car.wheels.map((w) => w.quad).join(''), size: size.toArray().map((n) => Math.round(n * 100) / 100), wheelsNodes: car.wheels.map((w) => w.spin ? w.spin.children.length : 0), maxDelta: Math.round((setupWheels.lastMaxDelta || 0) * 100000) / 100000 };
+    // v11: mount the selected real OEM wheel pack (if any) once the pivots exist
+    if (wheelStyleCur && wheelStyleCur !== 'stock') mountWheelStyle(wheelStyleCur);
+    RIG_REPORT[modelKey] = { split: car.splitWheels, wheels: car.wheels.length, front: car.wheels.filter((w) => w.isFront).length, quads: car.wheels.map((w) => w.quad).join(''), size: size.toArray().map((n) => Math.round(n * 100) / 100), wheelsNodes: car.wheels.map((w) => w.spin ? w.spin.children.length : 0), maxDelta: Math.round((setupWheels.lastMaxDelta || 0) * 100000) / 100000 };
     if (!car.wheels.length) {
       // some models parent wheel meshes under nodes not caught by name: try a looser material-only pass already included above
     }

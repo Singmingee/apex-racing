@@ -1,7 +1,9 @@
 // Procedural scenery / lighting / sky for each racing mode and v9 map theme.
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=11';
-import { getCarEnvMap } from './car.js?v=11';
+import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=12';
+import { getCarEnvMap } from './car.js?v=12';
 
 const DS = 2.0;
 
@@ -350,14 +352,16 @@ function closedRibbon(track, latA, latB, y, material, uvLen) {
   const uv = new Float32Array((n + 1) * 2 * 2);
   const idx = [];
   const tmp = {};
+  const hasEy = !!track.elevY;
   for (let i = 0; i <= n; i++) {
     const ii = i % n;
+    const ey = hasEy ? track.elevY[ii] : 0;
     const a = track.at(ii, latA, tmp);
     const ax = a.x, az = a.z;
     const b = track.at(ii, latB, tmp);
     const o = i * 6;
-    pos[o] = ax; pos[o + 1] = y; pos[o + 2] = az;
-    pos[o + 3] = b.x; pos[o + 4] = y; pos[o + 5] = b.z;
+    pos[o] = ax; pos[o + 1] = y + ey; pos[o + 2] = az;
+    pos[o + 3] = b.x; pos[o + 4] = y + ey; pos[o + 5] = b.z;
     uv[i * 4] = 0; uv[i * 4 + 1] = (i * DS) / uvLen;
     uv[i * 4 + 2] = 1; uv[i * 4 + 3] = (i * DS) / uvLen;
   }
@@ -380,14 +384,16 @@ function segmentedRibbon(track, latA, latB, y, material, uvLen, pred) {
   const pos = [], uv = [], idx = [];
   const tmp = {};
   let v = 0;
+  const hasEy = !!track.elevY;
   for (let i = 0; i < n; i++) {
     if (!pred(i)) continue;
     const i2 = (i + 1) % n;
+    const e0 = hasEy ? track.elevY[i] : 0, e1 = hasEy ? track.elevY[i2] : 0;
     const a = track.at(i, latA, tmp); const ax = a.x, az = a.z;
     const b = track.at(i, latB, tmp); const bx = b.x, bz = b.z;
     const c = track.at(i2, latA, tmp); const cx = c.x, cz = c.z;
     const d = track.at(i2, latB, tmp); const dx = d.x, dz = d.z;
-    pos.push(ax, y, az, bx, y, bz, cx, y, cz, dx, y, dz);
+    pos.push(ax, y + e0, az, bx, y + e0, bz, cx, y + e1, cz, dx, y + e1, dz);
     const u0 = (i * DS) / uvLen, u1 = ((i + 1) * DS) / uvLen;
     uv.push(0, u0, 1, u0, 0, u1, 1, u1);
     idx.push(v, v + 3, v + 1, v, v + 2, v + 3);
@@ -408,12 +414,14 @@ function verticalRibbon(track, lat, y0, y1, material, uvLen, pred) {
   const pos = [], uv = [], idx = [];
   const tmp = {};
   let v = 0;
+  const hasEy = !!track.elevY;
   for (let i = 0; i < n; i++) {
     if (pred && !pred(i)) continue;
     const i2 = (i + 1) % n;
+    const e0 = hasEy ? track.elevY[i] : 0, e1 = hasEy ? track.elevY[i2] : 0;
     const a = track.at(i, lat, tmp); const ax = a.x, az = a.z;
     const c = track.at(i2, lat, tmp); const cx = c.x, cz = c.z;
-    pos.push(ax, y0, az, ax, y1, az, cx, y0, cz, cx, y1, cz);
+    pos.push(ax, y0 + e0, az, ax, y1 + e0, az, cx, y0 + e1, cz, cx, y1 + e1, cz);
     // u runs along the track, v runs up the wall
     const u0 = (i * DS) / uvLen, u1 = ((i + 1) * DS) / uvLen;
     uv.push(u0, 0, u0, 1, u1, 0, u1, 1);
@@ -431,6 +439,110 @@ function verticalRibbon(track, lat, y0, y1, material, uvLen, pred) {
 }
 
 // ---------------------------------------------------------------------------
+// v11 — Nürburgring Nordschleife world: the real 20.7 km circuit mesh (meshopt GLB) + Nürburgring dusk light
+// ---------------------------------------------------------------------------
+const nordGlbCache = { gltf: null, loading: null };
+function loadNordGlb() {
+  if (nordGlbCache.gltf) return Promise.resolve(nordGlbCache.gltf);
+  if (nordGlbCache.loading) return nordGlbCache.loading;
+  nordGlbCache.loading = new Promise((resolve, reject) => {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load('assets/models/env/nordschleife.glb', (gltf) => { nordGlbCache.gltf = gltf; resolve(gltf); }, undefined, (e) => { nordGlbCache.loading = null; reject(e); });
+  });
+  return nordGlbCache.loading;
+}
+function buildNordWorld(scene, track, mode) {
+  const group = new THREE.Group();
+  scene.fog = new THREE.Fog(0x1a2636, 160, 2200);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { cTop: { value: new THREE.Color(0x0a1a38) }, cMid: { value: new THREE.Color(0x7a6b76) }, cBot: { value: new THREE.Color(0x121821) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot; varying vec3 vP; void main(){ float t = normalize(vP).y; vec3 c = t > 0.0 ? mix(cMid, cTop, pow(clamp(t,0.0,1.0), 0.55)) : mix(cMid, cBot, clamp(-t*4.0,0.0,1.0)); gl_FragColor = vec4(c, 1.0); }',
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 12), skyMat);
+  sky.frustumCulled = false; group.add(sky);
+  const hemi = new THREE.HemisphereLight(0xa9c2e8, 0x263326, 1.9); group.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffd6a8, 1.9); sun.position.set(-1400, 700, 900); group.add(sun);
+  const amb = new THREE.AmbientLight(0x3a4a60, 0.55); group.add(amb);
+  // distant hills silhouette ring so the horizon is never empty while the GLB streams in
+  const hillMat = new THREE.MeshBasicMaterial({ color: 0x18271f, side: THREE.BackSide, fog: false });
+  const hills = new THREE.Mesh(new THREE.CylinderGeometry(3600, 3600, 520, 48, 1, true), hillMat);
+  hills.position.y = 90; group.add(hills);
+  let loaded = null;
+  loadNordGlb().then((gltf) => {
+    const inst = gltf.scene.clone(true);
+    inst.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = true;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) {
+        if (!m) continue;
+        if (m.isMeshStandardMaterial || m.isMeshPhongMaterial) {
+          m.envMap = null; m.metalness = Math.min(m.metalness ?? 0, 0.25); m.roughness = Math.max(m.roughness ?? 1, 0.72);
+          m.needsUpdate = true;
+        }
+      }
+    });
+    loaded = inst; group.add(inst);
+    // v11: our centreline elevation is real altitude (m above sea level, ~285m at the start), while the GLB mesh is
+    // authored around its own local datum. Raycast the GLB terrain at the start/finish line and shift the mesh so the
+    // visual road surface lines up exactly with the physics elevation profile (car & chase camera ride on top of it).
+    try {
+      inst.updateMatrixWorld(true);
+      const rc = new THREE.Raycaster();
+      const x0 = track.x[0], z0 = track.z[0];
+      let by = null;
+      for (const dx of [0, 4, -4, 8, -8, 14, -14]) {
+        for (const dz of [0, 4, -4, 8, -8, 14, -14]) {
+          rc.set(new THREE.Vector3(x0 + dx, 4000, z0 + dz), new THREE.Vector3(0, -1, 0));
+          const hits = rc.intersectObject(inst, true);
+          if (hits && hits.length) { by = hits[0].point.y; break; }
+        }
+        if (by != null) break;
+      }
+      const e0 = track.elevAt ? track.elevAt(0) : 0;
+      if (by != null && isFinite(by)) {
+        inst.position.y += (e0 - by);
+        // also keep a debug hook for QA / diagnostics
+        const bb = new THREE.Box3().setFromObject(inst);
+        window.__nordDbg = { glbStartY: Math.round(by * 10) / 10, elev0: Math.round(e0 * 10) / 10, shift: Math.round((e0 - by) * 10) / 10, minY: Math.round(bb.min.y), maxY: Math.round(bb.max.y) };
+        // QA probe: which lat offset at s=120 / 400 hits asphalt-ish material?
+        try {
+          const probe = {};
+          for (const sQ of [120, 400, 900]) {
+            const pt = track.pointAt(sQ, 0, {});
+            const y0 = (track.elevAt ? track.elevAt(sQ) : 0) + 40;
+            const row = [];
+            for (let lat = -6; lat <= 6; lat += 2) {
+              const q = track.pointAt(sQ, lat, {});
+              rc.set(new THREE.Vector3(q.x, y0 + 200, q.z), new THREE.Vector3(0, -1, 0));
+              const hs = rc.intersectObject(inst, true);
+              row.push(hs.length ? (hs[0].object.material && hs[0].object.material.name || '?') + '@' + Math.round((hs[0].point.y - y0 + 40) * 10) / 10 : 'none');
+            }
+            probe[sQ] = row;
+          }
+          window.__nordProbe = probe;
+        } catch (e) {}
+      }
+    } catch (e) { /* raycast alignment is best-effort */ }
+  }).catch((e) => { console.warn('[world] nordschleife glb failed', e); });
+  scene.add(group);
+  return {
+    mode, theme: 'nord', group, hero: true,
+    setGantry(n) {},
+    update(dt, elapsed, camPos) {},
+    dispose() {
+      scene.remove(group);
+      group.traverse((o) => { if (o.geometry && o !== sky && o !== hills && !(loaded && loaded.getObjectById && false)) { /* cached gltf geometry kept alive for reuse */ } if (o.material && o.material !== skyMat && o.material !== hillMat && o.material && !(o.material && o.material.userData && o.material.userData.__glbCache)) { /* shared glb mats kept alive */ } });
+      sky.geometry.dispose(); skyMat.dispose(); hillMat.dispose(); hills.geometry.dispose();
+      scene.fog = null;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Main world builder
 // ---------------------------------------------------------------------------
 export function buildWorld(scene, track, mode, opts = {}) {
@@ -438,7 +550,10 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const disposables = [];
   const trackD = (o) => { disposables.push(o); return o; };
   const add = (m) => { group.add(m); return m; };
-  const theme = opts.theme || track.theme || ({ drift: 'touge', f1: 'apexgp', street: 'rain' }[mode]) || 'touge';
+  const rawTheme = opts.theme || track.theme || ({ drift: 'touge', f1: 'apexgp', street: 'rain' }[mode]) || 'touge';
+  if (rawTheme === 'nord') return buildNordWorld(scene, track, mode);
+  const isMetro = rawTheme === 'metro';
+  const theme = isMetro ? 'rain' : rawTheme;
   const rnd = mulberry32(theme.length * 733 + 17);
   const half = track.halfWidth;
   const tmp = {};
@@ -2065,6 +2180,81 @@ export function buildWorld(scene, track, mode, opts = {}) {
       pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.04, L * 0.3);
       g.add(pool);
       add(g);
+    }
+  }
+
+  // ---------------- v11 elevation: expressway support pillars + vertical-city skyline -------------
+  if (track.elevY) {
+    const pilMat = trackD(new THREE.MeshLambertMaterial({ color: isMetro ? 0x3a4252 : 0x2a303c }));
+    const pilGeo = trackD(new THREE.BoxGeometry(1, 1, 1));
+    const capMat = trackD(new THREE.MeshBasicMaterial({ color: isMetro ? 0x2ad8ff : 0xffb14a, transparent: true, opacity: 0.55 }));
+    for (let i = 0; i < track.n; i += 14) {
+      const ey = track.elevY[i];
+      if (ey > 1.6) {
+        for (const side of [-1, 1]) {
+          const p = track.at(i, side * (half - 0.6), {});
+          const h = ey + 0.6;
+          const pil = new THREE.Mesh(pilGeo, pilMat);
+          pil.scale.set(1.1, h, 1.1);
+          pil.position.set(p.x, h / 2 - 0.55, p.z);
+          add(pil);
+        }
+        // glowing edge strip under the deck lip
+        const p0 = track.at(i, half + 0.25, {}), p1 = track.at(Math.min(track.n - 1, i + 14), half + 0.25, {});
+        const len = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+        if (len > 1) {
+          const cx = (p0.x + p1.x) / 2, cz = (p0.z + p1.z) / 2;
+          const rot = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+          for (const side of [-1, 1]) {
+            const pm = track.at(i, side * (half + 0.3), {}), pm2 = track.at(Math.min(track.n - 1, i + 14), side * (half + 0.3), {});
+            const l2 = Math.hypot(pm2.x - pm.x, pm2.z - pm.z);
+            const st = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.14, 0.22, l2)), capMat);
+            st.position.set((pm.x + pm2.x) / 2, (track.elevY[i] + track.elevY[Math.min(track.n - 1, i + 14)]) / 2 - 0.35, (pm.z + pm2.z) / 2);
+            st.rotation.y = Math.atan2(pm2.x - pm.x, pm2.z - pm.z);
+            add(st);
+          }
+        }
+      }
+    }
+    // vertical city: dense illuminated skyline towers flanking the elevated expressway
+    if (isMetro) {
+      const towerTex = trackD(canvasTex(128, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, w, h);
+        const r2 = mulberry32(911);
+        for (let y = 8; y < h - 8; y += 12) for (let x = 6; x < w - 8; x += 14) {
+          const lit = r2() < 0.55;
+          ctx.fillStyle = lit ? (r2() < 0.35 ? '#ffd58a' : '#8fe4ff') : '#131c2c';
+          ctx.globalAlpha = lit ? 0.55 + r2() * 0.4 : 0.85;
+          ctx.fillRect(x, y, 8, 7);
+        }
+        ctx.globalAlpha = 1;
+      }, { repeat: [1, 1] }));
+      const towerMats = [
+        trackD(new THREE.MeshLambertMaterial({ color: 0x1a2232, map: towerTex, emissive: 0x2a3550, emissiveMap: towerTex, emissiveIntensity: 0.85 })),
+        trackD(new THREE.MeshLambertMaterial({ color: 0x241c2e, map: towerTex, emissive: 0x402a55, emissiveMap: towerTex, emissiveIntensity: 0.85 })),
+      ];
+      const bg = trackD(new THREE.BoxGeometry(1, 1, 1));
+      const tr = mulberry32(4711);
+      for (let i = 0; i < track.n; i += 22) {
+        for (const side of [-1, 1]) {
+          if (tr() < 0.22) continue;
+          const off = half + 9 + tr() * 26;
+          const p = track.at(i, side * off, {});
+          const w = 10 + tr() * 16, h = 26 + tr() * 68, d = 10 + tr() * 16;
+          const tw = new THREE.Mesh(bg, towerMats[tr() < 0.28 ? 1 : 0]);
+          tw.scale.set(w, h, d);
+          tw.position.set(p.x, h / 2 - 0.5, p.z);
+          tw.rotation.y = p.yaw + (tr() - 0.5) * 0.2;
+          add(tw);
+          if (tr() < 0.4) {
+            const crown = new THREE.Mesh(trackD(new THREE.BoxGeometry(1, 1, 1)), trackD(new THREE.MeshBasicMaterial({ color: tr() < 0.5 ? 0x2ad8ff : 0xff4f8a })));
+            crown.scale.set(w * 0.9, 0.7, d * 0.9);
+            crown.position.set(p.x, h + 0.2, p.z);
+            crown.rotation.y = p.yaw;
+            add(crown);
+          }
+        }
+      }
     }
   }
 

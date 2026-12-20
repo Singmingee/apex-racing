@@ -1,4 +1,8 @@
 // Shared math + canvas texture helpers
+// v11 — iOS / iPadOS detection (iPadOS 13+ Safari reports desktop "MacIntel" UA with maxTouchPoints > 1)
+export const IS_IOS = (typeof navigator !== 'undefined') && ((/iPad|iPhone|iPod/.test(navigator.userAgent || '') && !window.MSStream) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1));
+export const IS_LOW_MEM = IS_IOS || (typeof navigator !== 'undefined' && (navigator.deviceMemory || 8) <= 4);
+
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smoothstep = (a, b, x) => {
