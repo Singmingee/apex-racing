@@ -1,6 +1,6 @@
 // Procedural scenery / lighting / sky for each racing mode.
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=6';
 
 const DS = 2.0;
 
@@ -743,7 +743,7 @@ export function buildWorld(scene, track, mode) {
   // MODE: F1 — grand prix circuit
   // ==========================================================================
   if (mode === 'f1') {
-    // asphalt run-off between kerbs and barriers
+    // tarmac run-off between kerbs and barriers
     const runoffMat = trackD(new THREE.MeshLambertMaterial({ color: 0x48505b }));
     add(closedRibbon(track, -half - 4.45, -half - 1.3, -0.015, runoffMat, 8));
     add(closedRibbon(track, half + 1.3, half + 4.45, -0.015, runoffMat, 8));

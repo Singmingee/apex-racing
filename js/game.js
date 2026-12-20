@@ -1,12 +1,15 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack } from './tracks.js';
-import { buildWorld } from './world.js';
-import { buildCar, disposeCarModel, initCarEnvironment } from './car.js';
-import { RaceAudio } from './audio.js';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js';
-import * as garage from './garage.js';
-import { createShowroom } from './showroom.js';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=6';
+import { buildWorld } from './world.js?v=6';
+import { buildCar, disposeCarModel, initCarEnvironment } from './car.js?v=6';
+import { RaceAudio } from './audio.js?v=6';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js?v=6';
+import * as garage from './garage.js?v=6';
+import { createShowroom } from './showroom.js?v=6';
+import { BgmPlayer } from './bgm.js?v=6';
+import * as cloud from './cloud.js?v=6';
+import * as mp from './multiplayer.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -86,6 +89,10 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
+const APP_VERSION = 6; // keep in sync with version.json (update banner compares the server's version.json against this)
+let bgm = null; // 27-track BGM player (home / race / finish playlists)
+let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
+const multiUI = { open: false, mode: 'drift', isPublic: true, inRoom: false }; // multiplayer modal state
 const state = { screen: 'home', paused: false, autoPaused: false };
 const camLookCur = new THREE.Vector3();
 let fxCanvas, fxCtx, fxDpr = 1;
@@ -118,6 +125,18 @@ const records = {
     const cur = this.get(mode + '.total');
     if (!cur || t < cur) { this.data[mode] = this.data[mode] || {}; this.data[mode].total = t; return true; }
     return false;
+  },
+  // cloud restore (validated + saved)
+  replace(data) {
+    const out = {};
+    for (const m of ['drift', 'f1', 'street']) {
+      const s = data && data[m];
+      if (!s || typeof s !== 'object') continue;
+      out[m] = {};
+      for (const k of ['lap', 'score', 'rank', 'total']) if (Number.isFinite(Number(s[k]))) out[m][k] = Number(s[k]);
+    }
+    this.data = out;
+    this.save();
   },
 };
 
@@ -189,6 +208,11 @@ function onKeyDown(e) {
   if (code === 'Escape') {
     if (!$('settings').classList.contains('hidden')) { closeSettings(); return; }
     togglePause(); return;
+  }
+  if (!$('shop').classList.contains('hidden')) {
+    if (code === 'ArrowLeft') { e.preventDefault(); unlockAudioLite(); shopStep(-1); return; }
+    if (code === 'ArrowRight') { e.preventDefault(); unlockAudioLite(); shopStep(1); return; }
+    if (code === 'Escape') { closeShop(); return; }
   }
   if (code === 'KeyM') { toggleMute(); return; }
   keys.add(code);
@@ -267,6 +291,12 @@ function updateSettingsUI() {
   const muted = audio ? audio.muted : false;
   const s = $('setSound'); if (s) s.textContent = `사운드 · ${muted ? 'OFF' : 'ON'}`;
   const t = $('setTouch'); if (t) t.textContent = `터치 컨트롤 · ${touchUserToggle === null ? '자동' : touchUserToggle ? '켜짐' : '꺼짐'}`;
+  const volEl = $('setBgmVol'), volVal = $('setBgmVal');
+  if (volEl && bgm) {
+    const v = Math.round(bgm.getUserVolume() * 100);
+    volEl.value = String(v);
+    if (volVal) volVal.textContent = v + '%';
+  }
 }
 function openSettings() {
   updateSettingsUI();
@@ -285,20 +315,36 @@ function cycleTouchSetting() {
 // ---------------------------------------------------------------------------
 // Audio, mute, camera, pause
 // ---------------------------------------------------------------------------
+function unlockAudioLite() { if (audio) audio.unlock(); if (bgm) bgm.unlock(); }
 function toggleMute() {
   if (!audio) return;
   audio.unlock();
   audio.setMuted(!audio.muted);
+  if (bgm) { bgm.unlock(); bgm.setMuted(audio.muted); }
   updateMuteButtons();
+}
+function sndIconSVG(muted, size = 15) {
+  return muted
+    ? `<svg class="snd-ico" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="M4 9.4 H8 L13 5.4 V18.6 L8 14.6 H4 Z"/><path class="snd-w" d="M16.4 9.2 L21 14.8 M21 9.2 L16.4 14.8"/></svg>`
+    : `<svg class="snd-ico" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="M4 9.4 H8 L13 5.4 V18.6 L8 14.6 H4 Z"/><path class="snd-w" d="M16.2 9.2 a4.4 4.4 0 0 1 0 5.6 M18.8 6.6 a8.2 8.2 0 0 1 0 10.8"/></svg>`;
+}
+// Speaker icon + explicit ON/OFF label so the mute state is unmistakable (user feedback: "아이콘이 켜져 있는지 꺼져 있는지 모호")
+function paintSndButton(el, muted, label) {
+  if (!el) return;
+  el.classList.add('snd-btn');
+  el.classList.toggle('snd-on', !muted);
+  el.classList.toggle('snd-off', muted);
+  el.classList.toggle('off', muted);
+  el.innerHTML = `${sndIconSVG(muted, 16)}<span class="snd-lbl">${label != null ? label : (muted ? 'OFF' : 'ON')}</span>`;
+  el.setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기');
+  el.title = muted ? '소리 켜기 (M)' : '소리 끄기 (M)';
 }
 function updateMuteButtons() {
   const muted = audio ? audio.muted : false;
-  $('btnMute').textContent = muted ? 'SND×' : 'SND';
-  $('btnMute').classList.toggle('off', muted);
-  $('titleMute').textContent = muted ? '소리 OFF' : '소리 ON';
-  $('pauseMute').textContent = muted ? '소리 OFF' : '소리 ON';
-  const hm = $('homeMute');
-  if (hm) { hm.textContent = muted ? 'SND×' : 'SND'; hm.classList.toggle('off', muted); }
+  paintSndButton($('btnMute'), muted, muted ? 'OFF' : 'ON');
+  paintSndButton($('homeMute'), muted, muted ? 'OFF' : 'ON');
+  const tm = $('titleMute'); if (tm) { tm.textContent = muted ? '소리 OFF' : '소리 ON'; tm.classList.toggle('off', muted); }
+  const pm = $('pauseMute'); if (pm) { pm.textContent = muted ? '소리 OFF' : '소리 ON'; pm.classList.toggle('off', muted); }
   updateSettingsUI();
 }
 const CAM_ORDER = ['bumper', 'hood', 'chase', 'far'];
@@ -386,6 +432,8 @@ function initGL() {
   bumperPool.frustumCulled = false;
   scene.add(bumperPool);
   audio = new RaceAudio();
+  bgm = new BgmPlayer();
+  bgm.setMuted(audio.muted);
   records.load();
   updateMuteButtons();
   // 3D showroom shares this single WebGLRenderer / canvas (one WebGL context for iOS Safari)
@@ -414,6 +462,13 @@ function initGL() {
       gc.addEventListener('pointerup', endDrag);
       gc.addEventListener('pointercancel', endDrag);
       gc.addEventListener('contextmenu', (e) => e.preventDefault());
+      // mouse wheel / trackpad scroll gently turns the turntable (same soft feel as drag)
+      gc.addEventListener('wheel', (e) => {
+        if (state.screen !== 'home' || !showroom) return;
+        e.preventDefault();
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY * 0.65;
+        showroom.dragWheel(d);
+      }, { passive: false });
     }
   } catch (e) { showroom = null; }
 }
@@ -460,7 +515,7 @@ function adaptQuality(dt) {
 // ---------------------------------------------------------------------------
 // Mode building
 // ---------------------------------------------------------------------------
-function buildMode(mode) {
+function buildMode(mode, opts = {}) {
   if (world) { world.dispose(); world = null; }
   if (playerCar) { disposeCar(playerCar); playerCar = null; }
   for (const c of aiCars) disposeCar(c);
@@ -469,19 +524,23 @@ function buildMode(mode) {
   track = buildTrack(TRACK_DEFS[mode]);
   world = buildWorld(scene, track, mode);
   const cfg = MODES[mode];
-  // player car = equipped garage car for this category (spec + tuned cosmetic look)
+  // player car = equipped garage car for this category (spec + tuned cosmetic look + tier body kit)
   const eqDef = garage.getEquippedDef(mode);
   const app = garage.getAppearance(eqDef.id);
   playerCar = buildCar(cfg.carKind, {
     color: app.color, accent: app.accent, wheelColor: app.wheelColor, spoiler: app.spoiler,
     wheelStyle: app.wheelStyle, exhaust: app.exhaust, neon: app.neon, decal: app.decal,
+    tier: app.tier || 0, bodyKit: app.bodyKit || 'stock', carId: app.carId || eqDef.id,
     night: mode !== 'f1', isPlayer: true,
   });
   scene.add(playerCar.group);
-  for (let i = 0; i < cfg.ai.count; i++) {
-    const car = buildCar(cfg.carKind, { color: cfg.ai.colors[i], accent: cfg.ai.accents[i], night: mode !== 'f1' });
-    scene.add(car.group);
-    aiCars.push(car);
+  if (!opts.noAI) {
+    for (let i = 0; i < cfg.ai.count; i++) {
+      const aiDef = garage.carsByCat(mode)[(i + 1) % Math.max(1, garage.carsByCat(mode).length)] || null;
+      const car = buildCar(cfg.carKind, { color: cfg.ai.colors[i], accent: cfg.ai.accents[i], night: mode !== 'f1', carId: aiDef ? aiDef.id : null });
+      scene.add(car.group);
+      aiCars.push(car);
+    }
   }
   document.body.dataset.mode = mode;
   document.body.dataset.gauge = cfg.gauge;
@@ -565,7 +624,12 @@ function placeCarAt(p, s, lat) {
 
 function resetRace(race) {
   const cfg = race.cfg, tr = race.track, p = race.player;
+  const aiCount = race.multi ? 0 : cfg.ai.count;
   race.phase = 'countdown';
+  race.cine = null;
+  race.lightsSeen = 0;
+  race.multiStartAt = race.multi ? (race.multi.startAt || 0) : 0;
+  document.body.classList.remove('cine');
   race.countdownT = 0;
   race.lightsOn = 0;
   race.raceTime = 0;
@@ -586,19 +650,28 @@ function resetRace(race) {
   // player
   Object.assign(p, makePlayer(race));
   const gridLat = Math.min(1.9, tr.halfWidth * 0.34);
-  const gridOff = cfg.ai.count ? 20.5 : 6;
-  placeCarAt(p, mod(-gridOff, tr.L), cfg.ai.count ? -gridLat : 0);
+  let gridOff = aiCount ? 20.5 : 6;
+  let gridLane = aiCount ? -gridLat : 0;
+  if (race.multi) {
+    // multi grid: joinedAt order (host first). Each player gets their own row & side.
+    const players = Object.values(race.multi.players || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0) || String(a.pid).localeCompare(String(b.pid)));
+    const myIdx = Math.max(0, players.findIndex((pl) => pl.pid === race.multi.pid));
+    race.multi.myIdx = myIdx;
+    gridOff = 6 + myIdx * 4.5;
+    gridLane = (myIdx % 2 === 0 ? -1 : 1) * gridLat;
+  }
+  placeCarAt(p, mod(-gridOff, tr.L), gridLane);
   p.totalDist = -gridOff;
   p.gauge = cfg.phys.gaugeStart;
   p.lapsDone = Math.floor(p.totalDist / tr.L);
   // rivals
   race.ai = [];
   race.allCars = [p];
-  if (cfg.ai.count) {
+  if (aiCount) {
     const offs = [4, 9.5, 15];
     const profile = tr.speedProfile(cfg.ai.aLat, cfg.ai.brake, cfg.ai.vmax);
     race.aiProfile = profile;
-    for (let i = 0; i < cfg.ai.count; i++) {
+    for (let i = 0; i < aiCount; i++) {
       const car = aiCars[i];
       const off = offs[i] ?? (15 + i * 5);
       const lat = (i % 2 === 0 ? 1 : -1) * gridLat;
@@ -617,7 +690,23 @@ function resetRace(race) {
       car.setBrake(false); car.setBoost(false); car.setDRS(false);
     }
   }
-  race.totalCars = 1 + race.ai.length;
+  // place remote multiplayer cars on their grid slots
+  if (race.multi && race.remotes) {
+    const players = Object.values(race.multi.players || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0) || String(a.pid).localeCompare(String(b.pid)));
+    for (const rem of race.remotes) {
+      const k = Math.max(0, players.findIndex((pl) => pl.pid === rem.pid));
+      const off = 6 + k * 4.5;
+      const lat = (k % 2 === 0 ? -1 : 1) * gridLat;
+      const pt = tr.pointAt(mod(-off, tr.L), lat, {});
+      const nr = tr.nearest(pt.x, pt.z, null, 0, {});
+      rem.x = rem.tx = pt.x; rem.z = rem.tz = pt.z; rem.yaw = rem.tyaw = pt.yaw; rem.inited = true;
+      rem.s = nr.s; rem.speed = 0; rem.totalDist = -off; rem.finished = false; rem.finishTime = 0; rem.boost = false; rem.steer = 0;
+      rem.car.group.position.set(rem.x, 0, rem.z);
+      rem.car.group.rotation.y = rem.yaw;
+      rem.car.setBrake(false); rem.car.setBoost(false); rem.car.setDRS(false);
+    }
+  }
+  race.totalCars = race.multi ? Math.max(1, Object.keys(race.multi.players || {}).length) : 1 + race.ai.length;
   // visuals
   playerCar.group.position.set(p.x, 0, p.z);
   playerCar.group.rotation.y = p.yaw;
@@ -627,7 +716,7 @@ function resetRace(race) {
   $('hudModeName').textContent = cfg.title;
   $('hudSub').textContent = cfg.sub;
   $('hudLap').textContent = `1/${cfg.laps}`;
-  $('posBox').classList.toggle('hidden', cfg.ai.count === 0);
+  $('posBox').classList.toggle('hidden', race.totalCars <= 1);
   $('gaugeLabel').textContent = cfg.gauge === 'drs' ? 'DRS' : 'BOOST';
   $('progDrs').style.display = cfg.gauge === 'drs' && tr.drsZone ? 'block' : 'none';
   if (cfg.gauge === 'drs' && tr.drsZone) {
@@ -641,6 +730,18 @@ function resetRace(race) {
   updateCamButton(race);
   setupMinimap(race);
   setStartLightsDom(0, false, false);
+  if (race.multi && race.multiStartAt) {
+    // synced start: derive the 5-light countdown from the shared startAt timestamp
+    const CD = mp.COUNTDOWN_SEC;
+    const left = (race.multiStartAt - mp.serverNow()) / 1000;
+    race.countdownT = clamp(CD - left, 0, CD);
+    const t0 = 0.85, stepT = 0.5;
+    const want = race.countdownT < t0 ? 0 : Math.min(5, Math.floor((race.countdownT - t0) / stepT) + 1);
+    race.lightsOn = want;
+    race.lightsSeen = Math.max(race.lightsSeen || 0, want);
+    setStartLightsDom(want, true, false);
+    world.setGantry(want);
+  }
   // snap camera behind the grid
   const f = { x: Math.sin(p.yaw), z: Math.cos(p.yaw) };
   camera.position.set(p.x - f.x * 8, 3, p.z - f.z * 8);
@@ -662,6 +763,8 @@ function setStartLightsDom(n, show, go) {
 // Start / stop modes
 // ---------------------------------------------------------------------------
 function startMode(mode) {
+  if (audio) audio.unlock();
+  if (bgm) bgm.unlock();
   audio && audio.unlock();
   buildMode(mode);
   const cfg = MODES[mode];
@@ -690,6 +793,7 @@ function startMode(mode) {
   document.body.dataset.mode = mode;
   audio.setMode(mode);
   audio.engineOn(true);
+  if (bgm) bgm.setMode('race');
   resetRace(R);
   applyTouchUI();
   handleRotateLock();
@@ -718,12 +822,12 @@ function initAttract() {
 // ---------------------------------------------------------------------------
 // Home / shop / tuning UI (garage economy + 3D showroom)
 // ---------------------------------------------------------------------------
-const ui = { shopTab: 'drift', tuneTab: 'perf' };
+const ui = { shopTab: 'drift', tuneTab: 'perf', shopIndex: 0 };
 
 function refreshCreditsUI() {
   const cr = garage.formatCR(garage.getCR());
   const gem = String(garage.getGEM());
-  for (const [id, v] of [['homeCr', cr], ['homeGem', gem], ['shopCr', cr], ['tuneCr', cr]]) {
+  for (const [id, v] of [['homeCr', cr], ['homeGem', gem], ['shopCr', cr], ['shopGem', gem], ['tuneCr', cr]]) {
     const el = $(id); if (el) el.textContent = v;
   }
 }
@@ -757,7 +861,7 @@ function syncShowroomToGarage() {
 function stepShowcase(dir) {
   const def = garage.cycleShowcase(dir);
   if (!def) return;
-  if (showroom) showroom.setCar(garage.getAppearance(def.id));
+  if (showroom) showroom.setCar(garage.getAppearance(def.id), { animate: true, dir });
   if (audio && audio.unlock) audio.unlock();
 }
 
@@ -767,56 +871,90 @@ function statBar(label, val) {
   return `<div class="sb"><label>${label}</label><div class="sb-track"><i style="width:${pct}%"></i></div><b>${Math.round(val)}</b></div>`;
 }
 
-function renderShop() {
-  const list = $('shopList'); if (!list) return;
-  document.querySelectorAll('#shopTabs .stab').forEach((b) => b.classList.toggle('on', b.dataset.stab === ui.shopTab));
-  const cr = garage.getCR();
-  list.innerHTML = garage.carsByCat(ui.shopTab).map((def) => {
-    const owned = garage.isOwned(def.id);
-    const eq = garage.isEquipped(def.id);
-    const st = garage.getStats(def.id);
-    const r = st.ratings;
-    const cat = garage.CATEGORY_INFO[def.cat];
-    const btn = owned
-      ? (eq ? `<button class="car-btn equipped" data-act="equip" data-car="${def.id}" disabled>장착 중 ✓</button>`
-            : `<button class="car-btn equip" data-act="equip" data-car="${def.id}">장착하기</button>`)
-      : `<button class="car-btn buy ${cr < def.price ? 'poor' : ''}" data-act="buy" data-car="${def.id}">구매 · ${garage.formatCR(def.price)} CR</button>`;
-    return `<article class="car-card ${owned ? 'owned' : 'locked'} ${eq ? 'is-eq' : ''}" data-card="${def.id}">
-      <div class="cc-head">
-        <div class="cc-title">
-          <span class="cc-cat" style="--catc:${cat.color}">${cat.label}</span>
-          <h3>${def.name}</h3>
-          <p>${def.tagline}</p>
-        </div>
-        <div class="cc-pr"><label>PR</label><b>${st.pr}</b></div>
-      </div>
-      <div class="cc-stats">${statBar('TOP SPEED', r.topSpeed)}${statBar('ACCEL', r.accel)}${statBar('GRIP', r.grip)}${statBar('BOOST', r.boost)}</div>
-      <div class="cc-foot">${btn}<span class="cc-state">${owned ? (eq ? '현재 장착' : '보유 중') : `${garage.formatCR(def.price)} CR`}</span></div>
-    </article>`;
-  }).join('');
+function shopDefs() { return garage.carsByCat(ui.shopTab); }
+function shopCurrentDef() {
+  const list = shopDefs(); if (!list.length) return null;
+  ui.shopIndex = ((ui.shopIndex % list.length) + list.length) % list.length;
+  return list[ui.shopIndex];
 }
-
+// Fullscreen showroom dealership: big name + spec card (left) · 3D car centre · arrows · price/action (bottom)
+function renderShop(dir = 0) {
+  if ($('shop').classList.contains('hidden')) return;
+  const list = shopDefs(); if (!list.length) return;
+  const def = shopCurrentDef();
+  const cat = garage.CATEGORY_INFO[def.cat];
+  const st = garage.getStats(def.id);
+  const spec = garage.getCarSpec(def.id);
+  const owned = garage.isOwned(def.id), eq = garage.isEquipped(def.id);
+  const cr = garage.getCR();
+  document.querySelectorAll('#shopTabs .dtab').forEach((b) => b.classList.toggle('on', b.dataset.stab === ui.shopTab));
+  for (const c of ['drift', 'street', 'f1']) { const el = $('cnt_' + c); if (el) el.textContent = garage.carsByCat(c).length; }
+  const tierNames = ['STOCK', 'SPORT', 'PRO', 'HYPER'];
+  const info = $('shopInfo');
+  if (info) info.innerHTML = `
+    <div class="dl-badges"><span class="dl-cat" style="background:${cat.color}">${cat.label}</span><span class="dl-tier ${(def.tier || 0) >= 3 ? 'hyper' : ''}">TIER ${def.tier || 0} · ${tierNames[def.tier || 0] || 'STOCK'}</span>${owned ? `<span class="dl-owned">${eq ? '장착 중' : '보유 중'}</span>` : ''}</div>
+    <h2 class="dl-name">${escHtml(def.name)}</h2>
+    <p class="dl-tag">${escHtml(def.tagline || '')}</p>
+    <div class="dl-spec">
+      <div class="dl-pr-row"><label>PERFORMANCE · PR</label><b>${st.pr}</b></div>
+      <div class="dl-nums">
+        <div class="dl-num"><span>TOP SPEED</span><b>${spec.topKmh}<small>km/h</small></b></div>
+        <div class="dl-num"><span>0-100</span><b>${spec.zeroTo100.toFixed(1)}<small>s</small></b></div>
+      </div>
+      <div class="dl-bar"><label>TOP SPEED</label><div class="track"><i style="width:${clamp(Math.round(spec.topSpeed), 4, 100)}%"></i></div><b>${spec.topSpeed}</b></div>
+      <div class="dl-bar"><label>ACCEL</label><div class="track"><i style="width:${clamp(Math.round(spec.accel), 4, 100)}%"></i></div><b>${spec.accel}</b></div>
+      <div class="dl-bar"><label>GRIP</label><div class="track"><i style="width:${clamp(Math.round(spec.grip), 4, 100)}%"></i></div><b>${spec.grip}</b></div>
+      <div class="dl-bar amber"><label>BOOST</label><div class="track"><i style="width:${clamp(Math.round(spec.boost), 4, 100)}%"></i></div><b>${spec.boost}</b></div>
+    </div>`;
+  const cnt = $('shopCount'); if (cnt) cnt.innerHTML = `<b>${ui.shopIndex + 1}</b> / ${list.length}`;
+  const priceEl = $('shopPrice');
+  if (priceEl) priceEl.innerHTML = owned ? '보유 완료' : `${garage.formatCR(def.price)}<em>CR</em>`;
+  const act = $('shopAction');
+  if (act) {
+    act.classList.remove('equip', 'equipped', 'poor');
+    act.dataset.car = def.id;
+    if (owned && eq) { act.textContent = '장착 중 ✓'; act.disabled = true; act.classList.add('equipped'); }
+    else if (owned) { act.textContent = '장착하기'; act.disabled = false; act.classList.add('equip'); }
+    else if (cr < def.price) { act.textContent = `구매하기 · ${garage.formatCR(def.price)} CR`; act.disabled = false; act.classList.add('poor'); }
+    else { act.textContent = `구매하기 · ${garage.formatCR(def.price)} CR`; act.disabled = false; }
+  }
+  if (showroom) showroom.setCar(garage.getAppearance(def.id), dir ? { animate: true, dir } : {});
+  refreshCreditsUI();
+  updateShowroomShift();
+}
+function shopStep(d) {
+  if ($('shop').classList.contains('hidden')) return;
+  const n = shopDefs().length; if (!n) return;
+  ui.shopIndex = (ui.shopIndex + d + n) % n;
+  renderShop(d);
+}
 function updateShowroomShift() {
   if (!showroom || !showroom.setViewShift) return;
-  const dlg = !$('shop').classList.contains('hidden') ? $('shop') : (!$('tuning').classList.contains('hidden') ? $('tuning') : null);
+  const shopOpen = !$('shop').classList.contains('hidden');
+  const tuneOpen = !$('tuning').classList.contains('hidden');
   let shift = 0;
-  if (dlg) {
-    const dw = dlg.querySelector('.drawer');
+  if (shopOpen) shift = -Math.round(window.innerWidth * 0.05);   // car sits slightly right of the left spec card
+  else if (tuneOpen) {
+    const dw = $('tuning').querySelector('.drawer');
     const w = dw ? dw.getBoundingClientRect().width : 0;
     shift = Math.round(Math.min(w, window.innerWidth * 0.72) / 2);
   }
   showroom.setViewShift(shift);
 }
-function openShop(tab) {
+function openShop(tab, focusCarId) {
   if (tab && garage.CATEGORY_INFO[tab]) ui.shopTab = tab;
   $('tuning').classList.add('hidden');
+  const list = shopDefs();
+  const showcaseDef = garage.getShowcaseDef();
+  const baseId = focusCarId || (showcaseDef && showcaseDef.cat === ui.shopTab ? showcaseDef.id : garage.getEquippedId(ui.shopTab));
+  ui.shopIndex = Math.max(0, list.findIndex((c) => c.id === baseId));
   $('shop').classList.remove('hidden');
-  renderShop();
-  refreshCreditsUI();
-  updateShowroomShift();
+  document.body.classList.add('dealer-open');
+  renderShop(0);
 }
 function closeShop() {
   $('shop').classList.add('hidden');
+  document.body.classList.remove('dealer-open');
   updateShowroomShift();
   syncShowroomToGarage();
 }
@@ -900,6 +1038,7 @@ function openTuning(tab) {
   if (tab) ui.tuneTab = tab;
   const def = garage.getShowcaseDef(); if (!def) return;
   $('shop').classList.add('hidden');
+  document.body.classList.remove('dealer-open');
   $('tuning').classList.remove('hidden');
   if (showroom) showroom.setCar(garage.getAppearance(def.id));
   renderTuning();
@@ -943,6 +1082,14 @@ function setupAttractScreen(screen) {
   $('settings').classList.add('hidden');
   $('shop').classList.add('hidden');
   $('tuning').classList.add('hidden');
+  if ($('account')) $('account').classList.add('hidden');
+  if ($('multi')) $('multi').classList.add('hidden');
+  if ($('ranking')) $('ranking').classList.add('hidden');
+  rankUI.modal = false;
+  document.body.classList.remove('dealer-open');
+  mp.stopRoomListPoll();
+  multiUI.open = false;
+  document.body.classList.remove('cine');
   $('home').classList.toggle('hidden', state.screen !== 'home');
   $('title').classList.toggle('hidden', state.screen !== 'title');
   document.body.classList.remove('is-touch', 'kb-active');
@@ -956,10 +1103,11 @@ function setupAttractScreen(screen) {
   if (bumperPool) bumperPool.visible = false;
   audio.setMode('drift');
   audio.engineOn(true);
+  if (bgm) bgm.setMode('home');
   updateMuteButtons();
 }
 
-function setupHome() { setupAttractScreen('home'); }
+function setupHome() { setupAttractScreen('home'); refreshHomeRank(true); }
 function setupTitle() { setupAttractScreen('title'); }
 
 // ---------------------------------------------------------------------------
@@ -1217,6 +1365,11 @@ function postPlayer(race, dt, inp) {
   for (const ai of race.ai) {
     if (ai.finished || ai.totalDist > p.totalDist) rank++;
   }
+  if (race.multi && race.remotes) {
+    for (const rem of race.remotes) {
+      if (rem.finished || (rem.totalDist || 0) > p.totalDist) rank++;
+    }
+  }
   p.rank = rank;
 }
 
@@ -1347,7 +1500,12 @@ function updateAI(race, dt) {
 // ---------------------------------------------------------------------------
 function updateRaceFlow(race, dt) {
   if (race.phase === 'countdown') {
-    race.countdownT += dt;
+    if (race.multi && race.multiStartAt) {
+      // synced start: everyone's 5 lights turn on/off against the shared startAt timestamp
+      race.countdownT = mp.COUNTDOWN_SEC - (race.multiStartAt - mp.serverNow()) / 1000;
+    } else {
+      race.countdownT += dt;
+    }
     const t0 = 0.85, stepT = 0.5;
     const want = Math.min(5, Math.max(0, Math.floor((race.countdownT - t0) / stepT) + 1));
     if (race.countdownT < t0) {
@@ -1356,6 +1514,7 @@ function updateRaceFlow(race, dt) {
     } else if (race.countdownT < t0 + 5 * stepT) {
       if (want > race.lightsOn) {
         race.lightsOn = want;
+        race.lightsSeen = Math.max(race.lightsSeen || 0, want);
         setStartLightsDom(race.lightsOn, true, false);
         world.setGantry(race.lightsOn);
         audio.countBeep();
@@ -1395,47 +1554,160 @@ function finishRace(race) {
   world.setGantry(0);
   audio.engineOn(true);
   audio.finishBeep();
+  if (bgm) bgm.setMode('finish');
+  // cinematic ending: the car keeps cruising on autopilot with an orbiting camera
+  race.cine = { t: 0 };
+  document.body.classList.add('cine');
   const total = race.raceTime;
   const laps = race.lapTimes.slice();
   const sessionBest = laps.length ? Math.min(...laps) : total;
-  const rank = p.rank;
-  const res = { mode: race.mode, total, laps, sessionBest, rank, totalCars: race.totalCars, driftScore: p.bankedScore, maxCombo: p.bestCombo, topKmh: p.topKmh, newFlags: {} };
+  const res = { mode: race.mode, total, laps, sessionBest, rank: p.rank, totalCars: race.totalCars, driftScore: p.bankedScore, maxCombo: p.bestCombo, topKmh: p.topKmh, newFlags: {} };
+  if (race.multi) {
+    // finish place is decided by the server (report order) so every client shows identical standings
+    const roomRes = (race.multi.room && race.multi.room.results) || {};
+    res.rank = Math.max(1, Object.keys(roomRes).filter((k) => k !== race.multi.pid).length + 1);
+    race.result = res;
+    mp.reportFinish({ name: getDriverName(), finishTime: res.total, carId: race.carDef ? race.carDef.id : null, carName: race.carDef ? race.carDef.name : '' })
+      .catch(() => null)
+      .then((rec) => {
+        if (rec && rec.place) { res.rank = Number(rec.place) || res.rank; p.rank = res.rank; }
+        if (race.result === res) finalizeRace(race, res, true);
+      });
+    return;
+  }
+  finalizeRace(race, res, false);
+}
+
+// Shared tail of finishRace: standings -> records -> rewards -> results panel.
+function finalizeRace(race, res, isMulti) {
+  const p = race.player;
+  res.standings = buildStandings(race, res);
+  const mine = res.standings.find((s) => s.me);
+  if (mine) { res.rank = mine.place; p.rank = mine.place; }
+  const rank = res.rank;
   // persist records
   let saved = false;
-  if (records.setBestLap(race.mode, sessionBest)) { res.newFlags.lap = true; saved = true; }
+  if (records.setBestLap(race.mode, res.sessionBest)) { res.newFlags.lap = true; saved = true; }
   if (race.mode === 'drift') {
     if (records.setBestScore(race.mode, p.bankedScore)) { res.newFlags.score = true; saved = true; }
   } else {
     if (records.setBestRank(race.mode, rank)) { res.newFlags.rank = true; saved = true; }
-    if (records.setBestTotal(race.mode, total)) { res.newFlags.total = true; saved = true; }
+    if (records.setBestTotal(race.mode, res.total)) { res.newFlags.total = true; saved = true; }
   }
   if (saved) records.save();
   res.saved = saved;
   // CR / GEM rewards (garage economy)
   res.reward = garage.grantReward(race.mode, res);
+  if (isMulti) {
+    const bonus = garage.grantMultiBonus(rank);
+    res.multiBonus = bonus;
+    res.reward.cr += bonus.cr;
+    res.reward.lines.push({ label: bonus.label, cr: bonus.cr });
+  }
   race.result = res;
+  try { cloud.pushRecords(records.data); } catch (e) {}
   showResults(race);
   refreshTitleRecords();
   refreshHomeBest();
   applyTouchUI();
 }
 
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function getDriverName() { return cloud.getNick() || mp.getRacerName(); }
+function getMyDisplayName(race) { return cloud.getNick() || (race && race.multi ? mp.getRacerName() : 'YOU'); }
+
+// Full finishing order for both single (player + AI rivals) and friend rooms (all connected drivers).
+function buildStandings(race, res) {
+  const L = race.track.L, totalLaps = race.totalLaps;
+  const rows = [];
+  if (race.multi) {
+    const room = (race.multi.room) || {};
+    const players = room.players || {};
+    const results = room.results || {};
+    const live = room.live || {};
+    const myPid = race.multi.pid;
+    for (const [pid, pl] of Object.entries(players)) {
+      if (!pl || !pl.pid) continue;
+      const isMe = pid === myPid;
+      let finished = false, time = 0, dist = 0, placeHint = 0;
+      const rr = results[pid];
+      if (rr && rr.place) placeHint = Number(rr.place) || 0;
+      if (isMe) {
+        finished = true; time = res.total; dist = Math.max(race.player.totalDist, totalLaps * L + 0.01);
+        if (!placeHint) placeHint = res.rank || 0;
+      } else {
+        const rem = race.remotes ? race.remotes.find((x) => x.pid === pid) : null;
+        if (rr) { finished = true; time = Number(rr.finishTime) || 0; dist = totalLaps * L + 0.01; }
+        else if (rem) { finished = !!rem.finished; time = rem.finishTime || 0; dist = Number(rem.totalDist) || 0; }
+        else if (live[pid]) { finished = !!live[pid].finished; dist = Number(live[pid].d) || 0; }
+      }
+      rows.push({ name: pl.name || 'RACER', carName: pl.carName || '', me: isMe, finished, time, dist, placeHint, place: 0 });
+    }
+  } else {
+    const meName = getMyDisplayName(race);
+    for (const c of race.allCars) {
+      if (c === race.player) {
+        rows.push({ name: meName, carName: race.carDef ? race.carDef.name : '', me: true, finished: true, time: res.total, dist: Math.max(c.totalDist, totalLaps * L + 0.01), place: 0 });
+      } else {
+        rows.push({ name: c.name || 'RIVAL', carName: '', me: false, finished: !!c.finished, time: c.finishTime || 0, dist: Number(c.totalDist) || 0, place: 0 });
+      }
+    }
+  }
+  rows.sort((a, b) => {
+    if (a.finished !== b.finished) return a.finished ? -1 : 1;
+    if (a.finished) {
+      if (a.placeHint && b.placeHint && a.placeHint !== b.placeHint) return a.placeHint - b.placeHint;
+      return (a.time || 1e9) - (b.time || 1e9) || ((a.placeHint || 0) - (b.placeHint || 0));
+    }
+    return (b.dist || 0) - (a.dist || 0);
+  });
+  rows.forEach((r, i) => { r.place = (r.finished && r.placeHint) ? r.placeHint : (i + 1); });
+  return rows;
+}
+
+function renderResultsStandings(race) {
+  const res = race.result; if (!res) return;
+  const standings = res.standings || [];
+  const el = $('resStandings'); if (!el) return;
+  const totalLaps = race.totalLaps, L = race.track.L;
+  el.innerHTML = standings.map((s) => {
+    let right;
+    if (s.finished) right = fmtTime(s.time);
+    else right = `+${Math.max(0, Math.round(totalLaps * L - (s.dist || 0)))}m`;
+    return `<div class="res-standing ${s.me ? 'me' : ''} ${s.place === 1 ? 'first' : ''}" data-place="${s.place}">
+      <span class="rs-place">${s.place}</span>
+      <span class="rs-name">${escHtml(s.name)}${s.me ? '<em>ME</em>' : ''}${s.carName ? `<small>${escHtml(s.carName)}</small>` : ''}</span>
+      <b class="rs-time">${right}</b>
+    </div>`;
+  }).join('');
+}
+
 function showResults(race) {
   const res = race.result, cfg = race.cfg;
-  $('resKicker').textContent = `${cfg.title} · ${cfg.sub} · RACE COMPLETE`;
-  $('resTitle').textContent = 'FINISH!';
+  const standings = res.standings && res.standings.length ? res.standings : buildStandings(race, res);
+  res.standings = standings;
+  const winner = standings[0] || { name: '—', carName: '', me: false, finished: false, time: 0 };
+  $('resKicker').textContent = race.multi ? 'MULTI · FRIEND ROOM · RACE COMPLETE' : `${cfg.title} · ${cfg.sub} · RACE COMPLETE`;
+  $('resTitle').textContent = res.rank === 1 ? 'WINNER!' : 'FINISH!';
+  const wb = $('resWinner');
+  if (wb) wb.classList.toggle('mine', !!winner.me);
+  const wn = $('resWinnerName'); if (wn) wn.textContent = winner.name + (winner.carName ? ` · ${winner.carName}` : '');
+  const ws = $('resWinnerSub'); if (ws) ws.textContent = winner.finished ? `1위 우승 · ${fmtTime(winner.time)}` : '1위 우승';
   const rankEl = $('resRank');
+  if (race.mode === 'drift' && !race.multi) rankEl.textContent = `${Math.round(res.driftScore).toLocaleString('en-US')} PTS`;
+  else rankEl.textContent = `${res.rank}위 / ${standings.length}`;
+  renderResultsStandings(race);
   const rows = [];
   if (race.mode === 'drift') {
-    rankEl.textContent = `${Math.round(res.driftScore).toLocaleString('en-US')} PTS`;
     rows.push(['TOTAL TIME', fmtTime(res.total)]);
     rows.push(['BEST LAP', fmtTime(res.sessionBest)]);
     rows.push(['MAX COMBO', `x${res.maxCombo}`]);
     rows.push(['DRIFT SCORE', Math.round(res.driftScore).toLocaleString('en-US')]);
     res.laps.forEach((t, i) => rows.push([`LAP ${i + 1}`, fmtTime(t)]));
   } else {
-    const ord = ['', '1위', '2위', '3위', '4위'];
-    rankEl.textContent = `${ord[res.rank] || res.rank + '위'} / ${res.totalCars}`;
     rows.push(['TOTAL TIME', fmtTime(res.total)]);
     rows.push(['BEST LAP', fmtTime(res.sessionBest)]);
     rows.push(['TOP SPEED', `${Math.round(res.topKmh)} km/h`]);
@@ -1449,7 +1721,7 @@ function showResults(race) {
   if (rcEl) rcEl.textContent = `+${garage.formatCR(rw.cr)}`;
   if (rgEl) rgEl.textContent = `+${rw.gem}`;
   const rlEl = $('resRewardLines');
-  if (rlEl) rlEl.innerHTML = rw.lines.map((l) => `<span class="rw-line"><i>${l.label}</i><b>+${garage.formatCR(l.cr)} CR</b></span>`).join('');
+  if (rlEl) rlEl.innerHTML = rw.lines.map((l) => `<span class="rw-line"><i>${escHtml(l.label)}</i><b>+${garage.formatCR(l.cr)} CR</b></span>`).join('');
   const rtEl = $('resTotal');
   if (rtEl) rtEl.textContent = `보유: ${garage.formatCR(garage.getCR())} CR · ${garage.getGEM()} GEM`;
   const flags = res.newFlags;
@@ -1463,6 +1735,10 @@ function showResults(race) {
     rec.textContent = `★ NEW RECORD — ${parts.join(' · ')}`;
     rec.classList.remove('hidden');
   } else rec.classList.add('hidden');
+  // buttons: single = 한 판 더 하기 / 모드 선택 / 홈으로 가기 · multi = 방으로 돌아가기 / 홈으로 가기
+  $('resRoom').classList.toggle('hidden', !race.multi);
+  $('resRetry').classList.toggle('hidden', !!race.multi);
+  $('resQuit').classList.toggle('hidden', !!race.multi);
   $('results').classList.remove('hidden');
   $('touch').classList.add('hidden');
 }
@@ -1472,6 +1748,7 @@ function showResults(race) {
 // ---------------------------------------------------------------------------
 function updateCamera(race, dt) {
   const p = race.player, cfg = race.cfg;
+  if (race.phase === 'finished' && race.cine) { updateCineCamera(race, dt); return; }
   if (race.qaCam) {
     // QA orbit camera: az = 0 looks from the front (+z), az = PI from behind
     const c = race.qaCam;
@@ -1675,6 +1952,13 @@ function drawMinimap(race) {
     ctx.fill();
     ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke();
   }
+  // multiplayer friends (cyan dots)
+  for (const rem of race.remotes || []) {
+    const x = m.ox + rem.x * m.sc, y = m.oy + rem.z * m.sc;
+    ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#8fe9ff'; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke();
+  }
   // player arrow
   const px = m.ox + p.x * m.sc, py = m.oy + p.z * m.sc;
   const dx = Math.sin(p.yaw), dy = Math.cos(p.yaw);
@@ -1740,7 +2024,7 @@ function updateHUD(race, dt) {
 
   const lapNum = clamp(Math.floor(Math.max(0, p.totalDist) / tr.L) + 1, 1, race.totalLaps);
   setText('hudLap', `${lapNum}/${race.totalLaps}`);
-  if (cfg.ai.count) setText('hudPos', `${p.rank}/${race.totalCars}`);
+  if (race.totalCars > 1) setText('hudPos', `${p.rank}/${race.totalCars}`);
 
   const pct = clamp(mod(p.totalDist, tr.L) / tr.L, 0, 1);
   const pctS = pct.toFixed(4);
@@ -1779,18 +2063,232 @@ function updateHUD(race, dt) {
 // ---------------------------------------------------------------------------
 // Main update
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Finish cinematic: autopilot cruise + smooth orbiting chase camera
+// ---------------------------------------------------------------------------
+function updateCinematic(race, dt) {
+  const p = race.player, tr = race.track, cfg = race.cfg;
+  race.cine.t += dt;
+  const idx = Math.floor(mod(p.s / tr.ds, tr.n));
+  let target = Math.min(tr.speedProfile(34, 22, 54)[idx] ?? 36, 46);
+  target = Math.max(22, target * 0.82);
+  p.speed += clamp(target - p.speed, -18 * dt, 14 * dt);
+  const aheadIdx = Math.floor(mod((p.s + 12) / tr.ds, tr.n));
+  const kA = tr.kappa[aheadIdx];
+  const targetLat = clamp(kA * 46, -3.0, 3.0) * 0.7;
+  p.lat = damp(p.lat, targetLat, 1.6, dt);
+  const pt = tr.pointAt(p.s, p.lat, tmpP);
+  const ds = p.speed * dt;
+  p.s = mod(p.s + ds, tr.L);
+  p.totalDist += ds;
+  p.idx = Math.floor(mod(p.s / tr.ds, tr.n));
+  const slipVis = clamp(kA * 30, -0.38, 0.38);
+  p.x = pt.x; p.z = pt.z;
+  p.yaw = pt.yaw + slipVis * 0.55;
+  p.vx = Math.sin(pt.yaw) * p.speed; p.vz = Math.cos(pt.yaw) * p.speed;
+  p.vLat = p.speed * Math.sin(slipVis); p.vLong = p.speed;
+  p.steer = clamp(-kA * 18, -1, 1);
+  p.drifting = Math.abs(slipVis) > 0.16;
+  p.kmh = p.speed * 3.6;
+  p.gear = clamp(Math.floor(p.speed / 11) + 1, 1, cfg.phys.gearCount);
+  p.rpm = clamp(0.45 + 0.3 * Math.sin(race.cine.t * 2.6) + p.speed / 140, 0.2, 1);
+  p.gauge = Math.min(1, (p.gauge || 0) + 0.08 * dt);
+  // tyre smoke while sliding through corners
+  if (Math.abs(slipVis) > 0.14 && p.speed > 14) {
+    p.smokeAcc = (p.smokeAcc || 0) + dt * 24;
+    const fx = Math.sin(pt.yaw), fz = Math.cos(pt.yaw), rx = Math.cos(pt.yaw), rz = -Math.sin(pt.yaw);
+    while (p.smokeAcc > 1) {
+      p.smokeAcc -= 1;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      spawnSmoke(p.x - fx * 1.35 + rx * side * 0.8, 0.18, p.z - fz * 1.35 + rz * side * 0.8, -fx * 1.5, -fz * 1.5, cfg.key === 'drift');
+    }
+  }
+}
+
+function updateCineCamera(race, dt) {
+  const p = race.player, t = race.cine.t;
+  const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+  // slow orbit: starts at rear 3/4, swings around the side to a front 3/4 hero shot and keeps circling
+  const ang = -0.55 + t * 0.22;
+  const dist = 5.4 + 0.9 * Math.sin(t * 0.19 + 0.4);
+  const h = 1.32 + 0.72 * (0.5 + 0.5 * Math.sin(t * 0.23 - 0.7));
+  const cosA = Math.cos(ang), sinA = Math.sin(ang);
+  const tx = p.x - fx * cosA * dist + rx * sinA * dist;
+  const tz = p.z - fz * cosA * dist + rz * sinA * dist;
+  if (race.cine.t <= dt * 1.5) {
+    // first cinematic frame: snap close to the target so the cut feels intentional but smooth
+    camera.position.set(tx, h, tz);
+  }
+  camera.position.x = damp(camera.position.x, tx, 3.2, dt);
+  camera.position.y = damp(camera.position.y, h, 3.2, dt);
+  camera.position.z = damp(camera.position.z, tz, 3.2, dt);
+  camLookCur.x = damp(camLookCur.x, p.x + fx * 0.9, 6, dt);
+  camLookCur.y = damp(camLookCur.y, 0.78, 6, dt);
+  camLookCur.z = damp(camLookCur.z, p.z + fz * 0.9, 6, dt);
+  camera.lookAt(camLookCur);
+  race.roll = damp(race.roll, -p.steer * 0.012, 4, dt);
+  camera.rotateZ(race.roll);
+  race.fov = damp(race.fov, 44 + Math.min(8, p.speed * 0.14), 3, dt);
+  if (Math.abs(camera.fov - race.fov) > 0.02) { camera.fov = race.fov; camera.updateProjectionMatrix(); }
+  race.fxIntensity = damp(race.fxIntensity || 0, 0.22, 4, dt);
+  if (playerCar) playerCar.group.visible = true;
+  if (bumperPool) bumperPool.visible = false;
+}
+
+// ---------------------------------------------------------------------------
+// Multiplayer friend room race: remote ghost cars (interpolated) + live sync
+// ---------------------------------------------------------------------------
+function startMultiRace(room) {
+  if (!room || !room.mode) return;
+  audio && audio.unlock();
+  const mode = room.mode;
+  buildMode(mode, { noAI: true });
+  const cfg = MODES[mode];
+  const eqDef = garage.getEquippedDef(mode);
+  const carStats = garage.getStats(eqDef.id);
+  const players = Object.values(room.players || {}).filter((pl) => pl && pl.pid).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0) || String(a.pid).localeCompare(String(b.pid)));
+  const remotes = [];
+  for (const pl of players) {
+    if (pl.pid === mp.getPid()) continue;
+    const lk = pl.look || {};
+    const kind = lk.kind || (mode === 'f1' ? 'f1' : mode === 'drift' ? 'drift' : 'coupe');
+    const car = buildCar(kind, {
+      color: lk.color ?? 0x555b66, accent: lk.accent ?? 0x111318, wheelColor: lk.wheelColor ?? 0xd6dce6,
+      spoiler: lk.spoiler || 'none', wheelStyle: lk.wheelStyle || '10spoke', exhaust: lk.exhaust || 'twin',
+      neon: lk.neon ?? 0, decal: lk.decal === undefined ? null : lk.decal, tier: lk.tier || 0, bodyKit: lk.bodyKit || 'stock',
+      carId: lk.carId || pl.carId || null,
+      night: mode !== 'f1',
+    });
+    scene.add(car.group);
+    remotes.push({ pid: pl.pid, name: pl.name || 'RACER', carName: pl.carName || '', look: lk, car, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, speed: 0, steer: 0, boost: false, drift: false, totalDist: -100, finished: false, finishTime: 0, inited: false });
+  }
+  const myIdx = Math.max(0, players.findIndex((pl) => pl.pid === mp.getPid()));
+  R = {
+    mode, cfg, track, world, playerCar, ai: [], allCars: [], remotes,
+    player: makePlayer(), phase: 'countdown', paused: false,
+    stats: carStats, carDef: eqDef,
+    countdownT: 0, lightsOn: 0, raceTime: 0, lapStart: 0, lapTimes: [], goTimer: 0,
+    shake: 0, roll: 0, camMode: cfg.defaultCam, fov: cfg.fovBase, fxIntensity: 0,
+    totalLaps: cfg.laps, totalCars: Math.max(1, players.length), result: null, finishedShown: false,
+    cornerInfo: null, mm: null, aiProfile: null,
+    multi: { code: room.code, pid: mp.getPid(), startAt: room.startAt, raceId: room.raceId, room, players, myIdx, liveAcc: 0, pubCount: 0 },
+  };
+  state.screen = 'race';
+  state.paused = false; state.autoPaused = false;
+  attractReady = false; demo = null;
+  for (const id of ['home', 'settings', 'title', 'pause', 'results', 'multi', 'account']) { const el = $(id); if (el) el.classList.add('hidden'); }
+  mp.stopRoomListPoll();
+  multiUI.open = false;
+  $('hud').classList.remove('hidden');
+  document.body.dataset.mode = mode;
+  audio.setMode(mode); audio.engineOn(true);
+  if (bgm) bgm.setMode('race');
+  resetRace(R);
+  applyTouchUI();
+  handleRotateLock();
+}
+
+function updateMulti(race, dt) {
+  const m = race.multi; if (!m) return;
+  const p = race.player, L = race.track.L, totalLaps = race.totalLaps;
+  for (const rem of race.remotes) {
+    if (!rem.inited) { rem.inited = true; rem.x = rem.tx; rem.z = rem.tz; rem.yaw = rem.tyaw; }
+    const far = Math.hypot(rem.tx - rem.x, rem.tz - rem.z) > 14;
+    if (far) { rem.x = rem.tx; rem.z = rem.tz; rem.yaw = rem.tyaw; }
+    else { rem.x = damp(rem.x, rem.tx, 14, dt); rem.z = damp(rem.z, rem.tz, 14, dt); rem.yaw += wrapAngle(rem.tyaw - rem.yaw) * (1 - Math.exp(-14 * dt)); }
+    const car = rem.car;
+    car.group.position.set(rem.x, 0, rem.z);
+    car.group.rotation.y = rem.yaw;
+    car.setSteer(rem.steer || 0);
+    car.updateWheels(dt, rem.speed || 0);
+    car.setBoost(!!rem.boost);
+    car.setDRS(!!rem.boost && race.cfg.key === 'f1');
+    car.setBrake(false);
+  }
+  if (race.phase === 'race') {
+    let rank = 1;
+    for (const rem of race.remotes) if (rem.finished || (rem.totalDist || 0) > p.totalDist) rank++;
+    p.rank = rank;
+    m.liveAcc += dt;
+    if (m.liveAcc >= 0.12) {
+      m.liveAcc = 0; m.pubCount++;
+      mp.publishLive({ x: p.x, z: p.z, yaw: p.yaw, speed: p.speed, steer: p.steer, boost: p.boosting ? 1 : 0, drift: p.drifting ? 1 : 0, s: p.s, d: p.totalDist, lap: Math.floor(Math.max(0, p.totalDist) / L) + 1, finished: false, kmh: p.kmh });
+    }
+  } else if (race.phase === 'finished' && race.cine) {
+    m.liveAcc += dt;
+    if (m.liveAcc >= 0.15) {
+      m.liveAcc = 0; m.pubCount++;
+      mp.publishLive({ x: p.x, z: p.z, yaw: p.yaw, speed: p.speed, steer: p.steer, boost: 0, drift: p.drifting ? 1 : 0, s: p.s, d: Math.max(p.totalDist, totalLaps * L + 1), lap: totalLaps, finished: true, kmh: p.kmh });
+    }
+  }
+}
+
+// called by js/multiplayer.js whenever the room node changes
+function onMultiRoomUpdate(room) {
+  if (!room) return;
+  if (R && R.multi) {
+    const prevState = R.multi.room ? R.multi.room.state : null;
+    R.multi.room = room;
+    const live = room.live || {};
+    const results = room.results || {};
+    for (const rem of R.remotes) {
+      const l = live[rem.pid];
+      if (l && typeof l.x === 'number') {
+        rem.tx = l.x; rem.tz = l.z; rem.tyaw = l.yaw || 0;
+        rem.speed = l.speed || 0; rem.steer = l.steer || 0; rem.boost = !!l.boost; rem.drift = !!l.drift;
+        if (typeof l.d === 'number') rem.totalDist = Math.max(rem.totalDist, l.d);
+        if (l.finished) rem.finished = true;
+      }
+      const rr = results[rem.pid];
+      if (rr) { rem.finished = true; rem.finishTime = rr.finishTime || rem.finishTime; rem.totalDist = Math.max(rem.totalDist || 0, R.totalLaps * R.track.L + 1); }
+    }
+    if (R.phase === 'finished' && R.result) {
+      if (room.state === 'lobby' && prevState !== 'lobby') {
+        // the room returned to the lobby (host pressed 방으로 돌아가기) -> join them in the room lobby
+        goToMultiLobby();
+        return;
+      }
+      const prev = R.result.standings || [];
+      const next = buildStandings(R, R.result);
+      const sig = (arr) => arr.map((s) => `${s.name}:${s.place}:${s.finished ? 1 : 0}:${Math.round(s.time)}`).join('|');
+      if (sig(prev) !== sig(next)) { R.result.standings = next; renderResultsStandings(R); }
+    }
+  } else if (multiUI.open && multiUI.inRoom) {
+    renderLobby(room);
+  }
+}
+
+function goToMultiLobby() {
+  const room = mp.getRoom();
+  $('results').classList.add('hidden');
+  document.body.classList.remove('cine');
+  audio.engineOn(true);
+  setupHome();
+  if (room) {
+    // idempotent lobby reset: also clears any late live/results nodes written during the return transition
+    try { mp.returnToLobby(); } catch (e) {}
+    openMultiModal(true);
+  }
+}
+
 function updateRace(dt) {
   const race = R;
   if (!race) return;
-  const inp = readInput();
+  const cine = race.phase === 'finished' && !!race.cine;
+  const inp = cine ? { steer: 0, throttle: 1, brake: 0, drift: false, boost: false } : readInput();
   updateRaceFlow(race, dt);
 
-  // physics substeps
-  const steps = dt > 0.02 ? 2 : 1;
-  const h = dt / steps;
-  for (let i = 0; i < steps; i++) stepPlayer(race, h, inp);
-  postPlayer(race, dt, inp);
+  if (cine) {
+    updateCinematic(race, dt);
+  } else {
+    // physics substeps
+    const steps = dt > 0.02 ? 2 : 1;
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) stepPlayer(race, h, inp);
+    postPlayer(race, dt, inp);
+  }
   updateAI(race, dt);
+  if (race.multi) updateMulti(race, dt);
   updateSmoke(dt);
   updateCamera(race, dt);
 
@@ -1800,9 +2298,9 @@ function updateRace(dt) {
   playerCar.group.rotation.y = p.yaw;
   playerCar.setSteer(p.steer);
   playerCar.updateWheels(dt, p.speed);
-  playerCar.setBrake(inp.brake > 0 || race.phase === 'finished' || (inp.throttle === 0 && p.speed > 4 && race.phase === 'race'));
-  playerCar.setBoost(p.boosting);
-  playerCar.setDRS(p.drsActive && race.cfg.key === 'f1');
+  playerCar.setBrake(cine ? false : (inp.brake > 0 || race.phase === 'finished' || (inp.throttle === 0 && p.speed > 4 && race.phase === 'race')));
+  playerCar.setBoost(p.boosting && !cine);
+  playerCar.setDRS(p.drsActive && race.cfg.key === 'f1' && !cine);
   // subtle body roll on the car mesh
   playerCar.group.rotation.z = damp(playerCar.group.rotation.z, clamp(-p.vLat * 0.006 - p.steer * 0.03, -0.08, 0.08), 8, dt);
 
@@ -1817,11 +2315,11 @@ function updateRace(dt) {
     rpm: p.rpm,
     throttle: inp.throttle,
     skid: Math.max(skidLat, skidBrake),
-    boost: p.boosting ? 1 : 0,
+    boost: p.boosting && !cine ? 1 : 0,
     speed: clamp(p.speed / race.cfg.phys.maxSpeed, 0, 1.2),
     gear: p.gear,
-    drs: p.drsActive ? 1 : 0,
-    active: !state.paused && race.phase !== 'finished',
+    drs: p.drsActive && !cine ? 1 : 0,
+    active: cine ? true : (!state.paused && race.phase !== 'finished'),
   });
 
   // results screen shows when finished (no auto close)
@@ -1833,7 +2331,7 @@ function frame(now) {
   clockLast = now;
   const dt = clamp(isFinite(dtRaw) && dtRaw > 0 ? dtRaw : 0.016, 0.001, 0.05);
   if (state.screen === 'home' || state.screen === 'title') {
-    if (showroom) { showroom.update(dt); showroom.render(); }
+    if (showroom) { showroom.update(dt); if (!qaFreezeRender) showroom.render(); }
     drawFx(0);
   } else if (R) {
     if (!state.paused) {
@@ -1841,8 +2339,9 @@ function frame(now) {
       adaptQuality(dt);
       if (world) world.update(dt, now / 1000);
     }
-    renderer.render(scene, camera);
+    if (!qaFreezeRender) renderer.render(scene, camera);
   }
+  if (updateReady && now - lastBannerCheck > 350) { lastBannerCheck = now; refreshUpdateBanner(); }
 }
 
 // ---------------------------------------------------------------------------
@@ -1864,24 +2363,486 @@ function handleRotateLock() {
 }
 
 // ---------------------------------------------------------------------------
+// LIVE RANKING (cloud /racing/leaderboard/{mode}) — home mini board + full modal
+// ---------------------------------------------------------------------------
+const rankUI = { mode: 'drift', list: {}, at: {}, loading: false, modal: false };
+function fmtNum(n) { return (Math.round(Number(n) || 0)).toLocaleString('ko-KR'); }
+function fmtRankTime(t) { return (isFinite(t) && t > 0) ? fmtTime(t) : '—'; }   // util.js fmtTime is already imported
+function rankMetric(mode, e) {
+  if (mode === 'drift') return { main: `${fmtNum(e.score)} PTS`, sub: `BEST LAP ${fmtRankTime(e.lap)}` };
+  return { main: fmtRankTime(e.lap), sub: `BEST TOTAL ${fmtRankTime(e.total)}` };
+}
+function localBestTxt(mode) {
+  const m = records.data[mode] || {};
+  if (mode === 'drift') return Number(m.score) > 0 ? `${fmtNum(m.score)} PTS · BEST LAP ${fmtRankTime(m.lap)}` : '아직 기록 없음';
+  return Number(m.lap) > 0 ? `BEST LAP ${fmtRankTime(m.lap)} · BEST TOTAL ${fmtRankTime(m.total)}` : '아직 기록 없음';
+}
+async function fetchRank(mode, force) {
+  const now = Date.now();
+  if (!force && rankUI.list[mode] && now - (rankUI.at[mode] || 0) < 20000) return rankUI.list[mode];
+  let arr = [];
+  try { arr = await cloud.listLeaderboard(mode); } catch (e) { arr = []; }
+  arr = Array.isArray(arr) ? arr : [];
+  arr = arr.filter((e) => e && (mode === 'drift' ? Number(e.score) > 0 : Number(e.lap) > 0));
+  arr.sort((a, b) => mode === 'drift'
+    ? (Number(b.score) - Number(a.score)) || ((Number(a.lap) || 1e9) - (Number(b.lap) || 1e9))
+    : ((Number(a.lap) || 1e9) - (Number(b.lap) || 1e9)) || ((Number(a.total) || 1e9) - (Number(b.total) || 1e9)));
+  rankUI.list[mode] = arr; rankUI.at[mode] = now;
+  return arr;
+}
+async function refreshHomeRank(force) {
+  const box = $('hrRows'), meEl = $('hrMe');
+  if (!box) return;
+  const mode = rankUI.mode;
+  document.querySelectorAll('#hrTabs .hr-tab').forEach((b) => b.classList.toggle('on', b.dataset.rmode === mode));
+  const arr = await fetchRank(mode, force);
+  const c = cloud.getState();
+  const top = arr.slice(0, 3);
+  if (!top.length) {
+    box.innerHTML = `<p class="hr-empty">아직 랭킹 기록이 없어요${c.loggedIn ? ' — 첫 기록을 남겨보세요!' : ''}</p>`;
+  } else {
+    box.innerHTML = top.map((e, i) => {
+      const md = rankMetric(mode, e);
+      return `<div class="hr-row ${c.loggedIn && e.id === c.id ? 'me' : ''}"><span class="hr-pos">${i + 1}</span><span class="hr-nick">${escHtml(e.nick || e.id)}</span><span class="hr-val">${md.main}</span></div>`;
+    }).join('');
+  }
+  if (meEl) {
+    const mine = arr.findIndex((e) => c.loggedIn && e.id === c.id);
+    if (c.loggedIn && mine >= 0) meEl.innerHTML = `<b>#${mine + 1}</b> 내 순위 · ${escHtml(c.nick)} · ${rankMetric(mode, arr[mine]).main}`;
+    else if (c.loggedIn) meEl.innerHTML = `<b>MY</b> ${localBestTxt(mode)} <em>· 완주하면 랭킹 등록</em>`;
+    else meEl.innerHTML = `<b>MY</b> ${localBestTxt(mode)} <em>· 로그인하면 랭킹 등록</em>`;
+  }
+}
+function rankRowHTML(e, i, isMe) {
+  const md = rankMetric(rankUI.mode, e);
+  return `<div class="rk-row ${isMe ? 'me' : ''} ${i < 3 ? 'top p' + (i + 1) : ''}">
+    <span class="rk-pos">${i + 1}</span>
+    <span class="rk-nick"><b>${escHtml(e.nick || e.id || 'DRIVER')}</b><em>${md.sub}</em></span>
+    <span class="rk-main">${md.main}</span>
+  </div>`;
+}
+async function renderRankingModal(force) {
+  const listEl = $('rankList'), noteEl = $('rankNote');
+  if (!listEl) return;
+  document.querySelectorAll('#rankTabs .atab').forEach((b) => b.classList.toggle('on', b.dataset.rmode === rankUI.mode));
+  const c = cloud.getState();
+  listEl.innerHTML = '<p class="rk-empty">불러오는 중…</p>';
+  const arr = await fetchRank(rankUI.mode, force);
+  listEl.innerHTML = arr.length
+    ? arr.slice(0, 20).map((e, i) => rankRowHTML(e, i, c.loggedIn && e.id === c.id)).join('')
+    : '<p class="rk-empty">아직 등록된 랭킹 기록이 없어요. 첫 랩을 찍어보세요!</p>';
+  if (noteEl) noteEl.innerHTML = `내 로컬 최고 기록: <b>${localBestTxt(rankUI.mode)}</b>${c.loggedIn ? ` · 계정 <b>@${escHtml(c.id)}</b> 기록은 완주 시 랭킹에 자동 등록됩니다.` : ' · <b>로그인</b>하면 클라우드 기록이 랭킹에 올라갑니다.'}`;
+}
+function openRankingModal() { rankUI.modal = true; $('ranking').classList.remove('hidden'); renderRankingModal(true); }
+function closeRankingModal() { rankUI.modal = false; $('ranking').classList.add('hidden'); }
+
+// ---------------------------------------------------------------------------
+// Version check: version.json + Service Worker update → "새 업데이트가 있어요!" banner
+// ---------------------------------------------------------------------------
+let latestRemoteV = 0, updateReady = false, lastVerCheck = 0, swReg = null, updatingNow = false, lastBannerCheck = 0;
+function showUpdateBanner(v) {
+  const n = Number(v) || 0;
+  if (n > latestRemoteV) latestRemoteV = n;
+  updateReady = true;
+  const el = $('updateBanner'); if (!el) return;
+  const lbl = $('updateLabel'); if (lbl) lbl.textContent = latestRemoteV ? 'v' + latestRemoteV : 'NEW';
+  el.classList.remove('hidden');
+  refreshUpdateBanner();
+}
+function refreshUpdateBanner() {
+  const el = $('updateBanner'); if (!el) return;
+  if (!updateReady) { el.classList.add('hidden'); return; }
+  // never disturb an active race (countdown / racing): it shows again on pause, results, home or title
+  const inActiveRace = state.screen === 'race' && R && R.phase !== 'finished' && !state.paused;
+  el.classList.toggle('in-race', !!inActiveRace);
+  el.classList.remove('hidden');
+}
+async function checkForUpdate(force) {
+  const now = Date.now();
+  if (!force && now - lastVerCheck < 25000) return null;
+  lastVerCheck = now;
+  try { if (swReg && swReg.update) swReg.update(); } catch (e) {}
+  try {
+    const r = await fetch(`./version.json?_=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (j && Number(j.v) > APP_VERSION) { showUpdateBanner(Number(j.v)); return j; }
+  } catch (e) {}
+  return null;
+}
+async function applyUpdate() {
+  if (updatingNow) return;
+  updatingNow = true;
+  const btn = $('updateNow'); if (btn) { btn.disabled = true; btn.textContent = '업데이트 중…'; }
+  try {
+    if (latestRemoteV <= APP_VERSION) await checkForUpdate(true);
+    try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch (e) {}
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = swReg || (await navigator.serviceWorker.getRegistration());
+        if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        if (reg && reg.active) reg.active.postMessage({ type: 'SKIP_WAITING' });
+      }
+    } catch (e) {}
+    const target = latestRemoteV > APP_VERSION ? latestRemoteV : Date.now();
+    setTimeout(() => { location.href = location.pathname + '?v=' + target + location.hash; }, 120);
+  } catch (e) { updatingNow = false; }
+}
+function initUpdateWatcher() {
+  checkForUpdate(true);
+  setInterval(() => checkForUpdate(false), 150000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(false); else if (audio) audio._applyAudioSession && audio._applyAudioSession(); });
+  window.addEventListener('focus', () => checkForUpdate(false));
+  window.addEventListener('pageshow', () => checkForUpdate(false));
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistration().then((reg) => {
+      if (!reg) return;
+      swReg = reg;
+      if (reg.waiting) showUpdateBanner(0);
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing; if (!nw) return;
+        nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdateBanner(0); });
+      });
+    }).catch(() => {});
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Account / cloud save modal + driver badge
+// ---------------------------------------------------------------------------
+let acctTab = 'login';
+function refreshDriverBadge() {
+  const st = cloud.getState();
+  const nameEl = $('driverName'), dot = $('cloudDot');
+  if (nameEl) nameEl.textContent = st.loggedIn ? st.nick : 'GUEST · 로그인';
+  if (dot) {
+    dot.dataset.state = st.loggedIn ? (st.status === 'synced' ? 'synced' : st.status === 'offline' ? 'offline' : 'syncing') : 'guest';
+    dot.title = st.loggedIn
+      ? (st.status === 'synced' ? '클라우드 동기화됨' : st.status === 'offline' ? '오프라인 · 재연결 대기' : '동기화 중…')
+      : '로그인하면 클라우드에 자동 저장';
+  }
+}
+function openAccountModal() {
+  $('account').classList.remove('hidden');
+  $('acctErr').textContent = '';
+  renderAccountView();
+}
+function closeAccountModal() { $('account').classList.add('hidden'); }
+function setAcctTab(tab) {
+  acctTab = tab === 'signup' ? 'signup' : 'login';
+  $('acctTabLogin').classList.toggle('on', acctTab === 'login');
+  $('acctTabSignup').classList.toggle('on', acctTab === 'signup');
+  $('acctNickRow').classList.toggle('hidden', acctTab !== 'signup');
+  $('acctSubmit').textContent = acctTab === 'signup' ? '회원가입 · 클라우드 시작' : '로그인';
+  $('acctTitle').textContent = acctTab === 'signup' ? '회원가입' : '로그인';
+  $('acctErr').textContent = '';
+}
+function renderAccountView() {
+  const st = cloud.getState();
+  const logged = st.loggedIn;
+  $('acctTabs').classList.toggle('hidden', logged);
+  $('acctForm').classList.toggle('hidden', logged);
+  $('acctInfo').classList.toggle('hidden', !logged);
+  $('acctLoggedBtns').classList.toggle('hidden', !logged);
+  if (logged) {
+    $('acctTitle').textContent = '내 계정';
+    $('acctNickOut').textContent = st.nick || st.id;
+    $('acctIdOut').textContent = '@' + st.id;
+    $('acctAvatar').textContent = String(st.nick || st.id || 'A').slice(0, 1).toUpperCase();
+    const syncEl = $('acctSyncOut');
+    if (syncEl) {
+      syncEl.textContent = st.status === 'synced' ? (st.dirty || st.pushing ? '☁ 저장 중…' : '☁ 클라우드 동기화됨') : st.status === 'offline' ? '연결 대기 중 · 재시도합니다' : '동기화 중…';
+      syncEl.dataset.state = st.status === 'synced' ? 'synced' : st.status === 'offline' ? 'offline' : 'syncing';
+    }
+  } else {
+    setAcctTab(acctTab);
+  }
+  refreshDriverBadge();
+}
+async function submitAccount(e) {
+  if (e) e.preventDefault();
+  const id = $('acctId').value.trim();
+  const pw = $('acctPw').value;
+  const nick = $('acctNick').value.trim();
+  const err = $('acctErr');
+  err.textContent = '';
+  if (!id) { err.textContent = '아이디를 입력해 주세요.'; return; }
+  if (!pw) { err.textContent = '비밀번호를 입력해 주세요.'; return; }
+  if (acctTab === 'signup' && nick && nick.length < 2) { err.textContent = '닉네임은 2자 이상으로 정해 주세요.'; return; }
+  const btn = $('acctSubmit');
+  const was = acctTab === 'signup' ? '회원가입 · 클라우드 시작' : '로그인';
+  btn.disabled = true;
+  btn.textContent = acctTab === 'signup' ? '가입 중…' : '로그인 중…';
+  try {
+    if (acctTab === 'signup') {
+      const st = await cloud.signup(id, pw, nick || id);
+      showHomeToast(`<b>${escHtml(st.nick)}</b> 계정으로 클라우드 저장 시작!`);
+      if (audio && audio.lapBeep) audio.lapBeep();
+    } else {
+      const st = await cloud.login(id, pw);
+      showHomeToast(`<b>@${escHtml(st.id)}</b> 로그인 · 클라우드 기록을 불러왔어요!`);
+      if (audio && audio.lapBeep) audio.lapBeep();
+    }
+    $('acctPw').value = '';
+    renderAccountView();
+  } catch (ex) {
+    err.textContent = String(ex && ex.message ? ex.message : ex);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = was;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Multiplayer friend-room modal
+// ---------------------------------------------------------------------------
+function setMultiMsg(elId, text, isErr) {
+  const el = $(elId); if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('err', !!isErr);
+}
+function refreshMultiNameInput() {
+  const el = $('multiName'); if (!el) return;
+  if (!el.value) el.value = cloud.getNick() || mp.getRacerName();
+}
+function openMultiModal(showLobby) {
+  multiUI.open = true;
+  $('multi').classList.remove('hidden');
+  $('account').classList.add('hidden');
+  refreshMultiNameInput();
+  const room = mp.getRoom();
+  const inRoom = !!mp.getCode() && !!room;
+  multiUI.inRoom = inRoom;
+  if (inRoom && (showLobby || room.state === 'lobby')) {
+    $('multiHome').classList.add('hidden');
+    $('multiLobby').classList.remove('hidden');
+    renderLobby(room);
+  } else {
+    $('multiHome').classList.remove('hidden');
+    $('multiLobby').classList.add('hidden');
+    setMultiMsg('multiMsg', '');
+    mp.startRoomListPoll((list, err) => renderRoomList(list, err));
+  }
+}
+function closeMultiModal(leave) {
+  mp.stopRoomListPoll();
+  multiUI.open = false;
+  $('multi').classList.add('hidden');
+  if (leave && mp.getCode()) {
+    mp.leaveRoom();
+    multiUI.inRoom = false;
+  }
+}
+function renderRoomList(list, err) {
+  const el = $('multiRooms'); if (!el) return;
+  if (err) { el.innerHTML = `<p class="open-empty err">${escHtml(err.message || '목록을 불러오지 못했어요.')}</p>`; return; }
+  if (!list || !list.length) { el.innerHTML = '<p class="open-empty">지금 열린 방이 없어요. 첫 방을 만들어 보세요!</p>'; return; }
+  el.innerHTML = list.map((r) => {
+    const modeKo = MODES[r.mode] ? `${MODES[r.mode].title} · ${MODES[r.mode].sub}` : String(r.mode).toUpperCase();
+    return `<button class="room-row" type="button" data-code="${escHtml(r.code)}">
+      <span class="rr-code">${escHtml(r.code)}</span>
+      <span class="rr-info"><b>${escHtml(modeKo)}</b><em>${escHtml(r.hostName)} · ${r.count}/${r.maxPlayers}명</em></span>
+      <span class="rr-go">입장 ▶</span>
+    </button>`;
+  }).join('');
+}
+function renderLobby(room) {
+  if (!room) return;
+  multiUI.inRoom = true;
+  const isHost = room.hostId === mp.getPid();
+  const modeKo = MODES[room.mode] ? `${MODES[room.mode].title} · ${MODES[room.mode].sub}` : String(room.mode || '').toUpperCase();
+  $('lobbyModeKo').textContent = modeKo;
+  $('lobbyPrivacy').textContent = room.isPublic === false ? '비공개 방' : '공개 방';
+  $('lobbyCode').textContent = room.code || mp.getCode() || '------';
+  $('lobbyTitle').textContent = isHost ? '내 방 · 로비' : '친구 방 · 로비';
+  const players = Object.values(room.players || {}).filter((p) => p && p.pid).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0) || String(a.pid).localeCompare(String(b.pid)));
+  const meId = mp.getPid();
+  $('lobbyPlayers').innerHTML = players.map((p, i) => {
+    const isMe = p.pid === meId;
+    const isH = p.pid === room.hostId;
+    const t = p.look && p.look.tier != null ? p.look.tier : 0;
+    return `<div class="lp-row ${isMe ? 'me' : ''}">
+      <span class="lp-idx">${i + 1}</span>
+      <span class="lp-name"><b>${escHtml(p.name || 'RACER')}</b>${isH ? '<em class="lp-host">HOST</em>' : ''}${isMe ? '<em class="lp-me">ME</em>' : ''}<small>${escHtml(p.carName || '')} · TIER ${t}</small></span>
+      <span class="lp-ready">READY</span>
+    </div>`;
+  }).join('');
+  const startBtn = $('lobbyStart');
+  startBtn.classList.toggle('hidden', !isHost);
+  startBtn.disabled = false;
+  $('lobbyNote').textContent = players.length <= 1
+    ? '지금 혼자예요 — 친구가 6자리 코드나 열린 방 목록으로 들어오면 함께 출발! 방장은 바로 시작할 수도 있어요.'
+    : (isHost ? '방장이 레이스를 시작하면 모두 함께 5등 신호등 카운트다운 후 출발!' : '방장이 레이스를 시작하면 자동으로 5등 신호등 카운트다운 후 출발합니다.');
+}
+function bindAccountUI() {
+  $('driverBadge').addEventListener('click', () => { audio && audio.unlock(); openAccountModal(); });
+  $('acctClose').addEventListener('click', () => closeAccountModal());
+  $('account').addEventListener('click', (e) => { if (e.target === $('account')) closeAccountModal(); });
+  $('acctTabLogin').addEventListener('click', () => setAcctTab('login'));
+  $('acctTabSignup').addEventListener('click', () => setAcctTab('signup'));
+  $('acctForm').addEventListener('submit', submitAccount);
+  $('acctLogout').addEventListener('click', () => {
+    cloud.logout();
+    closeAccountModal();
+    showHomeToast('로그아웃했어요 · 게스트로 계속 달릴 수 있어요.');
+  });
+  $('acctSyncNow').addEventListener('click', async () => {
+    const st = cloud.getState();
+    if (!st.loggedIn) return;
+    await cloud.pushNow(true);
+    renderAccountView();
+    showHomeToast('☁ 클라우드에 저장했어요!');
+  });
+}
+function bindMultiUI() {
+  $('btnMultiPlay').addEventListener('click', () => { audio && audio.unlock(); openMultiModal(); });
+  $('multiClose').addEventListener('click', () => {
+    const room = mp.getRoom();
+    const inLobby = mp.getCode() && room && room.state === 'lobby';
+    closeMultiModal(!!inLobby);
+    if (inLobby) showHomeToast('방에서 나왔어요.');
+  });
+  $('multi').addEventListener('click', (e) => {
+    if (e.target !== $('multi')) return;
+    const room = mp.getRoom();
+    const inLobby = mp.getCode() && room && room.state === 'lobby';
+    closeMultiModal(!!inLobby);
+  });
+  document.querySelectorAll('#multiModeBtns .mbtn').forEach((b) => {
+    b.addEventListener('click', () => {
+      multiUI.mode = b.dataset.mmode;
+      document.querySelectorAll('#multiModeBtns .mbtn').forEach((x) => x.classList.toggle('on', x === b));
+    });
+  });
+  const setPub = (v) => {
+    multiUI.isPublic = v;
+    $('multiPublic').classList.toggle('on', v);
+    $('multiPrivate').classList.toggle('on', !v);
+  };
+  $('multiPublic').addEventListener('click', () => setPub(true));
+  $('multiPrivate').addEventListener('click', () => setPub(false));
+  $('multiName').addEventListener('change', () => {
+    const n = mp.setRacerName($('multiName').value);
+    $('multiName').value = n;
+  });
+  $('multiCreate').addEventListener('click', async () => {
+    if (audio) audio.unlock();
+    if ($('multiName').value.trim()) mp.setRacerName($('multiName').value);
+    setMultiMsg('multiMsg', '방을 만드는 중…');
+    try {
+      const room = await mp.createRoom(multiUI.mode, multiUI.isPublic);
+      mp.stopRoomListPoll();
+      $('multiHome').classList.add('hidden');
+      $('multiLobby').classList.remove('hidden');
+      renderLobby(room);
+      setMultiMsg('multiMsg', '');
+    } catch (e) { setMultiMsg('multiMsg', e.message || '방을 만들지 못했어요.', true); }
+  });
+  $('multiJoin').addEventListener('click', async () => {
+    const code = mp.normCode($('multiCode').value);
+    if (!code) { setMultiMsg('multiMsg', '6자리 방 코드를 입력해 주세요.', true); return; }
+    await joinMultiByCode(code);
+  });
+  $('multiCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('multiJoin').click(); } });
+  $('multiRefresh').addEventListener('click', () => {
+    setMultiMsg('multiMsg', '');
+    mp.startRoomListPoll((list, err) => renderRoomList(list, err));
+  });
+  $('multiRooms').addEventListener('click', async (e) => {
+    const row = e.target.closest('.room-row'); if (!row) return;
+    await joinMultiByCode(row.dataset.code);
+  });
+  $('lobbyStart').addEventListener('click', async () => {
+    if (audio) audio.unlock();
+    $('lobbyStart').disabled = true;
+    try { await mp.startRace(); } catch (e) { setMultiMsg('lobbyMsg', e.message || '레이스를 시작하지 못했어요.', true); $('lobbyStart').disabled = false; }
+  });
+  $('lobbyLeave').addEventListener('click', async () => {
+    await mp.leaveRoom();
+    multiUI.inRoom = false;
+    $('multiLobby').classList.add('hidden');
+    $('multiHome').classList.remove('hidden');
+    openMultiModal();
+  });
+  $('lobbyCopy').addEventListener('click', async () => {
+    const code = $('lobbyCode').textContent || '';
+    try { await navigator.clipboard.writeText(code); setMultiMsg('lobbyMsg', `방 코드 ${code} 복사 완료!`); }
+    catch (e) { setMultiMsg('lobbyMsg', `방 코드: ${code}`); }
+  });
+}
+async function joinMultiByCode(code) {
+  if (audio) audio.unlock();
+  if ($('multiName').value.trim()) mp.setRacerName($('multiName').value);
+  setMultiMsg('multiMsg', '방에 입장하는 중…');
+  try {
+    const room = await mp.joinRoom(code);
+    mp.stopRoomListPoll();
+    $('multiHome').classList.add('hidden');
+    $('multiLobby').classList.remove('hidden');
+    renderLobby(room);
+    setMultiMsg('multiMsg', '');
+  } catch (e) { setMultiMsg('multiMsg', e.message || '방에 입장하지 못했어요.', true); }
+}
+function initMultiplayer() {
+  mp.init({
+    onRoom: (room) => onMultiRoomUpdate(room),
+    onStart: (room) => { startMultiRace(room); },
+    onClosed: (reason) => {
+      multiUI.inRoom = false;
+      if (R && R.multi) {
+        $('results').classList.add('hidden');
+        document.body.classList.remove('cine');
+        showHomeToast(reason || '방이 닫혔어요.');
+        setupHome();
+      } else if (multiUI.open) {
+        $('multiLobby').classList.add('hidden');
+        $('multiHome').classList.remove('hidden');
+        setMultiMsg('multiMsg', reason || '방이 닫혔어요.', true);
+        mp.startRoomListPoll((list, err) => renderRoomList(list, err));
+      }
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
 function bindUI() {
   // ---- home (3D showroom) ----
-  const unlockAudio = () => { if (audio) audio.unlock(); };
+  const unlockAudio = () => { if (audio) audio.unlock(); if (bgm) bgm.unlock(); };
   const bindClick = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
   bindClick('btnPlayRace', () => { unlockAudio(); setupTitle(); });
-  bindClick('btnMultiPlay', () => { unlockAudio(); showHomeToast('<b>멀티 플레이</b> · 곧 오픈!'); });
+  bindAccountUI();
+  bindMultiUI();
+  const bgmVolEl = $('setBgmVol');
+  if (bgmVolEl) {
+    bgmVolEl.addEventListener('input', () => {
+      if (!bgm) return;
+      bgm.setUserVolume(Number(bgmVolEl.value) / 100);
+      const v = $('setBgmVal'); if (v) v.textContent = bgmVolEl.value + '%';
+    });
+  }
   bindClick('btnOpenShop', () => { unlockAudio(); openShop(); });
   bindClick('btnOpenTuning', () => { unlockAudio(); openTuning(); });
   bindClick('homeGarage', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat); });
   bindClick('qrGarage', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat); });
   bindClick('qrShop', () => { unlockAudio(); openShop(); });
   bindClick('qrTuning', () => { unlockAudio(); openTuning(); });
-  bindClick('qrRanking', () => { unlockAudio(); showHomeToast('<b>RANKING</b> · 곧 오픈!'); });
+  bindClick('qrRanking', () => { unlockAudio(); openRankingModal(); });
   bindClick('carPrev', () => stepShowcase(-1));
   bindClick('carNext', () => stepShowcase(1));
   bindClick('homeMute', () => { unlockAudio(); toggleMute(); });
+  // LIVE RANKING mini board tabs + full modal
+  document.querySelectorAll('#hrTabs .hr-tab').forEach((b) => b.addEventListener('click', () => {
+    rankUI.mode = b.dataset.rmode; refreshHomeRank(false); unlockAudio();
+  }));
+  bindClick('hrMore', () => { unlockAudio(); openRankingModal(); });
+  $('rankClose').addEventListener('click', () => closeRankingModal());
+  $('ranking').addEventListener('click', (e) => { if (e.target === $('ranking')) closeRankingModal(); });
+  document.querySelectorAll('#rankTabs .atab').forEach((b) => b.addEventListener('click', () => {
+    rankUI.mode = b.dataset.rmode; renderRankingModal(false); unlockAudio(); refreshHomeRank(false);
+  }));
+  const upBtn = $('updateNow'); if (upBtn) upBtn.addEventListener('click', () => { unlockAudio(); applyUpdate(); });
   bindClick('homeSettings', () => openSettings());
   bindClick('setSound', () => { unlockAudio(); toggleMute(); });
   bindClick('setTouch', () => cycleTouchSetting());
@@ -1889,43 +2850,37 @@ function bindUI() {
   $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) closeSettings(); });
   bindClick('titleHome', () => { unlockAudio(); setupHome(); });
 
-  // ---- shop / garage drawer ----
+  // ---- fullscreen dealership (car shop) ----
   bindClick('shopClose', () => closeShop());
-  $('shop').addEventListener('click', (e) => { if (e.target === $('shop')) closeShop(); });
-  document.querySelectorAll('#shopTabs .stab').forEach((b) => {
-    b.addEventListener('click', () => { ui.shopTab = b.dataset.stab; renderShop(); syncShowroomToGarage(); unlockAudio(); });
+  document.querySelectorAll('#shopTabs .dtab').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (ui.shopTab === b.dataset.stab) return;
+      ui.shopTab = b.dataset.stab;
+      ui.shopIndex = Math.max(0, shopDefs().findIndex((c) => c.id === garage.getEquippedId(ui.shopTab)));
+      renderShop(1);
+      unlockAudio();
+    });
   });
-  $('shopList').addEventListener('click', (e) => {
+  bindClick('shopPrev', () => { unlockAudio(); shopStep(-1); });
+  bindClick('shopNext', () => { unlockAudio(); shopStep(1); });
+  $('shopAction').addEventListener('click', () => {
     unlockAudio();
-    const btn = e.target.closest('button[data-act]');
-    const card = e.target.closest('.car-card');
-    if (btn) {
-      const id = btn.dataset.car;
-      if (btn.dataset.act === 'buy') {
-        const res = garage.buyCar(id);
-        if (res.ok) {
-          showHomeToast(`<b>${res.car.name}</b> 구매 완료! · -${garage.formatCR(res.spent)} CR`);
-          if (audio && audio.lapBeep) audio.lapBeep();
-          if (showroom) showroom.setCar(garage.getAppearance(id));
-        } else if (res.reason === 'cr') {
-          showHomeToast(`CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
-        }
-      } else if (btn.dataset.act === 'equip') {
-        const res = garage.equipCar(id);
-        if (res.ok) {
-          if (showroom) showroom.setCar(garage.getAppearance(id));
-          showHomeToast(`<b>${res.car.name}</b> 장착 완료!`);
-        }
+    const def = shopCurrentDef(); if (!def) return;
+    if (garage.isOwned(def.id)) {
+      const res = garage.equipCar(def.id);
+      if (res.ok) {
+        showHomeToast(`<b>${res.car.name}</b> 장착 완료!`);
+        if (audio && audio.lapBeep) audio.lapBeep();
+        renderShop(0);
       }
-      return;
-    }
-    if (card) {
-      const id = card.dataset.card;
-      if (garage.isOwned(id)) {
-        garage.equipCar(id);
-        if (showroom) showroom.setCar(garage.getAppearance(id));
-      } else if (showroom) {
-        showroom.setCar(garage.getAppearance(id)); // preview an unowned car
+    } else {
+      const res = garage.buyCar(def.id);
+      if (res.ok) {
+        showHomeToast(`<b>${res.car.name}</b> 구매 완료! · -${garage.formatCR(res.spent)} CR`);
+        if (audio && audio.lapBeep) audio.lapBeep();
+        renderShop(0);
+      } else if (res.reason === 'cr') {
+        showHomeToast(`CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
       }
     }
   });
@@ -2000,14 +2955,40 @@ function bindUI() {
   $('pauseRestart').addEventListener('click', () => { if (R) { setPaused(false); resetRace(R); applyTouchUI(); } });
   $('pauseCam').addEventListener('click', () => { toggleCamera(); });
   $('pauseMute').addEventListener('click', () => toggleMute());
-  $('pauseQuit').addEventListener('click', () => { $('pause').classList.add('hidden'); audio.engineOn(true); setupTitle(); });
-  $('pauseHome').addEventListener('click', () => { $('pause').classList.add('hidden'); audio.engineOn(true); setupHome(); });
-  $('resRetry').addEventListener('click', () => { if (R) { $('results').classList.add('hidden'); setPaused(false); resetRace(R); state.paused = false; applyTouchUI(); } });
-  $('resQuit').addEventListener('click', () => { $('results').classList.add('hidden'); setupTitle(); });
-  $('resHome').addEventListener('click', () => { $('results').classList.add('hidden'); setupHome(); });
+  $('pauseQuit').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.engineOn(true); setupTitle(); });
+  $('pauseHome').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.engineOn(true); setupHome(); });
+  $('resRetry').addEventListener('click', () => {
+    if (!R) return;
+    $('results').classList.add('hidden');
+    document.body.classList.remove('cine');
+    setPaused(false);
+    resetRace(R);
+    state.paused = false;
+    audio.engineOn(true);
+    if (bgm) bgm.setMode('race');
+    applyTouchUI();
+  });
+  $('resQuit').addEventListener('click', () => {
+    $('results').classList.add('hidden');
+    document.body.classList.remove('cine');
+    if (R && R.multi) mp.leaveRoom();
+    setupTitle();
+  });
+  $('resHome').addEventListener('click', () => {
+    $('results').classList.add('hidden');
+    document.body.classList.remove('cine');
+    if (R && R.multi) mp.leaveRoom();
+    setupHome();
+  });
+  $('resRoom').addEventListener('click', async () => {
+    if (!R || !R.multi) return;
+    try { await mp.returnToLobby(); } catch (e) {}
+    goToMultiLobby();
+  });
 
   // first-gesture audio unlock (sync on every plausible gesture, incl. iOS touchstart/touchend/click)
   if (audio) audio.attachGestureUnlock(window);
+  if (bgm) bgm.attachGestureUnlock(window);
   window.addEventListener('pointerdown', (e) => {
     if (audio) audio.unlock();
     if (e.pointerType === 'touch' && touchCapable && kbMode) setKeyboardMode(false);
@@ -2037,8 +3018,19 @@ function boot() {
   initGL();
   detectEnv();
   bindUI();
+  initMultiplayer();
+  cloud.init({
+    getRecords: () => records.data,
+    applyRecords: (data) => { records.replace(data); refreshTitleRecords(); refreshHomeBest(); },
+    onAdopt: () => { refreshCreditsUI(); refreshHomeCarPlate(); refreshModeCars(); syncShowroomToGarage(); showHomeToast('다른 기기에서 더 최신 기록을 불러왔어요.'); },
+  });
+  cloud.subscribe(() => { refreshDriverBadge(); if ($('account') && !$('account').classList.contains('hidden')) renderAccountView(); if (state.screen === 'home' && !rankUI.modal) refreshHomeRank(false); });
   onResize();
   setupHome();
+  refreshDriverBadge();
+  cloud.autoLogin();
+  initUpdateWatcher();
+  refreshHomeRank(false);
   clockLast = performance.now();
   requestAnimationFrame(frame);
 
@@ -2072,6 +3064,15 @@ function boot() {
           touchUI: wantsTouchUI(), kbActive: kbMode, touchCapable,
           keys: [...keys], touch: { ...touchState }, pointers: activePointers.size,
           aiTotal: R.ai.map((a) => ({ d: a.totalDist, s: a.s, drs: a.drsActive, fin: a.finished })),
+          cine: R.cine ? { t: Math.round(R.cine.t * 100) / 100 } : null,
+          lightsSeen: R.lightsSeen || 0,
+          multi: R.multi ? {
+            code: R.multi.code, pid: R.multi.pid, startAt: R.multi.startAt, raceId: R.multi.raceId, myIdx: R.multi.myIdx, pubCount: R.multi.pubCount,
+            roomState: R.multi.room ? R.multi.room.state : null,
+            remotes: (R.remotes || []).map((r) => ({ pid: r.pid, name: r.name, x: Math.round(r.x * 100) / 100, z: Math.round(r.z * 100) / 100, totalDist: Math.round(r.totalDist || 0), speed: Math.round((r.speed || 0) * 10) / 10, finished: !!r.finished, kind: r.car.kind, tier: r.car.tier, bodyHex: '#' + r.car.bodyMat.color.getHexString(), driver: r.car.group.visible })),
+          } : null,
+          standings: R.result ? (R.result.standings || []) : null,
+          rewardLines: R.result && R.result.reward ? R.result.reward.lines : null,
           garage: { cr: garage.getCR(), gem: garage.getGEM(), showcase: garage.getShowcaseId(), equipped: { ...garage.getState().equipped }, owned: garage.ownedIds() },
         };
       }
@@ -2080,12 +3081,31 @@ function boot() {
         showroom: showroom ? showroom.getState() : null,
         garage: { cr: garage.getCR(), gem: garage.getGEM(), showcase: garage.getShowcaseId(), equipped: { ...garage.getState().equipped }, owned: garage.ownedIds() },
         shopOpen: !$('shop').classList.contains('hidden'), tuningOpen: !$('tuning').classList.contains('hidden'),
+        accountOpen: !$('account').classList.contains('hidden'), multiOpen: !$('multi').classList.contains('hidden'),
+        resultsOpen: !$('results').classList.contains('hidden'), resultsTitle: $('resTitle') ? $('resTitle').textContent : null,
       };
     },
+    bgm: () => (bgm ? bgm.getDebug() : null),
+    cloud: () => cloud.getState(),
+    multi: () => mp.getDebug(),
+    multiRooms: () => mp.listRooms(),
+    setBgmMode: (m) => { if (bgm) bgm.setMode(m); return bgm ? bgm.getDebug() : null; },
+    setBgmVolume: (v) => { if (bgm) bgm.setUserVolume(v); return bgm ? bgm.getDebug() : null; },
+    openAccountModal, openMultiModal, closeAccountModal, openRankingModal, closeRankingModal,
+    rank: () => ({ mode: rankUI.mode, modal: rankUI.modal, count: (rankUI.list[rankUI.mode] || []).length, top: (rankUI.list[rankUI.mode] || []).slice(0, 5), at: rankUI.at[rankUI.mode] || 0 }),
+    audio: () => (audio ? audio.getDebug() : null),
+    update: () => ({ ready: updateReady, remoteV: latestRemoteV, appV: APP_VERSION }),
+    checkUpdate: (force) => checkForUpdate(force !== false),
+    simulateUpdate: (v) => { showUpdateBanner(v); return { ready: updateReady, remoteV: latestRemoteV }; },
+    startMultiRace: (room) => startMultiRace(room),
     startMode, setupTitle, setupHome, records, garage,
     openShop, closeShop, openTuning, closeTuning, closeDrawers, stepShowcase,
     showroomState: () => (showroom ? showroom.getState() : null),
     qa: {
+      freeze(on) { qaFreezeRender = !!on; return qaFreezeRender; },
+      bgmAdvance() { return bgm ? bgm.qaAdvance() : null; },
+      bgmUnlock() { if (bgm) bgm.unlock(); return bgm ? bgm.getDebug() : null; },
+      cloudPush() { return cloud.isLoggedIn() ? cloud.pushNow(true).then(() => cloud.getState()) : cloud.getState(); },
       finishNow() {
         if (!R || R.phase !== 'race') return false;
         R.lapTimes = [24.512, 23.871, 23.409];

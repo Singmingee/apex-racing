@@ -1,8 +1,8 @@
 // APEX RACING — bright modern architectural 3D showroom (home / garage / tuning backdrop)
 // Uses the shared WebGLRenderer created in game.js (single WebGL context for iOS Safari safety).
 import * as THREE from '../vendor/three.module.min.js';
-import { buildCar, disposeCarModel, getCarEnvMap } from './car.js';
-import { clamp, damp } from './util.js';
+import { buildCar, disposeCarModel, getCarEnvMap } from './car.js?v=6';
+import { clamp, damp } from './util.js?v=6';
 
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 
@@ -294,7 +294,7 @@ function softShadowTex() {
 // ---------------------------------------------------------------------------
 export function createShowroom(renderer) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x94a7bb);
+  scene.background = new THREE.Color(0x0b1018);
   const envMap = getCarEnvMap();
   if (envMap) scene.environment = envMap;
 
@@ -305,17 +305,18 @@ export function createShowroom(renderer) {
   const track = (o) => { disposables.push(o); return o; };
 
   // ---------------- lights ----------------
-  scene.add(new THREE.HemisphereLight(0xf2f7ff, 0x7b8492, 1.12));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x1a1f2a, 0.55));
+  const sun = new THREE.DirectionalLight(0xdfe9ff, 0.8);
   sun.position.set(6.5, 9.5, 5.5);
   scene.add(sun);
 
   const spotDefs = [
-    { pos: [3.1, 6.1, 3.3], tgt: [0, 0.55, 0.1], col: 0xfff4e2, intensity: 240, angle: 0.54, pen: 0.8 },
-    { pos: [-3.8, 5.8, -2.6], tgt: [0, 0.7, 0], col: 0xbfdcff, intensity: 130, angle: 0.6, pen: 0.9 },
-    { pos: [-1.6, 4.6, 5.4], tgt: [0, 0.7, 0], col: 0xffd9aa, intensity: 90, angle: 0.62, pen: 0.9 },
+    { pos: [3.1, 6.1, 3.3], tgt: [0, 0.55, 0.1], col: 0xfff1dd, intensity: 270, angle: 0.54, pen: 0.8 },
+    { pos: [-3.8, 5.8, -2.6], tgt: [0, 0.7, 0], col: 0xa8d0ff, intensity: 150, angle: 0.6, pen: 0.9 },
+    { pos: [-1.6, 4.6, 5.4], tgt: [0, 0.7, 0], col: 0xffd9aa, intensity: 105, angle: 0.62, pen: 0.9 },
   ];
   const spotTargets = [];
+  const spotLights = [];
   for (const sd of spotDefs) {
     const sp = new THREE.SpotLight(sd.col, sd.intensity, 30, sd.angle, sd.pen, 2);
     sp.position.set(sd.pos[0], sd.pos[1], sd.pos[2]);
@@ -325,33 +326,34 @@ export function createShowroom(renderer) {
     sp.target = tgt;
     scene.add(sp);
     spotTargets.push(tgt);
+    spotLights.push({ sp, base: sd.intensity });
   }
   // window sky light spilling into the hall
-  const skyLight = new THREE.PointLight(0xcbe4ff, 55, 22, 2);
+  const skyLight = new THREE.PointLight(0x9fc6ff, 24, 22, 2);
   skyLight.position.set(0.5, 3.2, -6.3);
   scene.add(skyLight);
   // warm amber backlight wash for the logo wall
-  const amberA = new THREE.PointLight(0xffa653, 26, 11, 2);
+  const amberA = new THREE.PointLight(0xffa653, 20, 11, 2);
   amberA.position.set(-5.4, 1.0, 1.2);
   scene.add(amberA);
 
   // ---------------- architecture ----------------
   // floor
   const floorMat = new THREE.MeshStandardMaterial({
-    map: track(floorTex()), color: 0xffffff, roughness: 0.24, metalness: 0.42, envMap: envMap || null, envMapIntensity: 0.85,
+    map: track(floorTex()), color: 0x6b778c, roughness: 0.2, metalness: 0.5, envMap: envMap || null, envMapIntensity: 1.2,
   });
   const floor = new THREE.Mesh(track(new THREE.PlaneGeometry(26, 26)), floorMat);
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 
   // ceiling (dark recessed slab)
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x2a3039, roughness: 0.85, metalness: 0.2 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x0f131b, roughness: 0.85, metalness: 0.2 });
   const ceil = new THREE.Mesh(track(new THREE.PlaneGeometry(26, 26)), ceilMat);
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = 6.8;
   scene.add(ceil);
   // linear ceiling strip lights
-  const stripMat = new THREE.MeshBasicMaterial({ color: 0xf4f9ff });
+  const stripMat = new THREE.MeshBasicMaterial({ color: 0xb9d2f2 });
   for (const x of [-4.2, -1.4, 1.4, 4.2]) {
     const strip = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 0.05, 13)), stripMat);
     strip.position.set(x, 6.76, 0.5);
@@ -359,11 +361,11 @@ export function createShowroom(renderer) {
   }
 
   // window wall (z = -8.4) — panoramic daylight glazing
-  const winMat = new THREE.MeshBasicMaterial({ map: track(skyWindowTex()), toneMapped: false });
+  const winMat = new THREE.MeshBasicMaterial({ map: track(skyWindowTex()), color: 0x7f93b2, toneMapped: false });
   const winWall = new THREE.Mesh(track(new THREE.PlaneGeometry(17.2, 6.8)), winMat);
   winWall.position.set(0, 3.4, -8.4);
   scene.add(winWall);
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.5, metalness: 0.6 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x171c26, roughness: 0.5, metalness: 0.6 });
   for (const x of [-8.5, -5.1, -1.7, 1.7, 5.1, 8.5]) {
     const mullion = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 6.8, 0.16)), frameMat);
     mullion.position.set(x, 3.4, -8.3);
@@ -375,7 +377,7 @@ export function createShowroom(renderer) {
     scene.add(bar);
   }
   // glass balustrade + rail in front of the glazing
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xcfe6f7, roughness: 0.06, metalness: 0.0, transparent: true, opacity: 0.22, envMap: envMap || null, envMapIntensity: 1.2 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x9fb8d8, roughness: 0.06, metalness: 0.0, transparent: true, opacity: 0.18, envMap: envMap || null, envMapIntensity: 1.2 });
   const balustrade = new THREE.Mesh(track(new THREE.PlaneGeometry(12.6, 1.05)), glassMat);
   balustrade.position.set(-0.8, 0.6, -6.9);
   scene.add(balustrade);
@@ -393,25 +395,25 @@ export function createShowroom(renderer) {
   const CY_CENTER = Math.PI + 1.55; // -x direction (directly behind the car at mid orbit)
   const CY_HALF = 1.02;
   const cyGeo = new THREE.CylinderGeometry(CY_R, CY_R, 6.9, 64, 1, true, CY_CENTER - CY_HALF, CY_HALF * 2);
-  const cyMat = new THREE.MeshBasicMaterial({ map: track(backdropTex()), side: THREE.BackSide, toneMapped: false });
+  const cyMat = new THREE.MeshBasicMaterial({ map: track(backdropTex()), color: 0x7e8aa0, side: THREE.BackSide, toneMapped: false });
   const cyclorama = new THREE.Mesh(track(cyGeo), cyMat);
   cyclorama.position.y = 3.45;
   scene.add(cyclorama);
   // outer shell wall behind the cyclorama closes the room
-  const shellWall = new THREE.Mesh(track(new THREE.PlaneGeometry(17.4, 6.8)), new THREE.MeshStandardMaterial({ color: 0x9aa8ba, roughness: 0.9 }));
+  const shellWall = new THREE.Mesh(track(new THREE.PlaneGeometry(17.4, 6.8)), new THREE.MeshStandardMaterial({ color: 0x232c3a, roughness: 0.9 }));
   shellWall.rotation.y = Math.PI / 2;
   shellWall.position.set(-7.9, 3.4, 0);
   scene.add(shellWall);
 
   // rear wall (z = +8.4) — lounge side with sofa
   const rearTex = track(concreteWallTex('#aab5c3', 5));
-  const rearWall = new THREE.Mesh(track(new THREE.PlaneGeometry(17.4, 6.8)), new THREE.MeshStandardMaterial({ map: rearTex, color: 0xffffff, roughness: 0.85 }));
+  const rearWall = new THREE.Mesh(track(new THREE.PlaneGeometry(17.4, 6.8)), new THREE.MeshStandardMaterial({ map: rearTex, color: 0x74819a, roughness: 0.85 }));
   rearWall.rotation.y = Math.PI;
   rearWall.position.set(0, 3.4, 8.4);
   scene.add(rearWall);
   // window-side lounge bench + orange cushion (adds scale & life near the glazing)
-  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x98a3b1, roughness: 0.86 });
-  const cushionMat = new THREE.MeshStandardMaterial({ color: 0xe9eef4, roughness: 0.9 });
+  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x2c3646, roughness: 0.86 });
+  const cushionMat = new THREE.MeshStandardMaterial({ color: 0x5a6880, roughness: 0.9 });
   const sofa = new THREE.Group();
   const sBase = new THREE.Mesh(track(new THREE.BoxGeometry(2.3, 0.4, 0.85)), sofaMat); sBase.position.set(0, 0.2, 0); sofa.add(sBase);
   const sBack = new THREE.Mesh(track(new THREE.BoxGeometry(2.3, 0.42, 0.18)), sofaMat); sBack.position.set(0, 0.56, 0.36); sofa.add(sBack);
@@ -425,17 +427,17 @@ export function createShowroom(renderer) {
   scene.add(sofa);
 
   // right wall (behind camera) — neutral fill
-  const rightWall = new THREE.Mesh(track(new THREE.PlaneGeometry(17.4, 6.8)), new THREE.MeshStandardMaterial({ color: 0xb6c1ce, roughness: 0.9 }));
+  const rightWall = new THREE.Mesh(track(new THREE.PlaneGeometry(17.4, 6.8)), new THREE.MeshStandardMaterial({ color: 0x1f2733, roughness: 0.9 }));
   rightWall.rotation.y = -Math.PI / 2;
   rightWall.position.set(8.7, 3.4, 0);
   scene.add(rightWall);
 
   // planter with greenery along the window
-  const planterMat = new THREE.MeshStandardMaterial({ color: 0x3c434d, roughness: 0.7 });
+  const planterMat = new THREE.MeshStandardMaterial({ color: 0x1b212b, roughness: 0.7 });
   const planter = new THREE.Mesh(track(new THREE.BoxGeometry(3.4, 0.62, 0.85)), planterMat);
   planter.position.set(4.6, 0.31, -7.55);
   scene.add(planter);
-  const leafMats = [0x3f7d4d, 0x4b9159, 0x356b43].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 }));
+  const leafMats = [0x1f4430, 0x28573c, 0x18382a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 }));
   for (let i = 0; i < 7; i++) {
     const b = new THREE.Mesh(track(new THREE.SphereGeometry(0.5, 12, 10)), leafMats[i % 3]);
     b.scale.set(0.95 + (i % 3) * 0.2, 0.8 + (i % 2) * 0.25, 0.8);
@@ -444,17 +446,17 @@ export function createShowroom(renderer) {
   }
 
   // display pad under the car (glossy disc + thin light ring)
-  const padMat = new THREE.MeshStandardMaterial({ color: 0x7e8896, roughness: 0.18, metalness: 0.55, envMap: envMap || null, envMapIntensity: 1.0 });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x485468, roughness: 0.18, metalness: 0.55, envMap: envMap || null, envMapIntensity: 1.25 });
   const pad = new THREE.Mesh(track(new THREE.CylinderGeometry(3.5, 3.56, 0.05, 72)), padMat);
   pad.position.y = 0.025;
   scene.add(pad);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xeaf3ff, transparent: true, opacity: 0.8 });
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x9fe6ff, transparent: true, opacity: 0.55 });
   const ring = new THREE.Mesh(track(new THREE.TorusGeometry(3.5, 0.022, 8, 100)), ringMat);
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.056;
   scene.add(ring);
   // soft glossy sheen beneath the car
-  const sheenMat = new THREE.MeshBasicMaterial({ map: track(softEllipseTex()), color: 0xdfeaff, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending });
+  const sheenMat = new THREE.MeshBasicMaterial({ map: track(softEllipseTex()), color: 0x9fc4ff, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending });
   const sheen = new THREE.Mesh(track(new THREE.PlaneGeometry(7.4, 9.4)), sheenMat);
   sheen.rotation.x = -Math.PI / 2;
   sheen.position.set(0, 0.06, 0);
@@ -467,9 +469,9 @@ export function createShowroom(renderer) {
   scene.add(carShadow);
 
   // visible spotlight fixtures + soft light cones
-  const fixtureMat = new THREE.MeshStandardMaterial({ color: 0x1d222a, roughness: 0.5, metalness: 0.6 });
+  const fixtureMat = new THREE.MeshStandardMaterial({ color: 0x0d1017, roughness: 0.5, metalness: 0.6 });
   const coneMatTex = track(coneTex());
-  const coneMat = new THREE.MeshBasicMaterial({ map: coneMatTex, color: 0xfff2dc, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const coneMat = new THREE.MeshBasicMaterial({ map: coneMatTex, color: 0xffe9c8, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   for (const sd of spotDefs.slice(0, 2)) {
     const fx = new THREE.Mesh(track(new THREE.CylinderGeometry(0.2, 0.26, 0.28, 16)), fixtureMat);
     fx.position.set(sd.pos[0], 6.55, sd.pos[2]);
@@ -494,24 +496,41 @@ export function createShowroom(renderer) {
   let car = null;
   let carId = null;
   let carAppearance = null;
+  let swap = null;        // active slide transition: { t, dur, dir }
+  let swapOut = null;     // outgoing car group kept briefly during the slide
+  let pulse = 0;          // spotlight pulse triggered by a car change (0..1)
   const CAR_Y = 0.055;
 
+  // opts.animate + opts.dir (+1 = next → new car enters from the left, old exits right)
   function setCar(appearance, opts = {}) {
     if (!appearance) return;
     if (car && carId === appearance.carId && !opts.force) {
       const prev = carAppearance || {};
       const geomSame = prev.kind === appearance.kind && prev.spoiler === appearance.spoiler
         && prev.wheelStyle === appearance.wheelStyle && prev.exhaust === appearance.exhaust
+        && (prev.tier || 0) === (appearance.tier || 0)
         && String(prev.decal) === String(appearance.decal) && prev.neonId === appearance.neonId;
       if (geomSame) { updateAppearance(appearance); return; }
     }
+    const animate = !!opts.animate && !!car && (opts.dir || 1) !== 0;
+    if (swapOut) { scene.remove(swapOut.group); disposeCarModel(swapOut); swapOut = null; swap = null; }
     if (car) {
-      scene.remove(car.group);
-      disposeCarModel(car);
-      car = null;
+      if (animate) {
+        swapOut = car;
+        swapOut.group.userData.basePos = swapOut.group.position.clone();
+        swapOut.group.userData.baseScale = swapOut.group.scale.clone();
+        swap = { t: 0, dur: opts.dur || 0.62, dir: opts.dir || 1 };
+        car = null;
+        pulse = 1;
+      } else {
+        scene.remove(car.group);
+        disposeCarModel(car);
+        car = null;
+      }
     }
     carId = appearance.carId;
     carAppearance = { ...appearance };
+    carZoom = appearance.kind === 'f1' ? 1.17 : appearance.kind === 'drift' ? 1.02 : 1.0;
     car = buildCar(appearance.kind, {
       color: appearance.color,
       accent: appearance.accent,
@@ -521,6 +540,9 @@ export function createShowroom(renderer) {
       exhaust: appearance.exhaust,
       neon: appearance.neon,
       decal: appearance.decal,
+      tier: appearance.tier || 0,
+      bodyKit: appearance.bodyKit || 'stock',
+      carId: appearance.carId || null,
       studio: true,
       roadPool: false,
       night: false,
@@ -528,6 +550,14 @@ export function createShowroom(renderer) {
     car.group.position.set(0, CAR_Y, 0);
     if (car.shadow) car.shadow.visible = false; // studio uses its own soft radial shadow
     if (car.headPool) car.headPool.visible = false;
+    car.group.userData.basePos = car.group.position.clone();
+    car.group.userData.baseScale = car.group.scale.clone();
+    if (swap) {
+      // new car waits just outside the frame on the side the outgoing car came from (brakes in on ease-out)
+      car.group.position.set(swap.dir * 0.45, CAR_Y, -swap.dir * 8.4);
+      car.group.scale.copy(car.group.userData.baseScale).multiplyScalar(0.9);
+      car.group.rotation.x = 0.06;
+    }
     scene.add(car.group);
     spinAngle = 0;
   }
@@ -570,8 +600,16 @@ export function createShowroom(renderer) {
   let manualTheta = ORBIT.mid, manualH = 1.58, returnBlend = 0;
   let lastTouch = -99; // wall-clock seconds (performance.now) so the 2.5s auto-resume matches real time at any fps
   const wallNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
-  let dragX = 0, dragY = 0;
+  let dragX = 0, dragY = 0, dragT = -1;
+  let manualVel = 0;            // rad/s — released drag keeps coasting and decays (weighty turntable feel)
+  const DRAG_SENS = 0.075;      // user feedback: previous drag felt way too fast → about 1/3 of the old feel after the extra factor below
+  const DRAG_BASE = 0.55;       // fine-tune so a half-screen swipe ≈ 100° of turntable rotation (heavy, premium)
+  // effective: dx * (2.2/curR) * 0.42 * DRAG_SENS * DRAG_BASE  ≈ 0.0065 rad per px
+  const MAX_VEL = 1.7;          // rad/s cap for the inertia fling
+  const VEL_DECAY = 3.4;        // exponential damping per second after release
+  const THETA_MIN = ORBIT.min - 0.35, THETA_MAX = ORBIT.max + 0.35;
   let baseR = 7.4;
+  let carZoom = 1;      // F1 cars are longer/wider → frame slightly further back in the showroom
   let viewW = 1024, viewH = 768, shiftY = 0, shiftXPx = 0;
   let spinAngle = 0;
   const lookTarget = new THREE.Vector3(0, ORBIT.lookY, 0);
@@ -579,11 +617,11 @@ export function createShowroom(renderer) {
   const w = (Math.PI * 2) / ORBIT.period;
   const autoTheta = (t) => ORBIT.mid + ORBIT.amp * Math.sin(t * w);
   const autoH = (t) => 1.58 + 0.28 * Math.sin(t * w * 2 + 0.7) + 0.1 * Math.sin(t * w + 1.9);
-  const autoR = (t) => baseR * (1 + 0.04 * Math.cos(t * w * 1.5 + 0.4));
+  const autoR = (t) => baseR * carZoom * (1 + 0.04 * Math.cos(t * w * 1.5 + 0.4));
 
   function applyCamera() {
     // when a side drawer covers part of the screen the car is shifted left and slightly zoomed out to stay fully framed
-    const zoomOut = 1 + (shiftXPx / Math.max(1, viewW)) * 0.58;
+    const zoomOut = 1 + (Math.abs(shiftXPx) / Math.max(1, viewW)) * 0.5;
     const R = autoR(time) * zoomOut;
     camera.position.set(Math.sin(theta) * R, camH, Math.cos(theta) * R);
     lookTarget.set(0, ORBIT.lookY, 0);
@@ -605,8 +643,9 @@ export function createShowroom(renderer) {
     applyViewOffset();
   }
   // shift the rendered showroom horizontally (px) so the car stays centered in the area not covered by a drawer
+  // signed: negative px shifts the car to the RIGHT (dealership left spec card), positive to the LEFT (right drawer)
   function setViewShift(px) {
-    const next = Math.max(0, Math.round(px));
+    const next = clamp(Math.round(px), -Math.round(viewW * 0.3), Math.round(viewW * 0.4));
     if (next === shiftXPx) return;
     shiftXPx = next;
     applyViewOffset();
@@ -624,8 +663,14 @@ export function createShowroom(renderer) {
         const k = returnBlend * returnBlend * (3 - 2 * returnBlend);
         theta = manualTheta + (aT - manualTheta) * k;
         camH = manualH + (aH - manualH) * k;
+        manualVel = 0;
         if (returnBlend >= 1) { manual = false; returnBlend = 0; }
       } else {
+        // inertia after release: keep turning gently and decay exponentially (heavy, high-end turntable)
+        if (!dragging && Math.abs(manualVel) > 0.0004) {
+          manualTheta = clamp(manualTheta + manualVel * dt, THETA_MIN, THETA_MAX);
+          manualVel *= Math.exp(-VEL_DECAY * dt);
+        }
         theta = manualTheta;
         camH = manualH;
       }
@@ -633,39 +678,93 @@ export function createShowroom(renderer) {
       theta = aT;
       camH = aH;
     }
-    theta = clamp(theta, ORBIT.min - 0.35, ORBIT.max + 0.35);
+    theta = clamp(theta, THETA_MIN, THETA_MAX);
     camH = clamp(camH, 0.95, 2.9);
     applyCamera();
+    // car-change slide animation: outgoing accelerates out (ease-in), incoming brakes in (ease-out) + nose-dive recovery
+    if (swap) {
+      swap.t += dt;
+      const k = Math.min(1, swap.t / swap.dur);
+      const dir = swap.dir;
+      if (swapOut) {
+        const eIn = k * k;
+        const bp = swapOut.group.userData.basePos;
+        swapOut.group.position.z = (bp ? bp.z : CAR_Y) + dir * 8.6 * eIn;
+        swapOut.group.position.x = dir * 0.5 * k;
+        if (swapOut.group.userData.baseScale) swapOut.group.scale.copy(swapOut.group.userData.baseScale).multiplyScalar(1 - 0.14 * eIn);
+      }
+      if (car) {
+        const eOut = 1 - Math.pow(1 - k, 3);
+        car.group.position.z = -dir * 8.4 * (1 - eOut);
+        car.group.position.x = dir * 0.45 * (1 - eOut);
+        if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale).multiplyScalar(0.9 + 0.1 * eOut + 0.018 * Math.sin(Math.PI * k));
+        car.group.rotation.x = 0.06 * (1 - eOut) * Math.max(0, 1 - k);
+      }
+      if (k >= 1) {
+        if (swapOut) { scene.remove(swapOut.group); disposeCarModel(swapOut); swapOut = null; }
+        if (car) {
+          const bp = car.group.userData.basePos;
+          car.group.position.set(bp ? bp.x : 0, CAR_Y, bp ? bp.z : 0);
+          if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale);
+          car.group.rotation.x = 0;
+        }
+        swap = null;
+      }
+    }
+    // spotlight pulse on car change
+    if (pulse > 0) {
+      pulse = Math.max(0, pulse - dt * 1.9);
+      const bump = 1 + 0.55 * pulse * pulse + 0.06 * Math.sin(time * 20) * pulse;
+      for (const L of spotLights) L.sp.intensity = L.base * bump;
+    }
     // gentle showroom turntable life: wheels idle + subtle brake glow pulse off
     if (car) {
       spinAngle += dt * 0.35;
       for (const wh of car.wheels) wh.spin.rotation.x = Math.sin(spinAngle) * 0.02;
     }
-    ringMat.opacity = 0.62 + 0.22 * Math.sin(time * 1.1);
+    ringMat.opacity = 0.55 + 0.2 * Math.sin(time * 1.1) + 0.25 * pulse;
   }
 
   function dragStart(x, y) {
-    dragging = true; manual = true; returnBlend = 0;
+    dragging = true; manual = true; returnBlend = 0; manualVel = 0; dragT = -1;
     manualTheta = theta; manualH = camH;
     dragX = x; dragY = y;
     lastTouch = wallNow();
   }
   function dragMove(x, y) {
     if (!dragging) return;
+    const now = wallNow();
     const dx = x - dragX, dy = y - dragY;
     dragX = x; dragY = y;
     const curR = Math.max(baseR * 0.8, 5);
-    manualTheta = clamp(manualTheta - dx * (2.2 / curR) * 0.42, ORBIT.min - 0.35, ORBIT.max + 0.35);
-    manualH = clamp(manualH + dy * 0.0045, 1.0, 2.7);
+    // 37% of the previous sensitivity: the car turns much more gently and stays controllable
+    const dTheta = -dx * (2.2 / curR) * 0.42 * DRAG_SENS * DRAG_BASE;
+    manualTheta = clamp(manualTheta + dTheta, THETA_MIN, THETA_MAX);
+    manualH = clamp(manualH + dy * 0.0045 * 0.55, 1.0, 2.7);
+    const dtM = dragT >= 0 ? clamp(now - dragT, 0.008, 0.06) : 0.016;
+    dragT = now;
+    const v = clamp(dTheta / dtM, -MAX_VEL, MAX_VEL);
+    manualVel = manualVel * 0.6 + v * 0.4;
     theta = manualTheta; camH = manualH;
-    lastTouch = wallNow();
+    lastTouch = now;
     applyCamera();
   }
   function dragEnd() {
     if (!dragging) return;
     dragging = false;
     returnBlend = 0;
+    const now = wallNow();
+    if (dragT < 0 || now - dragT > 0.14) manualVel = 0;   // no fling when the finger rested before lifting
+    lastTouch = now;
+  }
+  // mouse wheel / trackpad scroll gently rotates the turntable (same soft feel)
+  function dragWheel(delta) {
+    manual = true; dragging = false; returnBlend = 0;
+    manualTheta = clamp(manualTheta - (Number(delta) || 0) * 0.0007, THETA_MIN, THETA_MAX);
+    manualVel = 0;
+    theta = manualTheta; camH = manualH;
     lastTouch = wallNow();
+    applyCamera();
   }
 
   function render() {
@@ -677,6 +776,9 @@ export function createShowroom(renderer) {
       theta: Math.round(theta * 1000) / 1000,
       autoTheta: Math.round(autoTheta(time) * 1000) / 1000,
       manual, dragging,
+      swap: swap ? Math.round(Math.min(1, swap.t / swap.dur) * 100) / 100 : null,
+      swapDir: swap ? swap.dir : 0,
+      velocity: Math.round(manualVel * 1000) / 1000,
       idle: Math.round((wallNow() - lastTouch) * 100) / 100,
       height: Math.round(camH * 1000) / 1000,
       carId,
@@ -686,6 +788,8 @@ export function createShowroom(renderer) {
       spoiler: car ? car.spoiler : null,
       wheelStyle: car ? car.wheelStyle : null,
       exhaust: car ? car.exhaust : null,
+      tier: car ? (car.tier | 0) : null,
+      bodyKit: car ? car.bodyKit : null,
       neonOn: !!(car && car.neonGroup && car.neonGroup.visible),
       camPos: camera.position.toArray().map((n) => Math.round(n * 100) / 100),
       baseR: Math.round(baseR * 100) / 100,
@@ -701,5 +805,5 @@ export function createShowroom(renderer) {
 
   applyCamera();
 
-  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, dragStart, dragMove, dragEnd, getState, dispose };
+  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, dragStart, dragMove, dragEnd, dragWheel, getState, dispose };
 }

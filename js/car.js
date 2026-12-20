@@ -28,19 +28,14 @@ function wheelSpec(styleId, isF1) {
 }
 
 // Wrap a list of absolute-space body parts in a group scaled vertically about baseY (wing/spoiler variants).
+// worldY = baseY + factor * (partY - baseY)  ->  group.position.y = baseY * (1 - factor), scale.y = factor.
+// (Earlier versions subtracted baseY from both the geometry and the mesh position, which dropped coupe wings
+// and endplates ~0.8 m down onto the rear bumper / floor — the v5 screenshot bug.)
 function scaleGroupY(list, baseY, factor) {
   const g = new THREE.Group();
-  g.position.y = baseY;
+  g.position.y = baseY * (1 - factor);
   g.scale.y = factor;
-  for (const m of list) {
-    if (m.isMesh) {
-      m.geometry.translate(0, -baseY, 0);
-      m.position.y -= baseY;
-    } else {
-      m.position.y -= baseY;
-    }
-    g.add(m);
-  }
+  for (const m of list) g.add(m);
   return g;
 }
 
@@ -49,7 +44,7 @@ function buildEnvMap(renderer, sh) {
     const c = document.createElement('canvas');
     c.width = 512; c.height = 256;
     const ctx = c.getContext('2d');
-    // equirect studio: cool sky top -> bright horizon strip -> dark asphalt floor
+    // equirect studio: cool sky top -> bright horizon strip -> dark tarmac floor
     const g = ctx.createLinearGradient(0, 0, 0, 256);
     g.addColorStop(0.00, '#7fa8e0');
     g.addColorStop(0.28, '#c8dcf5');
@@ -151,6 +146,76 @@ function getShared() {
 // Surface / geometry helpers
 // ---------------------------------------------------------------------------
 const stn = (z, hw, yBot, yTop, o = {}) => ({ z, hw, yBot, yTop, ...o });
+
+// ---------------------------------------------------------------------------
+// CHASSIS DATABASE — 24 unique body profiles (8 per category).
+// Coupe: len/wid/hgt (whole-car proportions) · nose/tail (front/rear deck shape) ·
+//        shoulderAdd/roofAdd (beltline & roof height) · cabinShift/cabinLen (greenhouse placement) ·
+//        taperF/taperR (width taper) · boxy · louver · scoop · splitPin · tailBar
+// F1:    len/wid/hgt · podW/podH/podL (sidepod volume) · finH (shark fin) · wingLayers · archWing · xFins · canopy
+// ---------------------------------------------------------------------------
+const CHASSIS_DB = {
+  // DRIFT
+  apex86s:     { len: 0.98, wid: 0.98, hgt: 1.00, nose: -0.01, tail: 0.015, cabinShift: -0.06, cabinLen: 0.95, roofAdd: 0.012, shoulderAdd: 0.012 },
+  kuro_r32:    { len: 1.03, wid: 1.02, hgt: 1.04, nose: 0.02, tail: 0.045, cabinShift: -0.01, cabinLen: 1.03, roofAdd: 0.045, shoulderAdd: 0.032, boxy: true, taperF: -0.02 },
+  touge_s15:   { len: 1.05, wid: 1.00, hgt: 0.94, nose: -0.04, tail: 0.02, cabinShift: -0.10, cabinLen: 0.90, roofAdd: -0.02, shoulderAdd: -0.004 },
+  hiro_fc7:    { len: 1.00, wid: 1.01, hgt: 0.98, nose: -0.005, tail: 0.025, cabinShift: -0.03, cabinLen: 0.98, roofAdd: 0.022, shoulderAdd: 0.016, louver: true },
+  yama_350z:   { len: 1.03, wid: 1.04, hgt: 0.96, nose: -0.025, tail: 0.0, cabinShift: -0.10, cabinLen: 0.86, roofAdd: 0.004, shoulderAdd: 0.022, taperF: 0.035, splitPin: true },
+  kaze_a90:    { len: 1.04, wid: 1.03, hgt: 0.95, nose: -0.035, tail: 0.035, cabinShift: -0.07, cabinLen: 0.90, roofAdd: 0.0, shoulderAdd: 0.0, scoop: true, tailBar: true },
+  ronin_r34:   { len: 1.03, wid: 1.05, hgt: 1.03, nose: 0.01, tail: 0.05, cabinShift: -0.015, cabinLen: 1.0, roofAdd: 0.03, shoulderAdd: 0.038, boxy: true, tailBar: true, taperF: -0.025 },
+  valkyrie_rx: { len: 1.08, wid: 1.09, hgt: 0.90, nose: -0.05, tail: 0.01, cabinShift: -0.08, cabinLen: 0.84, roofAdd: -0.03, shoulderAdd: -0.008, scoop: true, tailBar: true, taperR: 0.05 },
+  // STREET
+  apex07gt:    { len: 1.00, wid: 1.00, hgt: 1.00, nose: -0.015, tail: 0.02, cabinShift: -0.03, cabinLen: 0.98, roofAdd: 0.012, shoulderAdd: 0.012 },
+  strada_v8:   { len: 1.05, wid: 1.03, hgt: 0.93, nose: -0.05, tail: 0.03, cabinShift: 0.03, cabinLen: 0.90, roofAdd: -0.012, shoulderAdd: 0.006, louver: true, taperF: 0.045 },
+  velo_m4:     { len: 1.02, wid: 1.03, hgt: 1.01, nose: 0.005, tail: 0.04, cabinShift: -0.02, cabinLen: 1.02, roofAdd: 0.026, shoulderAdd: 0.026, tailBar: true },
+  solar_r10:   { len: 1.07, wid: 1.06, hgt: 0.92, nose: -0.04, tail: 0.05, cabinShift: 0.01, cabinLen: 0.86, roofAdd: 0.0, shoulderAdd: 0.016, scoop: true, splitPin: true },
+  brera_gts:   { len: 1.01, wid: 1.04, hgt: 0.99, nose: -0.02, tail: 0.03, cabinShift: 0.0, cabinLen: 0.94, roofAdd: 0.02, shoulderAdd: 0.022, taperR: 0.04 },
+  tempest_rs:  { len: 1.06, wid: 1.05, hgt: 0.94, nose: -0.045, tail: 0.052, cabinShift: 0.02, cabinLen: 0.90, roofAdd: 0.01, shoulderAdd: 0.01, splitPin: true, tailBar: true },
+  aether_v12:  { len: 1.09, wid: 1.06, hgt: 0.91, nose: -0.05, tail: 0.04, cabinShift: 0.05, cabinLen: 0.88, roofAdd: 0.0, shoulderAdd: 0.016, louver: true, scoop: true, tailBar: true },
+  phantom_one: { len: 1.08, wid: 1.10, hgt: 0.88, nose: -0.055, tail: 0.02, cabinShift: 0.0, cabinLen: 0.82, roofAdd: -0.02, shoulderAdd: 0.0, splitPin: true, tailBar: true, scoop: true, taperR: 0.055 },
+  // F1
+  apx01_rookie:{ len: 0.97, wid: 0.96, hgt: 1.00, podW: 0.86, podH: 0.90, podL: 0.95, finH: 0.7, wingLayers: 2 },
+  sprint_f3:   { len: 0.93, wid: 0.94, hgt: 0.97, podW: 0.90, podH: 0.92, podL: 0.90, finH: 0.85, wingLayers: 2 },
+  veloce_f2:   { len: 1.00, wid: 0.99, hgt: 1.01, podW: 1.05, podH: 1.06, podL: 1.00, finH: 1.0, wingLayers: 2 },
+  apex24_evo:  { len: 1.02, wid: 1.02, hgt: 1.00, podW: 1.02, podH: 1.00, podL: 1.02, finH: 1.05, wingLayers: 2 },
+  titan_rs1:   { len: 1.06, wid: 1.07, hgt: 1.04, podW: 1.16, podH: 1.12, podL: 1.05, finH: 1.15, wingLayers: 3 },
+  kinetic_f1:  { len: 1.03, wid: 1.04, hgt: 0.98, podW: 0.80, podH: 0.80, podL: 1.04, finH: 1.75, wingLayers: 3 },
+  nova_x_aero: { len: 1.07, wid: 1.05, hgt: 0.95, podW: 1.02, podH: 0.90, podL: 1.04, finH: 0.55, wingLayers: 2, canopy: true },
+  zero_x_pro:  { len: 1.06, wid: 1.09, hgt: 0.94, podW: 1.10, podH: 0.94, podL: 1.02, finH: 1.30, wingLayers: 3, archWing: true, xFins: true, canopy: true },
+};
+const COUPE_TUNE_DEFAULT = { len: 1, wid: 1, hgt: 1, nose: 0, tail: 0, cabinShift: 0, cabinLen: 1, roofAdd: 0, shoulderAdd: 0, taperF: 0, taperR: 0 };
+const F1_TUNE_DEFAULT = { len: 1, wid: 1, hgt: 1, podW: 1, podH: 1, podL: 1, finH: 1, wingLayers: 2 };
+const CABIN_Z0 = 0.2;
+function mapCabinZ(z, C) { return (z - CABIN_Z0) * (C.cabinLen || 1) + CABIN_Z0 + (C.cabinShift || 0); }
+function morphStations(list, C, part) {
+  return list.map((st) => {
+    let z = st.z, hw = st.hw, yTop = st.yTop, yBot = st.yBot;
+    if (part !== 'body') {
+      z = mapCabinZ(z, C);
+      yTop += (C.roofAdd || 0) * (part === 'roof' ? 1 : 0.85);
+    } else if (st.z < 1.15 && st.z > -1.95) {
+      yTop += (C.shoulderAdd || 0);
+    }
+    if (st.z > 1.2) { const k = Math.min(1, (st.z - 1.2) / 0.9); yTop += (C.nose || 0) * k; yBot += (C.nose || 0) * 0.25 * k; }
+    if (st.z < -1.3) { const k = Math.min(1, (-st.z - 1.3) / 0.95); yTop += (C.tail || 0) * k; }
+    const t = (st.z + 2.3) / 4.5;
+    hw *= 1 + (C.taperF || 0) * Math.max(0, t - 0.5) + (C.taperR || 0) * Math.max(0, 0.5 - t);
+    if (C.boxy && part === 'body') hw *= 1.012;
+    return { ...st, z, hw, yTop, yBot };
+  });
+}
+// Dark wheelhouse liner arch hugging each wheel (behind the body-colour over-fender).
+function archGeo(radius, thickness, depth) {
+  const sp = new THREE.Shape();
+  const a0 = -0.12, a1 = Math.PI + 0.12, n = 14;
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * (i / n); const zz = Math.cos(a) * radius, yy = Math.sin(a) * radius; if (i === 0) sp.moveTo(zz, yy); else sp.lineTo(zz, yy); }
+  for (let i = n; i >= 0; i--) { const a = a0 + (a1 - a0) * (i / n); sp.lineTo(Math.cos(a) * (radius - thickness), Math.sin(a) * (radius - thickness)); }
+  sp.closePath();
+  const g = new THREE.ExtrudeGeometry(sp, { depth, bevelEnabled: false, curveSegments: 4 });
+  g.translate(0, 0, -depth / 2);
+  g.rotateY(Math.PI / 2);   // shape x -> world z, extrude depth -> world x
+  return g;
+}
 
 function sampleStation(stations, z) {
   // stations are ordered front (+z) -> back (-z)
@@ -328,6 +393,20 @@ function tubeMesh(points, radius, mat, opt = {}) {
   if (opt.closed) curve.closed = true;
   const geo = new THREE.TubeGeometry(curve, opt.segs ?? 32, radius, opt.radial ?? 7, !!opt.closed);
   return new THREE.Mesh(geo, mat);
+}
+
+// Tube that hugs a lofted greenhouse surface: each sample is (z, ring angle t) on the station surface,
+// inset slightly along the surface normal so only the outer half of the tube shows (pillar frames).
+function surfaceTube(stations, zs, ts, radius, mat, inset = 0.35, segs = 22, side = 1) {
+  const pts = [];
+  for (let i = 0; i < zs.length; i++) {
+    const st = sampleStation(stations, zs[i]);
+    const p = ringPoint(st, ts[i]);
+    const n = ringNormalAt(stations, zs[i], ts[i]);
+    p.addScaledVector(n, -radius * inset);
+    pts.push([p.x * side, p.y, p.z]);
+  }
+  return tubeMesh(pts, radius, mat, { segs, radial: 6 });
 }
 
 function strutMesh(ax, ay, az, bx, by, bz, r, mat, radial = 6) {
@@ -617,6 +696,7 @@ function numberDecalTex(number, tag) {
 // ---------------------------------------------------------------------------
 function buildF1(s) {
   const sh = s.sh, body = s.bodyMat, accent = s.accentMat, dark = sh.darkMat, glass = sh.glassMat;
+  const C = (s.chassis && s.chassis.podW != null) ? s.chassis : F1_TUNE_DEFAULT;
   const parts = [];
   const add = (m) => { parts.push(m); return m; };
   const sides = [1, -1];
@@ -735,6 +815,21 @@ function buildF1(s) {
   const airHole = plateMesh(ellipseShape(0.066, 0.062), sh.engineMat);
   airHole.position.set(0, 0.935, -0.268);
   add(airHole);
+  if (C.finH >= 1.15) {
+    const fh = 0.14 * (C.finH - 1);
+    add(extrudeZY((sp) => {
+      sp.moveTo(-0.78, 0.95); sp.lineTo(-1.30, 1.01 + fh); sp.lineTo(-1.94, 0.78 + fh * 0.62); sp.lineTo(-1.94, 0.53); sp.closePath();
+    }, 0.032, 0.008, body, 0));
+    add(extrudeZY((sp) => {
+      sp.moveTo(-0.82, 0.955); sp.lineTo(-1.30, 1.012 + fh); sp.lineTo(-1.94, 0.782 + fh * 0.62); sp.lineTo(-1.94, 0.74 + fh * 0.55); sp.lineTo(-1.30, 0.965 + fh); sp.lineTo(-0.82, 0.925); sp.closePath();
+    }, 0.036, 0.006, accent, 0));
+  }
+  if (C.canopy) {
+    const can = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), glass);
+    can.scale.set(0.36, 0.265, 0.72); can.position.set(0, 0.80, 0.22);
+    add(can);
+    add(extrudeZY((sp) => { sp.moveTo(-0.55, 1.0); sp.quadraticCurveTo(0.15, 1.12, 0.86, 0.78); sp.lineTo(0.86, 0.70); sp.quadraticCurveTo(0.15, 1.03, -0.55, 0.94); sp.closePath(); }, 0.045, 0.006, body, 0));
+  }
 
   // sidepods with coke-bottle waist, undercut + accent spine + dark intake
   for (const side of sides) {
@@ -747,13 +842,15 @@ function buildF1(s) {
       stn(-1.40, 0.095, 0.17, 0.40, { cx: side * 0.25, nTop: 2.8, nBot: 3.1, tuck: 0.34 }),
       stn(-1.62, 0.052, 0.22, 0.33, { cx: side * 0.21, nTop: 2.6, nBot: 3.0, tuck: 0.28 }),
     ];
-    add(loftMesh(pod, body, { radial: 18 }));
-    const spine = pod.map((p) => ({
+    // per-chassis sidepod volume (volume / undercut zero-pod / wide muscle pods)
+    const podM = pod.map((p) => ({ ...p, z: -0.4 + (p.z + 0.4) * C.podL, hw: p.hw * C.podW, yTop: 0.15 + (p.yTop - 0.15) * C.podH }));
+    add(loftMesh(podM, body, { radial: 18 }));
+    const spine = podM.map((p) => ({
       z: p.z, cx: p.cx, hw: Math.max(0.028, p.hw * 0.36), yBot: p.yTop - 0.035, yTop: p.yTop + 0.012,
       nTop: 2.2, nBot: 2.6, tuck: 0.1,
     }));
     add(loftMesh(spine, accent, { radial: 10 }));
-    const mouth = plateMesh(ellipseShape(0.112, 0.092), sh.engineMat);
+    const mouth = plateMesh(ellipseShape(0.112 * Math.min(1.15, C.podW), 0.092 * Math.min(1.12, C.podH)), sh.engineMat);
     mouth.position.set(side * 0.52, 0.485, 0.743);
     add(mouth);
   }
@@ -777,6 +874,7 @@ function buildF1(s) {
   fwadd(wingElement(0.30, 0.040, 1.66, dark, 0.150, 2.54, 0.34));
   fwadd(wingElement(0.23, 0.036, 1.58, spoilerId === 'lip' ? dark : accent, 0.208, 2.50, 0.54));
   if (spoilerId === 'high') fwadd(wingElement(0.16, 0.030, 1.50, accent, 0.255, 2.46, 0.64));
+  if (C.wingLayers >= 3) fwadd(wingElement(0.13, 0.026, 1.42, accent, 0.298, 2.42, 0.74));
   for (const side of sides) {
     fwadd(extrudeZY((sp) => {
       sp.moveTo(2.06, 0.05);
@@ -815,6 +913,7 @@ function buildF1(s) {
   wadd(wingElement(0.17, 0.034, 1.08, dark, 0.575, -2.08, 0.20));
   if (spoilerId === 'gt') wadd(wingElement(0.12, 0.026, 1.12, accent, 1.05, -2.17, 0.42));
   if (spoilerId === 'high') wadd(wingElement(0.15, 0.030, 1.16, accent, 1.085, -2.19, 0.48));
+  if (C.wingLayers >= 3) wadd(wingElement(0.12, 0.026, 1.10, accent, 1.118, -2.15, 0.5));
   for (const side of sides) {
     wadd(extrudeZY((sp) => {
       sp.moveTo(-1.80, 0.50);
@@ -894,7 +993,91 @@ function buildF1(s) {
   ];
   for (const o of wheelOpts) makeWheel(s, o);
   s.wheelRadius = 0.36;
+  // signature F1 chassis parts: front arch wings (fender arcs) + X fins on the engine cover
+  if (C.archWing) {
+    for (const side of sides) {
+      add(extrudeZY((sp) => {
+        const r = 0.47, zc = 1.55, yc = 0.36, n = 14;
+        for (let i = 0; i <= n; i++) { const a = Math.PI * (0.12 + 0.76 * i / n); const zz = zc + Math.cos(a) * r * 1.08, yy = yc + Math.sin(a) * r; if (i === 0) sp.moveTo(zz, yy); else sp.lineTo(zz, yy); }
+        for (let i = n; i >= 0; i--) { const a = Math.PI * (0.12 + 0.76 * i / n); sp.lineTo(zc + Math.cos(a) * r * 0.84, yc + Math.sin(a) * r * 0.82); }
+        sp.closePath();
+      }, 0.26, 0.02, accent, side * 0.70));
+      add(strutMesh(side * 0.42, 0.56, 1.64, side * 0.64, 0.42, 1.55, 0.02, dark));
+    }
+  }
+  if (C.xFins) {
+    for (const side of sides) {
+      add(extrudeZY((sp) => { sp.moveTo(-1.0, 0.62); sp.lineTo(-1.5, 0.86); sp.lineTo(-1.55, 0.82); sp.lineTo(-1.05, 0.56); sp.closePath(); }, 0.03, 0.008, accent, side * 0.30));
+      add(extrudeZY((sp) => { sp.moveTo(-1.0, 0.86); sp.lineTo(-1.5, 0.62); sp.lineTo(-1.55, 0.66); sp.lineTo(-1.05, 0.92); sp.closePath(); }, 0.03, 0.008, accent, side * 0.30));
+    }
+  }
+  addTierKitF1(s, add, sides);
   addMerged(s, parts);
+}
+
+// Tier-specific aero kits for the open-wheel machine:
+// 0 rookie stock · 1 sport (canards + endplate fins) · 2 pro (double canards, floor winglets, engine-cover stripe) ·
+// 3 hyper (triple canards, extra front flap, accent airbox collar, glowing diffuser trim).
+function addTierKitF1(s, add, sides) {
+  const sh = s.sh, body = s.bodyMat, accent = s.accentMat, dark = sh.darkMat;
+  const tier = s.tier | 0;
+  if (tier <= 0) return;
+  const nCan = tier >= 3 ? 3 : tier >= 2 ? 2 : 1;
+  for (const side of sides) {
+    for (let i = 0; i < nCan; i++) {
+      const z0 = 2.0 - i * 0.13;
+      const y = 0.35 + i * 0.052;
+      const xIn = 0.17 + i * 0.018;
+      add(canardMesh(side, xIn, xIn + 0.17 + tier * 0.022, z0, 0.15 + tier * 0.012, 0.09 + tier * 0.01, i === 0 ? accent : dark, y));
+    }
+    if (tier >= 1) {
+      // front wing endplate top fin (accent)
+      add(extrudeZY((sp) => {
+        sp.moveTo(2.14, 0.30); sp.lineTo(2.32, 0.315); sp.lineTo(2.52, 0.42 + 0.02 * tier); sp.lineTo(2.30, 0.36); sp.closePath();
+      }, 0.03, 0.008, accent, side * 0.90));
+    }
+    if (tier >= 2) {
+      // floor edge winglets (two levels on tier 3)
+      add(extrudeXZ((sp) => {
+        const a = side * 0.66, b = side * (0.87 + tier * 0.02);
+        sp.moveTo(a, 0.60); sp.lineTo(b, 0.30); sp.lineTo(b, -0.30); sp.lineTo(a, 0.02); sp.closePath();
+      }, 0.02, 0.006, dark, 0.145));
+      if (tier >= 3) add(extrudeXZ((sp) => {
+        const a = side * 0.64, b = side * 0.90;
+        sp.moveTo(a, -0.55); sp.lineTo(b, -0.80); sp.lineTo(b, -1.35); sp.lineTo(a, -1.15); sp.closePath();
+      }, 0.018, 0.005, accent, 0.155));
+      // sidepod top winglet
+      add(extrudeXZ((sp) => {
+        const a = side * 0.55, b = side * (0.70 + 0.04 * (tier - 2));
+        sp.moveTo(a, 0.02); sp.lineTo(b, -0.18); sp.lineTo(b, -0.52); sp.lineTo(a, -0.40); sp.closePath();
+      }, 0.016, 0.005, accent, 0.675));
+    }
+  }
+  if (tier >= 2) {
+    // engine cover centre stripe (two-tone livery)
+    add(loftMesh([
+      stn(-0.74, 0.050, 0.925, 0.948, { nTop: 2.2, nBot: 2.4, tuck: 0 }),
+      stn(-1.08, 0.045, 0.890, 0.916, { nTop: 2.2, nBot: 2.4, tuck: 0 }),
+      stn(-1.45, 0.036, 0.768, 0.796, { nTop: 2.2, nBot: 2.4, tuck: 0 }),
+      stn(-1.80, 0.028, 0.606, 0.636, { nTop: 2.2, nBot: 2.4, tuck: 0 }),
+    ], accent, { radial: 10 }));
+  }
+  if (tier >= 3) {
+    // extra front wing flap
+    add(wingElement(0.13, 0.026, 1.46, accent, 0.268, 2.44, 0.70));
+    // accent collar around the airbox intake
+    add(loftMesh([
+      stn(-0.24, 0.098, 0.855, 1.018, { nTop: 2.2, nBot: 3.0, tuck: 0.1 }),
+      stn(-0.31, 0.105, 0.845, 1.022, { nTop: 2.2, nBot: 3.0, tuck: 0.1 }),
+    ], accent, { radial: 16 }));
+    // glowing diffuser trim strip
+    const glow = new THREE.MeshBasicMaterial({ color: s.accentColor ?? 0xffb020 });
+    s.ownMats.push(glow);
+    add(extrudeXZ((sp) => {
+      sp.moveTo(0.0, -2.36); sp.lineTo(0.44, -2.35); sp.lineTo(0.47, -2.31); sp.lineTo(0.0, -2.33);
+      sp.lineTo(-0.47, -2.31); sp.lineTo(-0.44, -2.35); sp.closePath();
+    }, 0.016, 0.004, glow, 0.09));
+  }
 }
 
 function roundedRectShapeVia(w, h, r) {
@@ -945,12 +1128,13 @@ function addMerged(s, parts) {
 // ---------------------------------------------------------------------------
 function buildCoupe(s, drift) {
   const sh = s.sh, body = s.bodyMat, accent = s.accentMat, dark = sh.darkMat, glass = sh.glassMat;
+  const C = (s.chassis && s.chassis.podW == null) ? s.chassis : COUPE_TUNE_DEFAULT;
   const parts = [];
   const add = (m) => { parts.push(m); return m; };
   const sides = [1, -1];
 
   // ---- main curved body hull ----
-  const bodyStations = drift ? [
+  let bodyStations = drift ? [
     stn(2.18, 0.44, 0.20, 0.47, { nTop: 3.0, nBot: 4.2, tuck: 0.05 }),
     stn(2.06, 0.63, 0.165, 0.55, { nTop: 3.0, nBot: 4.4, tuck: 0.06 }),
     stn(1.84, 0.78, 0.155, 0.65, { nTop: 3.1, nBot: 4.6, tuck: 0.06 }),
@@ -979,10 +1163,11 @@ function buildCoupe(s, drift) {
     stn(-2.28, 0.78, 0.29, 0.895, { nTop: 2.8, nBot: 4.2, tuck: 0.05 }),
     stn(-2.34, 0.66, 0.38, 0.85, { nTop: 2.6, nBot: 4.0, tuck: 0.04 }),
   ];
+  bodyStations = morphStations(bodyStations, C, 'body');
   add(loftMesh(bodyStations, body, { radial: 24 }));
 
   // ---- tinted glass greenhouse ----
-  const glassStations = drift ? [
+  let glassStations = drift ? [
     stn(0.98, 0.64, 0.74, 0.825, { nTop: 2.5, nBot: 3.4, tuck: 0.1 }),
     stn(0.66, 0.63, 0.76, 1.00, { nTop: 2.5, nBot: 3.4, tuck: 0.1 }),
     stn(0.30, 0.60, 0.76, 1.16, { nTop: 2.5, nBot: 3.4, tuck: 0.1 }),
@@ -1001,10 +1186,11 @@ function buildCoupe(s, drift) {
     stn(-1.24, 0.50, 0.82, 0.965, { nTop: 2.5, nBot: 3.4, tuck: 0.1 }),
     stn(-1.55, 0.46, 0.82, 0.915, { nTop: 2.5, nBot: 3.4, tuck: 0.1 }),
   ];
+  glassStations = morphStations(glassStations, C, 'glass');
   add(loftMesh(glassStations, glass, { radial: 22 }));
 
   // ---- body-colour roof cap ----
-  const roofStations = drift ? [
+  let roofStations = drift ? [
     stn(0.34, 0.465, 1.05, 1.158, { nTop: 2.4, nBot: 2.8, tuck: 0.04 }),
     stn(0.08, 0.49, 1.12, 1.235, { nTop: 2.4, nBot: 2.8, tuck: 0.04 }),
     stn(-0.22, 0.50, 1.15, 1.252, { nTop: 2.4, nBot: 2.8, tuck: 0.04 }),
@@ -1017,24 +1203,18 @@ function buildCoupe(s, drift) {
     stn(-0.50, 0.47, 1.025, 1.143, { nTop: 2.4, nBot: 2.8, tuck: 0.04 }),
     stn(-0.80, 0.44, 0.975, 1.097, { nTop: 2.4, nBot: 2.8, tuck: 0.04 }),
   ];
+  roofStations = morphStations(roofStations, C, 'roof');
   add(loftMesh(roofStations, body, { radial: 18 }));
 
-  // ---- pillars (body colour tubes hugging the glass) ----
-  for (const side of sides) {
-    if (drift) {
-      add(tubeMesh([
-        [side * 0.628, 0.82, 0.97], [side * 0.61, 0.99, 0.67], [side * 0.545, 1.095, 0.47], [side * 0.472, 1.15, 0.34],
-      ], 0.020, body, { segs: 14, radial: 6 }));
-      add(tubeMesh([
-        [side * 0.485, 1.205, -0.68], [side * 0.527, 1.055, -1.06], [side * 0.532, 0.925, -1.45], [side * 0.495, 0.86, -1.76],
-      ], 0.030, body, { segs: 16, radial: 6 }));
-    } else {
-      add(tubeMesh([
-        [side * 0.595, 0.785, 1.05], [side * 0.58, 0.94, 0.74], [side * 0.53, 1.04, 0.48], [side * 0.462, 1.08, 0.40],
-      ], 0.018, body, { segs: 14, radial: 6 }));
-      add(tubeMesh([
-        [side * 0.47, 1.125, -0.32], [side * 0.515, 1.025, -0.72], [side * 0.525, 0.94, -1.14], [side * 0.495, 0.90, -1.52],
-      ], 0.028, body, { segs: 16, radial: 6 }));
+  // ---- pillars (body colour tubes flush on the glass / roof edge, sampled from the greenhouse surface) ----
+  {
+    const aZ = (drift ? [0.99, 0.84, 0.68, 0.52, 0.36] : [1.07, 0.90, 0.72, 0.56, 0.42]).map((z) => mapCabinZ(z, C));
+    const aT = [0.30, 0.42, 0.55, 0.66, 0.76];
+    const cZ = (drift ? [-0.84, -1.00, -1.20, -1.45, -1.74] : [-0.72, -0.90, -1.10, -1.30, -1.54]).map((z) => mapCabinZ(z, C));
+    const cT = drift ? [0.78, 0.70, 0.62, 0.52, 0.42] : [0.62, 0.58, 0.54, 0.48, 0.42];
+    for (const side of sides) {
+      add(surfaceTube(glassStations, aZ, aT, drift ? 0.022 : 0.020, body, 0.35, 18, side));
+      add(surfaceTube(glassStations, cZ, cT, drift ? 0.032 : 0.030, body, 0.38, 20, side));
     }
   }
 
@@ -1062,29 +1242,29 @@ function buildCoupe(s, drift) {
   }
   s.wheelRadius = 0.34;
 
-  // ---- aero bits: splitter, side skirts, diffuser ----
+  // ---- aero bits: splitter (trimmed to a natural length just past the nose tip), side skirts, diffuser ----
   add(extrudeXZ((sp) => {
     if (drift) {
-      sp.moveTo(0.0, 2.36);
-      sp.quadraticCurveTo(0.52, 2.36, 0.78, 2.24);
-      sp.lineTo(0.86, 2.14);
-      sp.lineTo(0.86, 1.94);
-      sp.lineTo(-0.86, 1.94);
-      sp.lineTo(-0.86, 2.14);
-      sp.lineTo(-0.78, 2.24);
-      sp.quadraticCurveTo(-0.52, 2.36, 0.0, 2.36);
+      sp.moveTo(0.0, 2.215);
+      sp.quadraticCurveTo(0.40, 2.21, 0.62, 2.10);
+      sp.lineTo(0.78, 2.00);
+      sp.lineTo(0.83, 1.90);
+      sp.lineTo(-0.83, 1.90);
+      sp.lineTo(-0.78, 2.00);
+      sp.lineTo(-0.62, 2.10);
+      sp.quadraticCurveTo(-0.40, 2.21, 0.0, 2.215);
     } else {
-      sp.moveTo(0.0, 2.44);
-      sp.quadraticCurveTo(0.48, 2.43, 0.74, 2.30);
-      sp.lineTo(0.86, 2.20);
-      sp.lineTo(0.86, 2.02);
-      sp.lineTo(-0.86, 2.02);
-      sp.lineTo(-0.86, 2.20);
-      sp.lineTo(-0.74, 2.30);
-      sp.quadraticCurveTo(-0.48, 2.43, 0.0, 2.44);
+      sp.moveTo(0.0, 2.29);
+      sp.quadraticCurveTo(0.38, 2.285, 0.60, 2.17);
+      sp.lineTo(0.76, 2.06);
+      sp.lineTo(0.82, 1.95);
+      sp.lineTo(-0.82, 1.95);
+      sp.lineTo(-0.76, 2.06);
+      sp.lineTo(-0.60, 2.17);
+      sp.quadraticCurveTo(-0.38, 2.285, 0.0, 2.29);
     }
     sp.closePath();
-  }, 0.035, 0.016, dark, drift ? 0.115 : 0.12));
+  }, 0.028, 0.014, dark, drift ? 0.105 : 0.108));
 
   for (const side of sides) {
     add(extrudeZY((sp) => {
@@ -1235,16 +1415,24 @@ function buildCoupe(s, drift) {
         sp.closePath();
       }, 0.035, 0.01, accent, side * 0.90));
     }
-    // racing stripes over hood / roof / deck
-    const stripeMat = new THREE.MeshPhysicalMaterial({
-      color: accent, metalness: 0.35, roughness: 0.35, clearcoat: 0.9, clearcoatRoughness: 0.1,
-      envMap: sh.envMap, envMapIntensity: s.envI, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    });
-    s.ownMats.push(stripeMat);
-    add(new THREE.Mesh(topRibbonGeo(bodyStations, 2.02, 0.99, 0.115, 0.006), stripeMat));
-    add(new THREE.Mesh(topRibbonGeo(roofStations, 0.36, -0.78, 0.105, 0.008), stripeMat));
-    add(new THREE.Mesh(topRibbonGeo(bodyStations, -1.62, -2.20, 0.105, 0.006), stripeMat));
+    // tier-based stripes: tier 0 clean stock, tier 1 thin pin, tier 2 bold stripes, tier 3 dual-tone livery
+    const sTier = s.tier | 0;
+    if (sTier >= 1) {
+      const stripeMat = makeStripeMat(s, accent);
+      const wHood = sTier >= 3 ? 0.205 : sTier >= 2 ? 0.115 : 0.032;
+      const wRoof = sTier >= 3 ? 0.20 : sTier >= 2 ? 0.105 : 0.026;
+      const wDeck = sTier >= 3 ? 0.17 : sTier >= 2 ? 0.105 : 0;
+      add(new THREE.Mesh(topRibbonGeo(bodyStations, 2.02, 0.99, wHood, 0.006), stripeMat));
+      if (sTier >= 2) add(new THREE.Mesh(topRibbonGeo(roofStations, 0.36, -0.78, wRoof, 0.008), stripeMat));
+      if (wDeck) add(new THREE.Mesh(topRibbonGeo(bodyStations, -1.62, -2.20, wDeck, 0.006), stripeMat));
+      if (sTier >= 3) {
+        // gold pin edges flanking the wide dual-tone hood stripe
+        const pinMat = makeStripeMat(s, 0xf2c14e);
+        for (const side of sides) {
+          add(new THREE.Mesh(sidePatchGeo(bodyStations, side, 1.05, -1.25, 0.63, 0.665, 0.0065, 12, 1), pinMat));
+        }
+      }
+    }
     // door number decal (curved with the flank)
     const dec = s.decal || ['07', 'APEX'];
     if (dec) {
@@ -1255,8 +1443,225 @@ function buildCoupe(s, drift) {
       for (const side of sides) add(new THREE.Mesh(sidePatchGeo(bodyStations, side, 0.74, -0.42, 0.42, 0.71, 0.006, 12, 3), decalMat));
     }
   }
+
+  // ---- realism details: dark wheelhouse recess liners · projector LED pods · lower intakes · license plate ----
+  {
+    const archR = [
+      [0.862, 1.36, 0.335], [-0.862, 1.36, 0.335], [0.93, -1.38, 0.345], [-0.93, -1.38, 0.345],
+    ];
+    const archS = [
+      [0.87, 1.42, 0.335], [-0.87, 1.42, 0.335], [0.946, -1.36, 0.345], [-0.946, -1.36, 0.345],
+    ];
+    const archGeoCache = {};
+    for (const [ax, az, ar] of (drift ? archR : archS)) {
+      const innerX = Math.abs(ax) - 0.075;
+      const key = ar.toFixed(3);
+      if (!archGeoCache[key]) archGeoCache[key] = archGeo(ar + 0.075, 0.05, 0.06);
+      const liner = new THREE.Mesh(archGeoCache[key], dark);
+      liner.position.set(Math.sign(ax) * innerX, 0.0, az);
+      add(liner);
+    }
+    // slim projector LED lens pods inside the headlight slash area
+    for (const side of sides) {
+      const zH = drift ? 2.10 : 2.17, xH = drift ? 0.45 : 0.47, yH = drift ? 0.435 : 0.415;
+      const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.045, 14).rotateX(Math.PI / 2), dark);
+      housing.position.set(side * xH, yH, zH);
+      add(housing);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.034, 14), s.headMat);
+      lens.position.set(side * xH, yH, zH + 0.024);
+      add(lens);
+    }
+    // recessed lower side air intakes in the front bumper + accent blade
+    for (const side of sides) {
+      const zIn = drift ? 2.155 : 2.225, yIn = drift ? 0.215 : 0.20;
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.085, 0.05), dark);
+      slot.position.set(side * 0.47, yIn, zIn);
+      slot.rotation.y = side * 0.26;
+      add(slot);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.018, 0.03), accent);
+      blade.position.set(side * 0.465, yIn + 0.055, zIn + 0.004);
+      blade.rotation.y = side * 0.26;
+      add(blade);
+    }
+    // rear license plate recess + plate
+    const plateZ = drift ? -2.33 : -2.365;
+    const rec = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.15, 0.03), dark);
+    rec.position.set(0, drift ? 0.51 : 0.53, plateZ);
+    add(rec);
+    const plateMat = new THREE.MeshBasicMaterial({ color: 0xdfe6ee });
+    s.ownMats.push(plateMat);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.10, 0.012), plateMat);
+    plate.position.set(0, drift ? 0.51 : 0.53, plateZ - 0.018);
+    add(plate);
+  }
+  // ---- per-chassis signature parts (24-car line-up differentiation) ----
+  if (C.louver) {
+    const baseY = drift ? 1.13 : 1.09;
+    const z0 = -1.02 + (C.cabinShift || 0);
+    for (let i = 0; i < 4; i++) {
+      const zl = z0 - i * 0.10;
+      const yl = baseY - i * 0.055 + (C.roofAdd || 0) * 0.8;
+      add(extrudeZY((sp) => { sp.moveTo(zl + 0.055, yl); sp.lineTo(zl - 0.02, yl + 0.045); sp.lineTo(zl - 0.02, yl + 0.078); sp.lineTo(zl + 0.055, yl + 0.034); sp.closePath(); }, 1.14, 0.008, dark, 0));
+    }
+  }
+  if (C.scoop) {
+    const roofY = (drift ? 1.25 : 1.16) + (C.roofAdd || 0) * 0.9;
+    const sc = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), body);
+    sc.scale.set(0.19, 0.05, 0.27);
+    sc.position.set(0, roofY, -0.34 + (C.cabinShift || 0));
+    add(sc);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.03), dark);
+    mouth.position.set(0, roofY + 0.006, -0.34 + (C.cabinShift || 0) + 0.27);
+    add(mouth);
+  }
+  if (C.splitPin) {
+    for (const side of sides) {
+      add(extrudeZY((sp) => { sp.moveTo(1.18, 0.60); sp.lineTo(1.03, 0.84); sp.lineTo(0.95, 0.84); sp.lineTo(1.10, 0.58); sp.closePath(); }, 0.028, 0.008, accent, side * 0.875));
+    }
+  }
+  if (C.tailBar && drift) {
+    add(tubeMesh([[-0.70, 0.72, -2.18], [-0.38, 0.75, -2.26], [0, 0.76, -2.285], [0.38, 0.75, -2.26], [0.70, 0.72, -2.18]], 0.02, s.tailMat, { segs: 22, radial: 6 }));
+  }
+  addTierKitCoupe(s, drift, bodyStations, roofStations, add, sides);
   addMerged(s, parts);
   addCoupeSpoiler(s, drift);
+}
+
+// Physical paint/stripe material that hugs the body lofts (polygon-offset against z-fighting).
+function makeStripeMat(s, color) {
+  const m = new THREE.MeshPhysicalMaterial({
+    color, metalness: 0.35, roughness: 0.35, clearcoat: 0.9, clearcoatRoughness: 0.1,
+    envMap: s.sh.envMap, envMapIntensity: s.envI, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  s.ownMats.push(m);
+  return m;
+}
+
+// Small horizontal front-bumper dive plane (canard) swept back along z.
+function canardMesh(side, xIn, xOut, zFront, len, sweep, mat, y) {
+  return extrudeXZ((sp) => {
+    const a = side * xIn, b = side * xOut;
+    sp.moveTo(a, zFront);
+    sp.lineTo(b, zFront - sweep);
+    sp.lineTo(b, zFront - sweep - len * 0.32);
+    sp.lineTo(a, zFront - len);
+    sp.closePath();
+  }, 0.018, 0.006, mat, y);
+}
+
+// Tier-specific body kits for coupes: 0 stock · 1 sport (canards + skirt pin) ·
+// 2 pro (widebody overfenders + roof scoop + aero blade + stripes) · 3 hyper (wide low aero, double canards, glow diffuser, two-tone).
+function addTierKitCoupe(s, drift, bodyStations, roofStations, add, sides) {
+  const sh = s.sh, body = s.bodyMat, accent = s.accentMat, dark = sh.darkMat;
+  const tier = s.tier | 0;
+  if (tier <= 0) return;
+
+  const skirtX = drift ? 0.795 : 0.805;
+  for (const side of sides) {
+    // sport side skirt blade (deeper than the stock skirt) + accent lip pin
+    add(extrudeZY((sp) => {
+      sp.moveTo(0.98, 0.10); sp.lineTo(-0.98, 0.10); sp.lineTo(-0.98, 0.205);
+      sp.quadraticCurveTo(-0.40, 0.170, 0.42, 0.170);
+      sp.quadraticCurveTo(0.82, 0.175, 0.98, 0.225);
+      sp.closePath();
+    }, 0.05, 0.012, dark, side * skirtX));
+    add(extrudeZY((sp) => {
+      sp.moveTo(0.94, 0.205); sp.lineTo(-0.94, 0.205); sp.lineTo(-0.94, 0.226); sp.lineTo(0.94, 0.226); sp.closePath();
+    }, 0.014, 0.005, accent, side * (skirtX + 0.03)));
+
+    // front bumper canards: 1 (tier 1) · 2 (tier 2) · 3 stacked (tier 3)
+    const nCan = tier >= 3 ? 3 : tier >= 2 ? 2 : 1;
+    for (let i = 0; i < nCan; i++) {
+      const z0 = (drift ? 2.03 : 2.11) - i * (tier >= 3 ? 0.155 : 0.19);
+      const y = (drift ? 0.335 : 0.345) + i * 0.085;
+      add(canardMesh(side, drift ? 0.76 : 0.78, 0.88 + tier * 0.03, z0, 0.15 + tier * 0.012, 0.09 + tier * 0.012, i === 0 ? accent : dark, y));
+    }
+
+    // two-tone accent pin along the shoulder (all tiers >= 1)
+    add(new THREE.Mesh(sidePatchGeo(bodyStations, side, drift ? 1.02 : 1.10, drift ? -1.08 : -1.16, 0.62, 0.662, 0.0065, 12, 1), accent));
+  }
+
+  // ---- Tier 2+: widebody overfenders + roof scoop + side aero blade + strong stripes ----
+  if (tier >= 2) {
+    const wid = tier >= 3 ? 1.0 : 0.0;
+    const fF = drift ? { x: 0.90 + 0.012 * wid, z: 1.36, y: 0.34, R: 0.395 + 0.02 * wid, tr: 0.050 } : { x: 0.90 + 0.012 * wid, z: 1.42, y: 0.34, R: 0.385 + 0.02 * wid, tr: 0.048 };
+    const fR = drift ? { x: 0.952 + 0.012 * wid, z: -1.38, y: 0.345, R: 0.452 + 0.022 * wid, tr: 0.056 } : { x: 0.95 + 0.012 * wid, z: -1.36, y: 0.345, R: 0.438 + 0.022 * wid, tr: 0.054 };
+    for (const side of sides) {
+      add(flareMesh(side * fF.x, fF.z, fF.y, fF.R, fF.tr, body, -0.40, Math.PI + 0.40, 1.55));
+      add(flareMesh(side * fR.x, fR.z, fR.y, fR.R, fR.tr, body, -0.40, Math.PI + 0.40, 1.6));
+      // side aero blade behind the front wheel
+      add(extrudeZY((sp) => {
+        sp.moveTo(0.74, 0.12); sp.lineTo(0.72, 0.30); sp.lineTo(0.32, 0.335); sp.lineTo(-0.12, 0.245); sp.lineTo(-0.20, 0.12); sp.closePath();
+      }, 0.028, 0.008, dark, side * (drift ? 0.845 : 0.855)));
+    }
+    // roof scoop
+    if (drift) {
+      add(loftMesh([
+        stn(0.12, 0.082, 1.17, 1.238, { nTop: 2.2, nBot: 2.6, tuck: 0 }),
+        stn(-0.08, 0.115, 1.19, 1.305, { nTop: 2.2, nBot: 2.6, tuck: 0 }),
+        stn(-0.30, 0.10, 1.17, 1.292, { nTop: 2.2, nBot: 2.6, tuck: 0 }),
+        stn(-0.58, 0.07, 1.13, 1.236, { nTop: 2.2, nBot: 2.6, tuck: 0 }),
+      ], body, { radial: 12 }));
+      const mouth = plateMesh(ellipseShape(0.06, 0.046), sh.engineMat);
+      mouth.position.set(0, 1.205, 0.126);
+      add(mouth);
+    } else {
+      add(loftMesh([
+        stn(0.025, 0.078, 1.075, 1.143, { nTop: 2.2, nBot: 2.6, tuck: 0 }),
+        stn(-0.18, 0.11, 1.10, 1.228, { nTop: 2.2, nBot: 2.6, tuck: 0 }),
+        stn(-0.42, 0.095, 1.08, 1.218, { nTop: 2.2, nBot: 2.6, tuck: 0 }),
+        stn(-0.66, 0.065, 1.02, 1.16, { nTop: 2.2, nBot: 2.6, tuck: 0 }),
+      ], body, { radial: 12 }));
+      const mouth = plateMesh(ellipseShape(0.054, 0.042), sh.engineMat);
+      mouth.position.set(0, 1.108, 0.03);
+      add(mouth);
+    }
+    // drift gets strong accent stripes at tier 2+ (street stripes are handled in its styling block)
+    if (drift) {
+      const stripeMat = makeStripeMat(s, s.accentColor ?? 0x111318);
+      add(new THREE.Mesh(topRibbonGeo(bodyStations, 2.02, 1.0, tier >= 3 ? 0.17 : 0.085, 0.006), stripeMat));
+      add(new THREE.Mesh(topRibbonGeo(roofStations, 0.30, -0.68, tier >= 3 ? 0.16 : 0.075, 0.008), stripeMat));
+      if (tier >= 3) {
+        const pinMat = makeStripeMat(s, 0xf2c14e);
+        for (const side of sides) add(new THREE.Mesh(sidePatchGeo(bodyStations, side, 1.0, -1.32, 0.315, 0.36, 0.0065, 12, 1), pinMat));
+      }
+    }
+  }
+
+  // ---- Tier 3 hyper: wide low splitter lip, wider diffuser glow trim, two-tone wing endplate budget ----
+  if (tier >= 3) {
+    add(extrudeXZ((sp) => {
+      if (drift) {
+        sp.moveTo(0.0, 2.31); sp.quadraticCurveTo(0.46, 2.30, 0.70, 2.17); sp.lineTo(0.88, 2.03); sp.lineTo(0.90, 1.89);
+        sp.lineTo(-0.90, 1.89); sp.lineTo(-0.88, 2.03); sp.lineTo(-0.70, 2.17); sp.quadraticCurveTo(-0.46, 2.30, 0.0, 2.31);
+      } else {
+        sp.moveTo(0.0, 2.39); sp.quadraticCurveTo(0.44, 2.38, 0.68, 2.25); sp.lineTo(0.86, 2.10); sp.lineTo(0.89, 1.95);
+        sp.lineTo(-0.89, 1.95); sp.lineTo(-0.86, 2.10); sp.lineTo(-0.68, 2.25); sp.quadraticCurveTo(-0.44, 2.38, 0.0, 2.39);
+      }
+      sp.closePath();
+    }, 0.022, 0.008, accent, drift ? 0.098 : 0.102));
+
+    // glowing trim strip along the rear diffuser edge (accent colour)
+    const glow = new THREE.MeshBasicMaterial({ color: s.accentColor ?? 0xffb020 });
+    s.ownMats.push(glow);
+    if (drift) {
+      add(extrudeXZ((sp) => {
+        sp.moveTo(0.0, -2.375); sp.lineTo(0.52, -2.365); sp.lineTo(0.56, -2.33); sp.lineTo(0.0, -2.35);
+        sp.lineTo(-0.56, -2.33); sp.lineTo(-0.52, -2.365); sp.closePath();
+      }, 0.016, 0.004, glow, 0.108));
+    } else {
+      add(extrudeXZ((sp) => {
+        sp.moveTo(0.0, -2.40); sp.lineTo(0.57, -2.39); sp.lineTo(0.60, -2.355); sp.lineTo(0.0, -2.375);
+        sp.lineTo(-0.60, -2.355); sp.lineTo(-0.57, -2.39); sp.closePath();
+      }, 0.016, 0.004, glow, 0.112));
+    }
+    for (const side of sides) {
+      add(extrudeZY((sp) => {
+        sp.moveTo(-2.02, 0.10); sp.lineTo(-2.34, 0.11); sp.lineTo(-2.36, 0.40); sp.lineTo(-2.28, 0.38); sp.closePath();
+      }, 0.028, 0.006, glow, side * (drift ? 0.50 : 0.56)));
+    }
+  }
 }
 
 // Exhaust / diffuser tip variants for coupes (single / twin / quad).
@@ -1302,6 +1707,14 @@ function addCoupeSpoiler(s, drift) {
   wadd(wingElement(0.36, 0.046, 1.74, dark, 1.175, -1.94 + zOff, 0.15));
   wadd(wingElement(0.15, 0.03, 1.72, dark, 1.10, -2.04 + zOff, 0.34));
   if (high) wadd(wingElement(0.12, 0.028, 1.78, accent, 1.255, -1.90 + zOff, 0.22));
+  // tier 3 hyper: accent fins on the wing endplates
+  if ((s.tier | 0) >= 3) {
+    for (const side of sides) {
+      wadd(extrudeZY((sp) => {
+        sp.moveTo(-1.92 + zOff, 1.25); sp.lineTo(-2.04 + zOff, 1.36); sp.lineTo(-2.30 + zOff, 1.37); sp.lineTo(-2.20 + zOff, 1.27); sp.closePath();
+      }, 0.05, 0.01, accent, side * 0.905));
+    }
+  }
   for (const side of sides) {
     wadd(extrudeZY((sp) => {
       sp.moveTo(-1.86 + zOff, 1.04);
@@ -1333,7 +1746,7 @@ export function buildCar(kind, opts = {}) {
   const accent = opts.accent ?? 0x0f1116;
   const night = !!opts.night;
   const studio = !!opts.studio;
-  const envI = studio ? 1.28 : night ? 1.15 : 1.05;
+  const envI = studio ? 1.42 : night ? 1.15 : 1.05;
 
   // per-car alloy rim material so wheel colour can be set freely
   const rimMat = sh.rimMat.clone();
@@ -1356,15 +1769,20 @@ export function buildCar(kind, opts = {}) {
     wheelStyle: opts.wheelStyle || '10spoke',
     exhaust: opts.exhaust || 'twin',
     decal: opts.decal === undefined ? null : opts.decal,
+    tier: opts.tier != null ? Number(opts.tier) : 0,
+    bodyKit: opts.bodyKit || 'stock',
+    chassisId: opts.carId || null,
+    chassis: (opts.carId && CHASSIS_DB[opts.carId]) || null,
+    accentColor: accent,
     tireMat: sh.tireMat, rimMat, darkMat: sh.darkMat,
   };
 
   const bodyMat = new THREE.MeshPhysicalMaterial({
-    color, metalness: studio ? 0.42 : night ? 0.24 : 0.32, roughness: studio ? 0.24 : 0.3, clearcoat: 1.0, clearcoatRoughness: studio ? 0.05 : 0.06,
+    color, metalness: studio ? 0.64 : night ? 0.50 : 0.56, roughness: studio ? 0.16 : 0.21, clearcoat: 1.0, clearcoatRoughness: studio ? 0.035 : 0.06,
     envMap: sh.envMap, envMapIntensity: envI,
   });
   const accentMat = new THREE.MeshPhysicalMaterial({
-    color: accent, metalness: studio ? 0.4 : night ? 0.22 : 0.3, roughness: studio ? 0.28 : 0.34, clearcoat: 0.85, clearcoatRoughness: 0.12,
+    color: accent, metalness: studio ? 0.58 : night ? 0.46 : 0.5, roughness: studio ? 0.2 : 0.26, clearcoat: 0.95, clearcoatRoughness: 0.08,
     envMap: sh.envMap, envMapIntensity: envI,
   });
   s.bodyMat = bodyMat; s.accentMat = accentMat;
@@ -1384,6 +1802,14 @@ export function buildCar(kind, opts = {}) {
 
   if (kind === 'f1') buildF1(s);
   else buildCoupe(s, kind === 'drift');
+  // ---- per-car chassis proportions (24-car line-up): whole-car proportion scale, tyres kept round ----
+  if (s.chassis) {
+    const C = s.chassis;
+    s.group.scale.set(C.wid || 1, C.hgt || 1, C.len || 1);
+    const invY = 1 / (C.hgt || 1);
+    for (const w of s.wheels) w.pivot.scale.y = invY;
+  }
+  // NOTE: tier body kits are built inside each builder (coupe: addTierKitCoupe, F1: addTierKitF1)
   // NOTE: mesh merging happens at the end of each builder (draw calls stay low)
 
   // ---- emissive extras: tail glow sprites ----

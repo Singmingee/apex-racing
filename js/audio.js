@@ -49,6 +49,14 @@ export class RaceAudio {
     this._pops = 0; this._chimes = 0; this._crashes = 0; this._unlockCount = 0;
     this._dbg = { rpm: 0, throttle: 0, gear: 0, boost: 0, speed: 0 };
     try { this.muted = localStorage.getItem('apex.muted') === '1'; } catch (e) {}
+    this._applyAudioSession();
+  }
+
+  // iOS Safari 17+: declare the page as media playback so the hardware silent switch does not mute the game.
+  _applyAudioSession() {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.audioSession) navigator.audioSession.type = 'playback';
+    } catch (e) {}
   }
 
   // Attach every plausible first-gesture event; each handler calls unlock() synchronously.
@@ -59,15 +67,24 @@ export class RaceAudio {
     for (const ev of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) {
       try { target.addEventListener(ev, fn, { capture: true, passive: true }); } catch (e) { target.addEventListener(ev, fn, true); }
     }
-    // iOS "interrupted" (backgrounded / phone call) -> resume as soon as the page is visible again.
+    // iOS "interrupted" (backgrounded / phone call / Siri / tab switch) -> retry immediately on every wake-up event.
+    const retry = () => {
+      this._applyAudioSession();
+      if (!this.ctx || this.ctx.state !== 'running' || !this._kicked) this.unlock();
+    };
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && this.ctx && this.ctx.state !== 'running') this.unlock();
+      if (!document.hidden) retry();
+      else this._applyAudioSession();
     });
-    target.addEventListener('focus', () => { if (this.ctx && this.ctx.state !== 'running') this.unlock(); });
+    window.addEventListener('pageshow', retry);
+    document.addEventListener('pageshow', retry);
+    target.addEventListener('focus', retry);
+    if (target !== window) window.addEventListener('focus', retry);
   }
 
   unlock() {
     try {
+      this._applyAudioSession();
       if (!this.ctx) this._create();
       const ctx = this.ctx;
       if (!ctx) return;
@@ -372,6 +389,8 @@ export class RaceAudio {
       master: this.master ? +this.master.gain.value.toFixed(3) : 0,
       muted: this.muted, mode: this.mode, engineOn: !!(e && e.on),
       unlockCount: this._unlockCount,
+      audioSession: (typeof navigator !== 'undefined' && navigator.audioSession) ? navigator.audioSession.type : null,
+      kicked: this._kicked,
       rpm: +this._dbg.rpm.toFixed(3), throttle: +this._dbg.throttle.toFixed(2), gear: this._dbg.gear,
       boost: +this._dbg.boost.toFixed(2), speed: +this._dbg.speed.toFixed(2),
       engineFreq: e ? +e.o1.osc.frequency.value.toFixed(1) : 0,

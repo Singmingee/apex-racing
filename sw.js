@@ -1,15 +1,20 @@
 // APEX RACING — lightweight network-first service worker (offline fallback)
-const CACHE = 'apex-racing-v4';
+const CACHE = 'apex-racing-v5';
+// NOTE: audio/BGM MP3 files are intentionally NOT precached (large 27-track playlists stream with preload="none").
 const CORE = [
   './', './index.html', './css/style.css', './manifest.json',
   './js/game.js', './js/tracks.js', './js/world.js', './js/car.js', './js/audio.js', './js/util.js',
-  './js/garage.js', './js/showroom.js',
+  './js/garage.js', './js/showroom.js', './js/bgm.js', './js/cloud.js', './js/multiplayer.js',
   './vendor/three.module.min.js',
-  './assets/icon-192.png', './assets/icon-512.png', './assets/favicon-64.png',
+  './assets/icons/icon-192.png', './assets/icons/icon-512.png', './assets/favicon-64.png',
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE).catch(() => {})).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {

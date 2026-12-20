@@ -8,8 +8,9 @@
 <meta name="description" content="3모드 3D 웹 아케이드 레이싱 — 야간 산악 드리프트, F1 그랑프리(DRS), 황혼 스트리트 서킷. Three.js WebGL, 절차적 그래픽, 웹오디오 사운드." />
 <link rel="manifest" href="manifest.json" />
 <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png" />
-<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="assets/icons/icon-512.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=5" />
+<link rel="stylesheet" href="css/style.css?v=6" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -28,6 +29,12 @@
 </script>
 </head>
 <body>
+  <!-- new-version banner: shown when version.json has a newer version or the Service Worker has an update waiting -->
+  <div id="updateBanner" class="update-banner hidden" role="status" aria-live="polite">
+    <i class="ub-dot" aria-hidden="true"></i>
+    <span class="ub-txt"><b>새 업데이트가 있어요!</b><em id="updateLabel">NEW</em></span>
+    <button id="updateNow" class="ub-btn" type="button">업데이트 하기</button>
+  </div>
 <div id="app">
   <canvas id="gl" aria-label="3D 레이싱 화면"></canvas>
   <canvas id="fx" aria-hidden="true"></canvas>
@@ -185,7 +192,10 @@
             <path class="sh-a" d="M15.5 32.5 L24 13 L32.5 32.5 H27.6 L26 28.4 H22 L20.4 32.5 Z M23.1 25 H24.9 L24 22.6 Z" />
           </svg>
         </div>
-        <div class="ht-driver"><label>DRIVER</label><b>승민</b></div>
+        <button class="ht-driver driver-btn" id="driverBadge" type="button" title="계정 · 클라우드 저장" aria-label="계정 · 클라우드 저장">
+          <span class="hd-top"><label>DRIVER</label><i class="cloud-dot" id="cloudDot" data-state="guest"></i></span>
+          <b id="driverName">GUEST · 로그인</b>
+        </button>
         <div class="cur-chip cr" title="크레딧"><i class="cc-ico">C</i><b id="homeCr">2,500</b><em>CR</em></div>
         <div class="cur-chip gem" title="젬"><i class="cc-ico">◆</i><b id="homeGem">50</b><em>GEM</em></div>
       </div>
@@ -201,6 +211,16 @@
     </div>
 
     <div class="home-stage">
+      <aside class="home-rank" id="homeRank" aria-label="실시간 랭킹">
+        <div class="hr-head"><span class="hr-live"><i></i>LIVE RANKING</span><button class="hr-more" id="hrMore" type="button">전체 ▸</button></div>
+        <div class="hr-tabs" id="hrTabs">
+          <button class="hr-tab on" data-rmode="drift" type="button">DRIFT</button>
+          <button class="hr-tab" data-rmode="f1" type="button">F1</button>
+          <button class="hr-tab" data-rmode="street" type="button">STREET</button>
+        </div>
+        <div class="hr-rows" id="hrRows"><p class="hr-empty">불러오는 중…</p></div>
+        <div class="hr-me" id="hrMe"></div>
+      </aside>
       <div class="car-plate" id="carPlate">
         <div class="cp-top"><span class="cp-cat" id="cpCat">DRIFT</span><span class="cp-equip" id="cpEquip">장착 중</span></div>
         <div class="cp-name" id="cpName">APEX 86 S</div>
@@ -227,44 +247,41 @@
           <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 10 H23 L21.4 23 A1.8 1.8 0 0 1 19.6 24.6 H8.4 A1.8 1.8 0 0 1 6.6 23 Z" /><path d="M9.5 10 V8 A4.5 4.5 0 0 1 18.5 8 V10" /><path d="M10.5 14.5 h7" /></svg>
           <span>SHOP</span>
         </button>
-        <button class="qr-btn soon" id="qrRanking" type="button" aria-label="랭킹 준비 중">
+        <button class="qr-btn" id="qrRanking" type="button" aria-label="랭킹">
           <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9 5 H19 V11 A5 5 0 0 1 9 11 Z" /><path d="M9 7 H4.6 V9.5 A4 4 0 0 0 9 13 M19 7 H23.4 V9.5 A4 4 0 0 1 19 13" /><path d="M14 16 V20" /><path d="M10.5 20 H17.5 V24.5 H10.5 Z" /><path d="M8.5 24.5 H19.5" /></svg>
-          <span>RANKING</span><i>SOON</i>
+          <span>RANKING</span>
         </button>
       </nav>
     </div>
 
     <div class="home-bottom">
       <button class="hb-card shop" id="btnOpenShop" type="button">
-        <span class="hb-tag">CAR SHOP · 12 CARS</span>
-        <span class="hb-title">차량 상점</span>
-        <span class="hb-sub">F1 · 일반 · 드리프트 12종</span>
-        <span class="hb-art" aria-hidden="true">
-          <svg viewBox="0 0 140 60">
-            <path class="car-body" d="M6 44 Q7 34 20 32 L36 30 Q46 15 62 14 H84 Q98 14 108 30 L124 33 Q134 35 134 43 V47 H6 Z" />
-            <path class="car-glass" d="M47 30 Q55 19 66 18 H82 Q93 18 101 30 Z" />
-            <circle class="car-wheel" cx="38" cy="47" r="8" />
-            <circle class="car-wheel" cx="106" cy="47" r="8" />
-            <circle class="car-hub" cx="38" cy="47" r="3" />
-            <circle class="car-hub" cx="106" cy="47" r="3" />
-          </svg>
+        <span class="hb-idx">01</span>
+        <span class="hb-info">
+          <span class="hb-tag">SHOWROOM · CAR SHOP</span>
+          <span class="hb-title">차량 상점</span>
+          <span class="hb-sub">F1 · STREET · DRIFT · 24 CARS</span>
+        </span>
+        <span class="hb-art shop-art" aria-hidden="true">
+          <i class="sa-speeds"><b></b><b></b><b></b></i>
+          <i class="sa-big">24</i>
         </span>
       </button>
       <button class="hb-card tuning" id="btnOpenTuning" type="button">
-        <span class="hb-tag">TUNING LAB</span>
-        <span class="hb-title">튜닝 · 외관</span>
-        <span class="hb-sub">엔진 · 브레이크 · 스포일러 · 네온</span>
-        <span class="hb-art" aria-hidden="true">
-          <svg viewBox="0 0 64 64">
-            <circle class="gear" cx="32" cy="32" r="13" />
-            <path class="gear" d="M32 9 V15 M32 49 V55 M9 32 H15 M49 32 H55 M15.7 15.7 L20 20 M44 44 L48.3 48.3 M48.3 15.7 L44 20 M20 44 L15.7 48.3" />
-            <circle class="gear-core" cx="32" cy="32" r="5" />
-          </svg>
+        <span class="hb-idx">02</span>
+        <span class="hb-info">
+          <span class="hb-tag">TUNING LAB</span>
+          <span class="hb-title">튜닝 · 외관</span>
+          <span class="hb-sub">성능 · 외관 · 네온</span>
+        </span>
+        <span class="hb-art tune-art" aria-hidden="true">
+          <span class="ta-bars"><i style="--h:34%"></i><i style="--h:56%"></i><i style="--h:42%"></i><i style="--h:78%"></i><i style="--h:64%"></i><i style="--h:94%"></i></span>
+          <span class="ta-lbl">PR<em>+</em></span>
         </span>
       </button>
       <div class="hb-play">
         <button class="hb-play-btn" id="btnPlayRace" type="button"><span>플레이</span><b>▶</b></button>
-        <button class="hb-multi" id="btnMultiPlay" type="button"><span>멀티 플레이</span><i>SOON</i></button>
+        <button class="hb-multi" id="btnMultiPlay" type="button"><span>멀티 플레이</span><i class="live-tag">OPEN</i></button>
       </div>
     </div>
   </section>
@@ -344,6 +361,10 @@
       <h2 class="panel-title">설정</h2>
       <div class="panel-btns">
         <button class="btn" id="setSound" type="button">사운드 · ON</button>
+        <div class="set-bgm">
+          <label for="setBgmVol">BGM 볼륨 <b id="setBgmVal">100%</b></label>
+          <input id="setBgmVol" type="range" min="0" max="100" step="1" value="100" aria-label="BGM 볼륨" />
+        </div>
         <button class="btn" id="setTouch" type="button">터치 컨트롤 · 자동</button>
         <button class="btn primary" id="setClose" type="button">닫기</button>
       </div>
@@ -368,12 +389,17 @@
     </div>
   </div>
 
-  <!-- ===================== RESULTS ===================== -->
-  <div id="results" class="overlay hidden" role="dialog" aria-label="레이스 결과">
+  <!-- ===================== RESULTS (cinematic ending panel) ===================== -->
+  <div id="results" class="overlay results-cine hidden" role="dialog" aria-label="레이스 결과">
     <div class="panel results-panel">
+      <div class="cine-banner" id="resWinner">
+        <span class="cb-ico" aria-hidden="true">🏆</span>
+        <span class="cb-txt"><em>WINNER</em><b id="resWinnerName">—</b><small id="resWinnerSub"></small></span>
+      </div>
       <p class="panel-kicker" id="resKicker">RACE COMPLETE</p>
       <h2 class="panel-title" id="resTitle">FINISH!</h2>
       <div class="res-rank" id="resRank"></div>
+      <div class="res-standings" id="resStandings"></div>
       <div class="res-rows" id="resRows"></div>
       <div class="res-record hidden" id="resRecord">★ NEW RECORD</div>
       <div class="res-rewards" id="resRewards">
@@ -382,31 +408,134 @@
       </div>
       <div class="res-reward-lines" id="resRewardLines"></div>
       <div class="res-total" id="resTotal">보유: 0 CR · 0 GEM</div>
-      <div class="panel-btns row">
-        <button class="btn primary" id="resRetry" type="button">다시 도전</button>
+      <div class="panel-btns row cine-btns">
+        <button class="btn primary" id="resRetry" type="button">한 판 더 하기</button>
         <button class="btn" id="resQuit" type="button">모드 선택</button>
-        <button class="btn" id="resHome" type="button">홈으로</button>
+        <button class="btn primary" id="resRoom" type="button">방으로 돌아가기</button>
+        <button class="btn" id="resHome" type="button">홈으로 가기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== ACCOUNT / CLOUD SAVE ===================== -->
+  <div id="account" class="overlay hidden" role="dialog" aria-label="계정 · 클라우드 저장">
+    <div class="panel account-panel">
+      <button class="modal-x" id="acctClose" type="button" aria-label="닫기">✕</button>
+      <p class="panel-kicker">DRIVER ACCOUNT</p>
+      <h2 class="panel-title" id="acctTitle">로그인</h2>
+      <div class="auth-tabs" id="acctTabs">
+        <button class="atab on" id="acctTabLogin" type="button">로그인</button>
+        <button class="atab" id="acctTabSignup" type="button">회원가입</button>
+      </div>
+      <form id="acctForm" class="auth-form" autocomplete="off">
+        <label class="af-row"><span>아이디</span><input id="acctId" type="text" inputmode="latin" maxlength="16" placeholder="영문 소문자·숫자·밑줄 3~16자" autocomplete="username" /></label>
+        <label class="af-row hidden" id="acctNickRow"><span>닉네임</span><input id="acctNick" type="text" maxlength="12" placeholder="레이스에 표시할 이름 (2~12자)" /></label>
+        <label class="af-row"><span>비밀번호</span><input id="acctPw" type="password" maxlength="32" placeholder="4자 이상" autocomplete="current-password" /></label>
+        <p class="auth-err" id="acctErr"></p>
+        <button class="btn primary auth-submit" id="acctSubmit" type="submit">로그인</button>
+      </form>
+      <div class="auth-info hidden" id="acctInfo">
+        <div class="ai-avatar" id="acctAvatar">A</div>
+        <div class="ai-text"><b id="acctNickOut">—</b><span id="acctIdOut">@—</span><em id="acctSyncOut">동기화됨</em></div>
+      </div>
+      <div class="panel-btns hidden" id="acctLoggedBtns">
+        <button class="btn" id="acctSyncNow" type="button">지금 동기화</button>
+        <button class="btn" id="acctLogout" type="button">로그아웃</button>
+      </div>
+      <p class="acct-note">CR·GEM·차량·튜닝·랩타임 기록이 내 계정에 자동 저장돼요. 비밀번호는 SHA-256 해시로만 보관됩니다.</p>
+    </div>
+  </div>
+
+  <!-- ===================== RANKING MODAL ===================== -->
+  <div id="ranking" class="overlay hidden">
+    <div class="panel rank-panel">
+      <button class="modal-x" id="rankClose" type="button" aria-label="닫기">✕</button>
+      <div class="panel-kicker">GLOBAL LEADERBOARD</div>
+      <div class="panel-title">랭킹</div>
+      <div class="rank-tabs" id="rankTabs">
+        <button class="atab on" data-rmode="drift" type="button">DRIFT</button>
+        <button class="atab" data-rmode="f1" type="button">F1</button>
+        <button class="atab" data-rmode="street" type="button">STREET</button>
+      </div>
+      <div class="rank-list" id="rankList"></div>
+      <p class="acct-note" id="rankNote"></p>
+    </div>
+  </div>
+
+  <!-- ===================== MULTIPLAYER FRIEND ROOMS ===================== -->
+  <div id="multi" class="overlay hidden" role="dialog" aria-label="멀티 플레이 친구 방">
+    <div class="panel multi-panel">
+      <button class="modal-x" id="multiClose" type="button" aria-label="닫기">✕</button>
+      <div id="multiHome">
+        <p class="panel-kicker">MULTIPLAYER · FRIEND ROOM</p>
+        <h2 class="panel-title">멀티 플레이</h2>
+        <label class="af-row multi-name-row"><span>드라이버 이름</span><input id="multiName" type="text" maxlength="12" placeholder="레이스에 표시할 이름" /></label>
+        <div class="multi-cols">
+          <div class="multi-box">
+            <h3>방 만들기</h3>
+            <div class="multi-modes" id="multiModeBtns">
+              <button class="mbtn on" data-mmode="drift" type="button">DRIFT</button>
+              <button class="mbtn" data-mmode="f1" type="button">F1</button>
+              <button class="mbtn" data-mmode="street" type="button">STREET</button>
+            </div>
+            <div class="multi-pub">
+              <button class="ptoggle on" id="multiPublic" type="button">공개 방</button>
+              <button class="ptoggle" id="multiPrivate" type="button">비공개</button>
+            </div>
+            <button class="btn primary" id="multiCreate" type="button">방 만들기 · 6자리 코드</button>
+          </div>
+          <div class="multi-box">
+            <h3>방 참가</h3>
+            <div class="join-row">
+              <input id="multiCode" type="text" maxlength="6" placeholder="6자리 코드" autocapitalize="characters" />
+              <button class="btn" id="multiJoin" type="button">입장</button>
+            </div>
+            <div class="open-head"><b>열린 방 목록</b><button class="mini-btn" id="multiRefresh" type="button">새로고침</button></div>
+            <div class="open-rooms" id="multiRooms"><p class="open-empty">열린 방을 찾는 중…</p></div>
+          </div>
+        </div>
+        <p class="multi-msg" id="multiMsg"></p>
+        <p class="multi-note">거리 제한 없이 어디서든 참가 · 최대 4명 · 위치 권한은 전혀 사용하지 않아요.</p>
+      </div>
+      <div id="multiLobby" class="hidden">
+        <p class="panel-kicker">FRIEND ROOM · <span id="lobbyModeKo">DRIFT</span> · <span id="lobbyPrivacy">공개</span></p>
+        <div class="lobby-code-wrap"><span>방 코드</span><b id="lobbyCode">------</b><button class="mini-btn" id="lobbyCopy" type="button">복사</button></div>
+        <h2 class="panel-title" id="lobbyTitle">로비</h2>
+        <div class="lobby-players" id="lobbyPlayers"></div>
+        <p class="multi-msg" id="lobbyMsg"></p>
+        <div class="panel-btns row lobby-btns">
+          <button class="btn primary" id="lobbyStart" type="button">레이스 시작</button>
+          <button class="btn" id="lobbyLeave" type="button">방 나가기</button>
+        </div>
+        <p class="multi-note" id="lobbyNote">방장이 레이스를 시작하면 모두 함께 5등 신호등 카운트다운 후 출발!</p>
       </div>
     </div>
   </div>
 
   <!-- ===================== SHOP / GARAGE DRAWER ===================== -->
-  <div id="shop" class="overlay side hidden" role="dialog" aria-label="차량 상점">
-    <div class="drawer shop-drawer">
-      <div class="drawer-head">
-        <div class="dh-title"><p class="panel-kicker">GARAGE · CAR SHOP</p><h2 id="shopTitle">차량 상점</h2></div>
-        <div class="dh-right">
-          <span class="drawer-cr"><b id="shopCr">2,500</b> CR</span>
-          <button class="drawer-close" id="shopClose" type="button" aria-label="닫기">✕</button>
-        </div>
+  <!-- ===================== FULLSCREEN DEALERSHIP (CAR SHOP) ===================== -->
+  <div id="shop" class="overlay shop-full hidden" role="dialog" aria-label="차량 딜러십">
+    <div class="dealer-top">
+      <div class="dealer-tabs" id="shopTabs">
+        <button class="dtab on" data-stab="drift" type="button">DRIFT <em id="cnt_drift">8</em></button>
+        <button class="dtab" data-stab="street" type="button">STREET <em id="cnt_street">8</em></button>
+        <button class="dtab" data-stab="f1" type="button">F1 <em id="cnt_f1">8</em></button>
       </div>
-      <div class="shop-tabs" id="shopTabs">
-        <button class="stab on" data-stab="drift" type="button">DRIFT<em>드리프트</em></button>
-        <button class="stab" data-stab="street" type="button">STREET<em>일반</em></button>
-        <button class="stab" data-stab="f1" type="button">F1<em>오픈휠</em></button>
+    </div>
+    <div class="dealer-topr">
+      <span class="cur-chip cr dealer-chip"><i class="cc-ico">C</i><b id="shopCr">2,500</b><em>CR</em></span>
+      <span class="cur-chip gem dealer-chip"><i class="cc-ico">◆</i><b id="shopGem">50</b><em>GEM</em></span>
+      <button class="drawer-close dealer-close" id="shopClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="dealer-left" id="shopInfo"></div>
+    <button class="dealer-arrow prev" id="shopPrev" type="button" aria-label="이전 차량">‹</button>
+    <button class="dealer-arrow next" id="shopNext" type="button" aria-label="다음 차량">›</button>
+    <div class="dealer-bottom">
+      <div class="dealer-count" id="shopCount"><b>1</b> / 8</div>
+      <div class="dealer-buyrow">
+        <span class="dealer-price" id="shopPrice">무료</span>
+        <button class="dealer-buy" id="shopAction" type="button">구매하기</button>
       </div>
-      <div class="shop-list" id="shopList"></div>
-      <div class="drawer-foot" id="shopFoot">카드를 누르면 쇼룸에 미리 보여드려요 · 구매하면 바로 장착됩니다</div>
     </div>
   </div>
 
@@ -442,6 +571,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=5"></script>
+<script type="module" src="js/game.js?v=6"></script>
 </body>
 </html>
