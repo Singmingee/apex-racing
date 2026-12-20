@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { TRACK_DEFS, buildTrack } from './tracks.js';
 import { buildWorld } from './world.js';
-import { buildCar, disposeCarModel } from './car.js';
+import { buildCar, disposeCarModel, initCarEnvironment } from './car.js';
 import { RaceAudio } from './audio.js';
 import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js';
 
@@ -18,7 +18,9 @@ const MODES = {
     carColor: 0xff8a1e, carAccent: 0x111318, gauge: 'boost', laps: 3, defaultCam: 'bumper',
     fovBase: 60, fovRange: 26, chaseFov: 62,
     camBumper: { h: 0.56, z: 1.72 },
+    camHood: { h: 1.02, z: 0.50, lookY: 0.68 },
     camChase: { h: 2.5, dist: 6.6, lookAhead: 5.5 },
+    camFar: { h: 3.9, dist: 10.8, lookAhead: 6.4 },
     phys: {
       maxSpeed: 62, boostMul: 1.14, boostAccel: 1.7, accel: 15, brake: 26, revMax: 13,
       grip: 8.5, driftGrip: 1.45, steerRate: 2.55, steerFalloff: 0.024, driftYawMul: 1.42,
@@ -32,7 +34,9 @@ const MODES = {
     carColor: 0xd81f2a, carAccent: 0xf2f4f8, gauge: 'drs', laps: 3, defaultCam: 'chase',
     fovBase: 58, fovRange: 30, chaseFov: 60,
     camBumper: { h: 0.62, z: 1.9 },
+    camHood: { h: 1.30, z: -0.78, lookY: 0.92 },
     camChase: { h: 2.15, dist: 6.2, lookAhead: 6.0 },
+    camFar: { h: 3.5, dist: 10.2, lookAhead: 6.6 },
     phys: {
       maxSpeed: 95, boostMul: 1.10, boostAccel: 1.75, accel: 23, brake: 34, revMax: 14,
       grip: 16, driftGrip: 5.5, steerRate: 2.75, steerFalloff: 0.022, driftYawMul: 1.16,
@@ -50,7 +54,9 @@ const MODES = {
     carColor: 0x1fb9dd, carAccent: 0x0f1320, gauge: 'boost', laps: 3, defaultCam: 'chase',
     fovBase: 60, fovRange: 26, chaseFov: 62,
     camBumper: { h: 0.56, z: 1.75 },
+    camHood: { h: 1.0, z: 0.45, lookY: 0.70 },
     camChase: { h: 2.45, dist: 6.5, lookAhead: 5.5 },
+    camFar: { h: 3.8, dist: 10.5, lookAhead: 6.2 },
     phys: {
       maxSpeed: 70, boostMul: 1.12, boostAccel: 1.7, accel: 17, brake: 29, revMax: 13,
       grip: 10.5, driftGrip: 2.9, steerRate: 2.6, steerFalloff: 0.023, driftYawMul: 1.28,
@@ -152,11 +158,12 @@ function setKeyboardMode(on) {
 function readInput() {
   const L = keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left;
   const Rt = keys.has('KeyD') || keys.has('ArrowRight') || touchState.right;
-  const up = keys.has('KeyW') || keys.has('ArrowUp') || touchState.accel;
+  // Auto-throttle: the car accelerates by itself after GO. Holding brake cuts throttle,
+  // brakes hard, and once stopped keeps rolling into reverse until released.
   const down = keys.has('KeyS') || keys.has('ArrowDown') || touchState.brake;
   return {
     steer: (Rt ? 1 : 0) - (L ? 1 : 0),
-    throttle: up ? 1 : 0,
+    throttle: down ? 0 : 1,
     brake: down ? 1 : 0,
     drift: keys.has('Space') || touchState.drift,
     boost: keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.boost,
@@ -238,11 +245,31 @@ function updateMuteButtons() {
   $('titleMute').textContent = muted ? '소리 OFF' : '소리 ON';
   $('pauseMute').textContent = muted ? '소리 OFF' : '소리 ON';
 }
+const CAM_ORDER = ['bumper', 'hood', 'chase', 'far'];
+const CAM_INFO = {
+  bumper: { big: 'BUMPER CAM', sub: '범퍼 시점 · 56cm' },
+  hood: { big: 'HOOD CAM', sub: '보닛 · 콕핏 시점' },
+  chase: { big: 'CHASE CAM', sub: '체이스 시점' },
+  far: { big: 'FAR CAM', sub: '원거리 시점' },
+};
+function updateCamButton(race) {
+  const el = $('btnCam'); if (!el) return;
+  const mode = (race || R) ? (race || R).camMode : 'chase';
+  const idx = Math.max(0, CAM_ORDER.indexOf(mode));
+  el.dataset.cam = CAM_ORDER[idx];
+  el.classList.toggle('active', CAM_ORDER[idx] === 'bumper');
+  el.setAttribute('aria-label', `시점 전환: ${CAM_INFO[CAM_ORDER[idx]].big}`);
+  const lbl = $('btnCamLabel'); if (lbl) lbl.textContent = CAM_ORDER[idx].toUpperCase();
+  const pips = $('camPips');
+  if (pips) for (let i = 0; i < pips.children.length; i++) pips.children[i].classList.toggle('on', i === idx);
+}
 function toggleCamera() {
   if (state.screen !== 'race' || !R || R.phase === 'finished') return;
-  R.camMode = R.camMode === 'bumper' ? 'chase' : 'bumper';
-  showToast(R.camMode === 'bumper' ? '범퍼 시점' : '체이스 시점', '', '', 0.9);
-  $('btnCam').classList.toggle('active', R.camMode === 'bumper');
+  const cur = CAM_ORDER.indexOf(R.camMode);
+  R.camMode = CAM_ORDER[(cur + 1) % CAM_ORDER.length];
+  const info = CAM_INFO[R.camMode];
+  showToast(info.big, info.sub, '', 0.95);
+  updateCamButton(R);
 }
 
 function setPaused(p, auto) {
@@ -282,6 +309,7 @@ function initGL() {
   renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: (window.devicePixelRatio || 1) < 1.6, powerPreference: 'high-performance', alpha: false, stencil: false });
   renderer.setClearColor(0x060810, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  initCarEnvironment(renderer);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1500);
   camera.position.set(0, 3, -10);
@@ -423,7 +451,7 @@ function clearSmoke() { for (const p of smokePool) { p.life = 0; p.sp.visible = 
 // ---------------------------------------------------------------------------
 function makePlayer(r) {
   return {
-    x: 0, z: 0, yaw: 0, vx: 0, vz: 0, steer: 0, vLong: 0, vLat: 0, speed: 0, s: 0, lat: 0, idx: 0,
+    x: 0, z: 0, yaw: 0, vx: 0, vz: 0, steer: 0, vLong: 0, vLat: 0, speed: 0, s: 0, lat: 0, idx: 0, lastCombo: 1,
     totalDist: 0, lapsDone: -1, gauge: 0, boosting: false, drsActive: false, drifting: false,
     slip: 0, slipAngle: 0, gear: 1, rpm: 0.15, kmh: 0, rank: 1,
     chainTime: 0, driftIdle: 0, pendingScore: 0, bankedScore: 0, totalScore: 0, bestCombo: 1, combo: 1,
@@ -516,7 +544,7 @@ function resetRace(race) {
   $('driftMult').textContent = 'x1';
   $('driftScore').textContent = '0';
   $('bankedVal').textContent = '0';
-  $('btnCam').classList.toggle('active', race.camMode === 'bumper');
+  updateCamButton(race);
   setupMinimap(race);
   setStartLightsDom(0, false, false);
   // snap camera behind the grid
@@ -713,7 +741,10 @@ function stepPlayer(race, h, inp) {
 
     // yaw
     const speedFac = clamp(absVL / 6.5, 0, 1) / (1 + absVL * ph.steerFalloff);
-    let yawRate = p.steer * ph.steerRate * speedFac * (vL >= 0 ? 1 : -1);
+    // p.steer: +1 = steer to the driver's right (screen right).
+    // World axes: forward = (sin yaw, cos yaw); car-local +x points to the driver's LEFT (Three.js camera looks along +z), so
+    // a right turn decreases yaw.
+    let yawRate = -p.steer * ph.steerRate * speedFac * (vL >= 0 ? 1 : -1);
     if (driftNow) yawRate *= ph.driftYawMul;
     // in F1, high downforce keeps the car planted
     if (cfg.key === 'f1' && absVL > 20) yawRate *= 1.06;
@@ -800,6 +831,8 @@ function postPlayer(race, dt, inp) {
       p.chainTime += dt;
       p.driftIdle = 0;
       const mult = Math.min(10, 1 + Math.floor(p.chainTime / 1.1));
+      if (mult > (p.lastCombo || 1)) audio.comboChime(mult);
+      p.lastCombo = mult;
       p.combo = mult;
       const gain = slipAng * 57.3 * p.speed * dt * 0.5 * mult;
       p.pendingScore += gain;
@@ -850,6 +883,7 @@ function bankDrift(race) {
   p.pendingScore = 0;
   p.chainTime = 0;
   p.combo = 1;
+  p.lastCombo = 1;
   p.driftIdle = 0;
   $('driftBadge').classList.remove('live');
 }
@@ -932,7 +966,8 @@ function updateAI(race, dt) {
     const car = ai.car;
     car.group.position.set(ai.x, 0, ai.z);
     car.group.rotation.y = ai.yaw;
-    car.setSteer(clamp(tr.kappa[aheadIdx] * 22, -1, 1));
+    // kappa > 0 bends the track toward car-local +x (the driver's left) -> negative steer value means left
+    car.setSteer(-clamp(tr.kappa[aheadIdx] * 22, -1, 1));
     car.updateWheels(dt, ai.speed);
     car.setBrake(decel);
     car.setBoost(drs);
@@ -1079,6 +1114,17 @@ function showResults(race) {
 // ---------------------------------------------------------------------------
 function updateCamera(race, dt) {
   const p = race.player, cfg = race.cfg;
+  if (race.qaCam) {
+    // QA orbit camera: az = 0 looks from the front (+z), az = PI from behind
+    const c = race.qaCam;
+    const fxc = Math.sin(p.yaw), fzc = Math.cos(p.yaw), rxc = Math.cos(p.yaw), rzc = -Math.sin(p.yaw);
+    camera.position.set(p.x + (fxc * Math.cos(c.az) + rxc * Math.sin(c.az)) * c.dist, c.y, p.z + (fzc * Math.cos(c.az) + rzc * Math.sin(c.az)) * c.dist);
+    camLookCur.set(p.x, c.look, p.z);
+    camera.lookAt(camLookCur);
+    camera.fov = c.fov; camera.updateProjectionMatrix();
+    if (playerCar) playerCar.group.visible = true;
+    return;
+  }
   const speedRatio = clamp(p.speed / cfg.phys.maxSpeed, 0, 1.2);
   const boost = p.boosting ? 1 : 0;
   let mode = race.camMode;
@@ -1119,6 +1165,27 @@ function updateCamera(race, dt) {
     targetRoll = -p.steer * 0.05 - clamp(p.vLat / 42, -1, 1) * 0.03;
     targetFov = cfg.fovBase + Math.min(1, speedRatio) * cfg.fovRange + boost * 7;
     fxI = clamp((speedRatio - 0.55) / 0.45, 0, 1) * 0.55 + boost * 0.6 + (p.drifting ? 0.14 : 0);
+  } else if (mode === 'hood') {
+    // bonnet / cockpit / F1 T-cam: the front of the car stays visible in frame
+    const hd = cfg.camHood;
+    camera.position.set(p.x + fx * hd.z, hd.h, p.z + fz * hd.z);
+    let lookYaw = p.yaw;
+    if (p.speed > 6) {
+      const velYaw = Math.atan2(p.vx, p.vz);
+      const slip = wrapAngle(velYaw - p.yaw);
+      lookYaw = p.yaw + clamp(slip, -0.65, 0.65) * 0.45;
+    }
+    const lookX = p.x + Math.sin(lookYaw) * 16, lookZ = p.z + Math.cos(lookYaw) * 16;
+    const amp = (0.002 + Math.max(0, speedRatio - 0.5) * 0.024 + boost * 0.022 + race.shake * 0.1);
+    const sx = (Math.sin(t * 36.3) + Math.sin(t * 54.1) * 0.6) * amp;
+    const sy = (Math.sin(t * 40.7) + Math.sin(t * 60.3) * 0.6) * amp;
+    camera.position.x += rx * sx; camera.position.z += rz * sx; camera.position.y += Math.abs(sy);
+    camLookCur.x = damp(camLookCur.x, lookX + rx * sx * 0.4, 26, dt);
+    camLookCur.y = damp(camLookCur.y, hd.lookY + sy, 26, dt);
+    camLookCur.z = damp(camLookCur.z, lookZ + rz * sx * 0.4, 26, dt);
+    targetRoll = -p.steer * 0.03 - clamp(p.vLat / 42, -1, 1) * 0.02;
+    targetFov = cfg.fovBase + Math.min(1, speedRatio) * cfg.fovRange * 0.9 + boost * 7;
+    fxI = clamp((speedRatio - 0.55) / 0.45, 0, 1) * 0.5 + boost * 0.6 + (p.drifting ? 0.12 : 0);
   } else if (mode === 'chase') {
     const c = cfg.camChase;
     const back = c.dist + boost * 0.45;
@@ -1135,6 +1202,19 @@ function updateCamera(race, dt) {
     targetRoll = -p.steer * 0.016;
     targetFov = cfg.chaseFov + Math.min(1, speedRatio) * cfg.fovRange * 0.8 + boost * 6;
     fxI = clamp((speedRatio - 0.6) / 0.4, 0, 1) * 0.45 + boost * 0.55;
+  } else if (mode === 'far') {
+    const c = cfg.camFar;
+    const back = c.dist + boost * 0.5;
+    const tx = p.x - fx * back, tz = p.z - fz * back;
+    camera.position.x = damp(camera.position.x, tx, 5.5, dt);
+    camera.position.y = damp(camera.position.y, c.h, 5, dt);
+    camera.position.z = damp(camera.position.z, tz, 5.5, dt);
+    camLookCur.x = damp(camLookCur.x, p.x + fx * c.lookAhead, 9, dt);
+    camLookCur.y = damp(camLookCur.y, 0.85, 9, dt);
+    camLookCur.z = damp(camLookCur.z, p.z + fz * c.lookAhead, 9, dt);
+    targetRoll = -p.steer * 0.01;
+    targetFov = cfg.chaseFov + 3 + Math.min(1, speedRatio) * cfg.fovRange * 0.6 + boost * 5;
+    fxI = clamp((speedRatio - 0.6) / 0.4, 0, 1) * 0.35 + boost * 0.45;
   } else { // countdown intro
     const c = cfg.camChase;
     const ang = p.yaw + 0.3;
@@ -1267,11 +1347,16 @@ function updateHUD(race, dt) {
   const rpmP = (p.rpm * 100).toFixed(1) + '%';
   if (hudCache.rpm !== rpmP) { hudCache.rpm = rpmP; $('rpmBar').style.setProperty('--p', rpmP); }
   const gs = p.gauge.toFixed(3);
-  if (hudCache.gauge !== gs) { hudCache.gauge = gs; $('gaugeFill').style.transform = `scaleX(${gs})`; }
+  if (hudCache.gauge !== gs) {
+    hudCache.gauge = gs; $('gaugeFill').style.transform = `scaleX(${gs})`;
+    const ring = $('boostRing');
+    if (ring) ring.style.strokeDashoffset = (282.74 * (1 - clamp(p.gauge, 0, 1))).toFixed(1);
+  }
   const activeBoost = p.boosting;
   if (hudCache.boostCls !== activeBoost) {
     hudCache.boostCls = activeBoost;
     $('gaugeFill').parentElement.parentElement.classList.toggle('active', activeBoost);
+    const bb = $('btnBoost'); if (bb) bb.classList.toggle('active', activeBoost);
   }
   const gLabel = cfg.gauge === 'drs' ? (p.drsActive ? 'DRS ON' : 'DRS') : (p.boosting ? 'BOOST ON' : 'BOOST');
   setText('gaugeLabel', gLabel);
@@ -1359,11 +1444,16 @@ function updateRace(dt) {
   drawFx(race.fxIntensity);
 
   // audio
+  const skidLat = clamp((Math.abs(p.vLat) - 2.5) / 12, 0, 1) * clamp(p.speed / 20, 0, 1);
+  const skidBrake = inp.brake > 0 && p.speed > 14 ? 0.5 : 0;
   audio.update({
     rpm: p.rpm,
-    throttle: race.phase === 'countdown' ? inp.throttle : inp.throttle,
-    skid: clamp((Math.abs(p.vLat) - 2.5) / 12, 0, 1) * clamp(p.speed / 20, 0, 1),
+    throttle: inp.throttle,
+    skid: Math.max(skidLat, skidBrake),
     boost: p.boosting ? 1 : 0,
+    speed: clamp(p.speed / race.cfg.phys.maxSpeed, 0, 1.2),
+    gear: p.gear,
+    drs: p.drsActive ? 1 : 0,
     active: !state.paused && race.phase !== 'finished',
   });
 
@@ -1426,11 +1516,12 @@ function bindUI() {
   $('pauseRestart').addEventListener('click', () => { if (R) { setPaused(false); resetRace(R); applyTouchUI(); } });
   $('pauseCam').addEventListener('click', () => { toggleCamera(); });
   $('pauseMute').addEventListener('click', () => toggleMute());
-  $('pauseQuit').addEventListener('click', () => { $('pause').classList.add('hidden'); setupTitle(); });
+  $('pauseQuit').addEventListener('click', () => { $('pause').classList.add('hidden'); audio.engineOn(true); setupTitle(); });
   $('resRetry').addEventListener('click', () => { if (R) { $('results').classList.add('hidden'); setPaused(false); resetRace(R); state.paused = false; applyTouchUI(); } });
   $('resQuit').addEventListener('click', () => { $('results').classList.add('hidden'); setupTitle(); });
 
-  // first-gesture audio unlock + touch/keyboard mode switching
+  // first-gesture audio unlock (sync on every plausible gesture, incl. iOS touchstart/touchend/click)
+  if (audio) audio.attachGestureUnlock(window);
   window.addEventListener('pointerdown', (e) => {
     if (audio) audio.unlock();
     if (e.pointerType === 'touch' && touchCapable && kbMode) setKeyboardMode(false);
@@ -1479,6 +1570,7 @@ function boot() {
           gauge: p.gauge, boosting: p.boosting, drsActive: p.drsActive, drifting: p.drifting, slipAngle: p.slipAngle,
           combo: p.combo, pendingScore: p.pendingScore, bankedScore: p.bankedScore, bestCombo: p.bestCombo,
           s: p.s, lat: p.lat, x: p.x, z: p.z, yaw: p.yaw, len: R.track.L, drsZone: R.track.drsZone,
+          steer: p.steer, vLong: p.vLong, vLat: p.vLat, pitch: 0,
           fxIntensity: R.fxIntensity, fov: camera.fov, aiCount: R.ai.length,
           camPos: camera.position.toArray().map((n) => Math.round(n * 100) / 100), carVisible: playerCar.group.visible,
           touchUI: wantsTouchUI(), kbActive: kbMode, touchCapable,
@@ -1501,8 +1593,19 @@ function boot() {
         finishRace(R);
         return true;
       },
+      cam(o) {
+        if (!R) return;
+        if (!o) { R.qaCam = null; return; }
+        R.qaCam = { az: o.az ?? Math.PI, dist: o.dist ?? 5.5, y: o.y ?? 1.3, look: o.look ?? 0.55, fov: o.fov ?? 34 };
+        if (o.pin) {
+          R.phase = 'countdown'; R.countdownT = 0.2; R.raceTime = 0; R.lightsOn = 0; R.goTimer = 0;
+          const p = R.player; p.speed = 0; p.vx = 0; p.vz = 0; p.vLong = 0; p.vLat = 0; p.kmh = 0; p.steer = 0; p.rpm = 0.2;
+        }
+      },
     },
     setTimeScale(scale) { /* reserved */ },
+    audio: () => (audio ? audio.getDebug() : null),
+    info: () => (renderer ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures } : null),
   };
 
   // PWA service worker (best-effort)

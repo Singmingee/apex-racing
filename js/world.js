@@ -372,7 +372,7 @@ export function buildWorld(scene, track, mode) {
 
   // ---------------- sky + fog + lights ----------------
   const skyCfg = {
-    drift: { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x7f9cff, hemiG: 0x0b0e18, hemiI: 1.35, dir: 0x9db8ff, dirI: 0.7 },
+    drift: { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x8fa8ff, hemiG: 0x12151f, hemiI: 1.6, dir: 0xaec4ff, dirI: 1.0 },
     f1: { top: 0x135fc4, mid: 0xb9dcf8, bot: 0x6b9cc0, fog: 0xc2dcf4, near: 150, far: 520, hemiS: 0xdff0ff, hemiG: 0x4d7a44, hemiI: 2.0, dir: 0xfff2dc, dirI: 2.4 },
     street: { top: 0x17123c, mid: 0xff8f63, bot: 0x3a2350, fog: 0x4a325e, near: 70, far: 380, hemiS: 0xffc9a3, hemiG: 0x241b38, hemiI: 1.6, dir: 0xffa470, dirI: 1.5 },
   }[mode];
@@ -638,7 +638,8 @@ export function buildWorld(scene, track, mode) {
         const board = new THREE.Mesh(hairG, hairM);
         board.position.y = 1.9; g.add(board);
       } else {
-        const board = new THREE.Mesh(chevG, k > 0 ? chevR : chevL);
+        // k > 0 bends toward car-local +x, i.e. the driver's LEFT -> left-pointing chevrons
+        const board = new THREE.Mesh(chevG, k > 0 ? chevL : chevR);
         board.position.y = 1.85; g.add(board);
       }
       add(g);
@@ -752,10 +753,19 @@ export function buildWorld(scene, track, mode) {
     add(segmentedRibbon(track, -half - 1.3, -half, 0.045, curbMat, 2.4, curbPred));
     add(segmentedRibbon(track, half, half + 1.3, 0.045, curbMat, 2.4, curbPred));
 
-    // sponsor barrier walls
-    const wallMat = trackD(new THREE.MeshLambertMaterial({ map: trackD(sponsorWallTexture()), side: THREE.DoubleSide }));
-    add(verticalRibbon(track, -half - 4.45, 0.05, 1.05, wallMat, 22));
-    add(verticalRibbon(track, half + 4.45, 0.05, 1.05, wallMat, 22));
+    // sponsor barrier walls — the right-hand ribbon is seen from the opposite side of the
+    // same u-direction, so flip U on its own texture to keep the lettering readable.
+    const wallTexL = trackD(sponsorWallTexture());
+    const wallTexR = trackD(sponsorWallTexture());
+    wallTexR.wrapS = THREE.RepeatWrapping;
+    wallTexR.repeat.x = -1;
+    wallTexR.offset.x = 1;
+    wallTexR.needsUpdate = true;
+    const wallMatL = trackD(new THREE.MeshLambertMaterial({ map: wallTexL, side: THREE.DoubleSide }));
+    const wallMatR = trackD(new THREE.MeshLambertMaterial({ map: wallTexR, side: THREE.DoubleSide }));
+    // lat < 0 is the ribbon on the driver's right-hand side (seen from the opposite face) -> flipped texture
+    add(verticalRibbon(track, -half - 4.45, 0.05, 1.05, wallMatR, 22));
+    add(verticalRibbon(track, half + 4.45, 0.05, 1.05, wallMatL, 22));
 
     // tire barriers at outside of sharp corners
     {

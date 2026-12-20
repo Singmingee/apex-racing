@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=1" />
+<link rel="stylesheet" href="css/style.css?v=3" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -63,7 +63,11 @@
     </div>
 
     <div class="hud-tr">
-      <button class="hbtn" id="btnCam" type="button" title="시점 전환 (C)">CAM</button>
+      <button class="hbtn cam-btn" id="btnCam" type="button" title="시점 전환 (C)" aria-label="시점 전환">
+        <svg class="cam-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.2 8.4 h3.1 l1.5 -2.3 h8.4 l1.5 2.3 h3.1 v9.2 h-17.6 z" /><circle cx="12" cy="12.7" r="3.1" /></svg>
+        <span class="cam-lbl" id="btnCamLabel">CHASE</span>
+        <span class="cam-pips" id="camPips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </button>
       <button class="hbtn" id="btnTouchToggle" type="button" title="터치 버튼 ON/OFF">PAD</button>
       <button class="hbtn" id="btnMute" type="button" title="소리 (M)">SND</button>
       <button class="hbtn" id="btnPause" type="button" title="메뉴 (Esc)">II</button>
@@ -99,17 +103,42 @@
     <div class="toast" id="hudToast"></div>
   </div>
 
-  <!-- ===================== TOUCH CONTROLS ===================== -->
+  <!-- ===================== TOUCH CONTROLS (icon-only, custom SVG) ===================== -->
   <div id="touch" class="touch hidden">
     <div class="t-left">
-      <button class="tbtn t-steer" data-k="left" type="button" aria-label="왼쪽 조향">◀</button>
-      <button class="tbtn t-steer" data-k="right" type="button" aria-label="오른쪽 조향">▶</button>
+      <button class="tbtn t-steer" data-k="left" type="button" aria-label="왼쪽 조향">
+        <svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path class="chev-a" d="M28.5 7.5 L12 24 L28.5 40.5" /><path class="chev-b" d="M41 7.5 L24.5 24 L41 40.5" /></svg>
+      </button>
+      <button class="tbtn t-steer" data-k="right" type="button" aria-label="오른쪽 조향">
+        <svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path class="chev-a" d="M19.5 7.5 L36 24 L19.5 40.5" /><path class="chev-b" d="M7 7.5 L23.5 24 L7 40.5" /></svg>
+      </button>
     </div>
     <div class="t-right">
-      <button class="tbtn t-drift" data-k="drift" type="button">드리프트</button>
-      <button class="tbtn t-boost" data-k="boost" type="button">부스트</button>
-      <button class="tbtn t-brake" data-k="brake" type="button">브레이크</button>
-      <button class="tbtn t-accel" data-k="accel" type="button">가속</button>
+      <button class="tbtn t-drift" data-k="drift" type="button" aria-label="드리프트">
+        <svg class="ic" viewBox="0 0 48 48" aria-hidden="true">
+          <path class="trail" d="M8 37.5 C 15.5 37.5 16.5 28.5 23 24.2 S 30.5 12.5 37 10" />
+          <rect class="tire" x="32.4" y="4.4" width="9.6" height="15.4" rx="3.4" transform="rotate(21 37.2 12)" />
+          <path class="dim" d="M5.5 29 l5 1.2 M7.5 43.5 l5.5 0.9 M19.5 9.5 l-3.8 -3.4 M30 31.5 l4.4 -2.2" />
+        </svg>
+      </button>
+      <button class="tbtn t-boost" id="btnBoost" data-k="boost" type="button" aria-label="부스트 / DRS">
+        <svg class="t-ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="ring-bg" cx="50" cy="50" r="45" />
+          <circle class="ring-fg" id="boostRing" cx="50" cy="50" r="45" />
+        </svg>
+        <svg class="ic" viewBox="0 0 48 48" aria-hidden="true">
+          <path class="bolt" d="M28.5 4 L10 27 H21 L16 44 L39.5 18.5 H26.5 Z" />
+          <path class="dim" d="M5.5 13.5 L11.5 19.5 L5.5 25.5 M7 31 l4.5 -4" />
+        </svg>
+      </button>
+      <button class="tbtn t-brake" data-k="brake" type="button" aria-label="브레이크 / 후진">
+        <svg class="ic" viewBox="0 0 48 48" aria-hidden="true">
+          <circle class="disc" cx="22.5" cy="26" r="13" />
+          <circle class="hub" cx="22.5" cy="26" r="4.6" />
+          <path class="dim" d="M22.5 15.5 v4.2 M22.5 32.3 v4.2 M12 26 h4.2 M28.8 26 h4.2" />
+          <path class="cal" d="M30.5 6.5 A20.5 20.5 0 0 1 43 18" />
+        </svg>
+      </button>
     </div>
   </div>
 
@@ -154,7 +183,7 @@
       </div>
       <div class="title-foot">
         <span class="keys">
-          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 조종
+          자동 가속 · <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 조종 · <kbd>S</kbd>/<kbd>↓</kbd> 브레이크·후진
           · <kbd>Space</kbd> 드리프트 · <kbd>Shift</kbd> 부스트/DRS · <kbd>C</kbd> 시점 · <kbd>R</kbd> 리셋 · <kbd>Esc</kbd> 메뉴
         </span>
         <button class="ghost-btn" id="titleMute" type="button">소리 ON</button>
@@ -174,7 +203,7 @@
         <button class="btn" id="pauseMute" type="button">소리 ON</button>
         <button class="btn" id="pauseQuit" type="button">모드 선택으로</button>
       </div>
-      <p class="panel-keys"><kbd>WASD</kbd>/<kbd>방향키</kbd> 조종 · <kbd>Space</kbd> 드리프트 · <kbd>Shift</kbd> 부스트/DRS · <kbd>C</kbd> 시점 · <kbd>R</kbd> 리셋 · <kbd>Esc</kbd> 재개</p>
+      <p class="panel-keys">자동 가속 · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> 조종 · <kbd>S</kbd>/<kbd>↓</kbd> 브레이크·후진 · <kbd>Space</kbd> 드리프트 · <kbd>Shift</kbd> 부스트/DRS · <kbd>C</kbd> 시점 · <kbd>R</kbd> 리셋 · <kbd>Esc</kbd> 재개</p>
     </div>
   </div>
 
@@ -203,6 +232,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=1"></script>
+<script type="module" src="js/game.js?v=3"></script>
 </body>
 </html>

@@ -270,7 +270,8 @@ export function buildTrack(def) {
         }
         return {
           dist: k * DS,
-          dir: peakK > 0 ? 'R' : 'L',
+          // kappa > 0 turns yaw toward car-local +x, which is the driver's LEFT on screen
+          dir: peakK > 0 ? 'L' : 'R',
           hairpin: Math.abs(peakK) >= 1 / 19,
           kappa: peakK,
         };
