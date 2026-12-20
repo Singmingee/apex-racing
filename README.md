@@ -5,6 +5,22 @@ Three.js WebGL 기반의 3모드 3D 아케이드 레이싱 게임입니다. 모�
 - **라이브**: https://singmingee.github.io/apex-racing/
 - **저장소**: https://github.com/Singmingee/apex-racing
 
+## v9 — 시즌 커리어(18스테이지·4룰·별 해금) · 6개 다이나믹 맵 · 점프대 에어타임 · 부스터 폭발 연출 · 3단계 결승 결과 · APEX PAD(QR 스마트폰 조이콘)
+
+- **시즌 커리어 (`js/career.js` 신설, `js/garage.js`)**: 모드 선택 카드에 **`SEASON` (시즌 커리어 ▶)** 버튼 — 3개 카테고리(DRIFT / STREET / F1) × 6스테이지 = **18스테이지**. 각 스테이지 1번만 오픈, ★1 이상으로 클리어하면 다음 스테이지 자동 해금. ★1~3 별 기록은 garage 저장(`career.stars`)에 들어가 **클라우드(`/racing/users/{id}/garage`)로 자동 동기화**. 첫 클리어 보너스 + 새 별 보너스(CR + GEM) 즉시 지급.
+- **4가지 레이스 룰**: **`CLASSIC`**(2~3랩·AI 순위, ★1 완주 / ★2 2위 / ★3 1위) · **`DRIFT`**(제한 시간 안 목표 드리프트 점수 ★1/2/3 돌파) · **`TIME`**(컷 타임 안 완주, 컷은 실제 트랙 길이 기준 평균 속도로 산출) · **`KNOCKOUT`**(20~22초마다 최하위 1대 탈락 → 최후 1위 생존, ★1 생존/★2 결승/★3 우승). HUD 좌상단에 룰 칩(`hudRule`)으로 목표·남은 시간·생존 인원 실시간 표시.
+- **6개 다이나믹 맵 (`js/tracks.js`, `js/world.js`)**: DRIFT/STREET — **`NIGHT TOUGE`**(야간 산악 고갯길 · 벚꽃/소나무 실루엣 · 네온 가드레일) · **`NEON HARBOR`**(야간 항만 부두 · 컨테이너 스택·크레인·시안/핑크 네온 게이트·바다 반짝임) · **`SUNSET CANYON`**(석양 협곡 · 붉은 암석 첨탑·메사 · 긴 스윕) · **`DOWNTOWN RAIN`**(비 내리는 도심 · 젖은 노면·웅덩이·터널 아치·빗줄기·스카이라인). F1 — **`APEX GRAND PRIX`**(고속 DRS 서킷) · **`MONACO HARBOR GP`**(해안 황혼 타이트 시가지 서킷 · 배리어 밀착·요트·항만 빌딩). 직접 플레이(DRIFT/F1/STREET)는 각각 NIGHT TOUGE / APEX GRAND PRIX / DOWNTOWN RAIN으로 바로 시작.
+- **점프대(RAMP) & 에어타임 (`js/game.js`, `js/world.js`)**: DRIFT/STREET 4개 맵 롱스트레이트에 램프 3개씩 — 경사 웨지 + 발광 쉐브론(`>>>`) + 네온 사이드 레일 + 발사구 비콘. 속도 50km/h 이상으로 진입하면 **실제 포물선 점프**(`y`·`vy`·피치 상승→체공→서스펜션 착지 바운스), 착지 시 **`AIR TIME! +N` 토스트 + 부스트 게이지 대량 충전 + 충격파 링/스파크 + 착지 사운드**. 공중에서는 타이어 힘 없이 관성 비행 + 약한 에어 컨트롤, 다른 램프 데크에 얹히면 그대로 착지 처리.
+- **부스터·점프 폭발 화면 연출 (`js/game.js`, `css/style.css`)**: 부스트 / DRS / 280km/h+ / 점프 발사·착지 시 — **방사형 스피드 라인**(Canvas 2D 오버레이, 부스트 시 오렌지·시안 스트리크 추가) · **동적 FOV 펀치**(부스트 +14°, DRS +16°, 스프링 탄성 복귀·착지 킥) · **네온/시안/오렌지 비네트 펄스(`#fxVig`) + 색수차 외곽 크로마 플래시(`#fxChrom`)** · 미세 카메라 쉐이크 강화 · 배기 불꽃 스파크 파티클.
+- **3단계 결승 결과 플로우 (`index.html`, `css/style.css`, `js/game.js`)**: 한 번에 쏟아지던 결과 패널을 아케이드 스타일 3단계로 분리.
+  1. **Step 1 (시네마틱 피니시)** — 차량 오토파일럿 카메라 + 좌상단 큰 **`1ST`/`FINISH`** 배지 + 우하단 **`[계속하기 ▶]`** 버튼 1개.
+  2. **Step 2 (순위표)** — 다크 글래스 카드에 1~4위(멀티 전원) 순위·이름·차량·기록만 크게 + **`[계속하기 ▶]`**.
+  3. **Step 3 (보상 & 다음 행동)** — **★1~3 · `+CR` · `+GEM` 숫자 카운트업** + 보상 내역 + **`[다음 스테이지 ▶]`(커리어) / `[한 판 더 하기]` / `[스테이지 목록·모드 선택]` / `[방으로 돌아가기]`(멀티) / `[홈으로 가기]`**. `Enter`/`Space`로도 계속 진행. 1024×768·844×390 모두 검증.
+- **APEX PAD — 선택형 QR 스마트폰 조이콘 (`js/pad.js`, `js/qr.js` 신설)**: 안 연결해도 터치·키보드 그대로 100% 플레이. 홈 상단/설정/HUD의 **`📱 PAD`(스마트폰 패드)** 버튼 → **4자리 페어링 코드 + 오프라인 순수 JS QR 코드**(외부 CDN 0, OpenCV 디코딩 검증). 폰에서 QR을 스캔하면(`?pad=1&room=XXXX`) 앱 설치 없이 **풀스크린 가로 APEX PAD UI** — **자이로 핸들**(폰 기울임 아날로그 조향, iOS `센서 허용` 버튼 포함) / **터치 핸들**(큰 좌·우 쉐브론) 전환, 메탈릭 **BRAKE 페달**, **DRIFT**, **BOOST**(햅틱 진동).
+  - **1순위 WebRTC P2P DataChannel**(`ordered:false, maxRetransmits:0`) — Firebase `/racing/pads/{code}`는 offer/answer/ICE 시그널링만. **2순위 자동 폴백** — 4초 안에 P2P가 연결되지 않으면 Firebase REST `/racing/pads/{code}/input` 릴레이로 무중단 전환.
+  - 연결되면 모달 배지 초록 **`PAD 연결됨 · P2P`** + **`연결 해제`** 버튼, 해제/종료 시 `/racing/pads/{code}` 노드 즉시 삭제.
+- **버전**: `index.html` `?v=9` · `sw.js` 캐시 `apex-racing-v8` · `version.json` `{"v": 9, "label": "v9"}` (모든 `js/*.js` import `?v=9`).
+
 ## v8 — 관리자/우편함 · 24대 리얼리티 리모델링 + 10종 휠 · 튜닝창 시인성 · 오디오 전면 개조 · 메인 타이틀
 
 - **오디오 전면 개조 (`js/audio.js`, `js/bgm.js`, `js/game.js`)**: 멀티레이어 리얼 엔진음(저음 럼블 saw+half-order square → waveshaper → lowpass, 미드 펀치 saw/triangle → bandpass → 기통 펄스 LFO AM, 서브 베이스, 배기 노이즈) + 기어 업/다운시프트 컷 + 2단 백파이어 팝 + 부드러운 터보 스풀. `Audio.stopRace()`가 엔진·바람·스키드·터보·DRS 게인을 즉시 0으로 뚝 끊고 마스터에서 분리(홈/타이틀/일시정지 진입 시 위이잉 잔음 제거). `visibilitychange(hidden)`·`pagehide`·`blur`에서 BGM 양쪽 채널 `pause()` + `AudioContext.suspend()`, 복귀 시 부드럽게 페이드 인 재개. 레이싱 BGM 목표 볼륨 `0.28 → 0.50`, 결승 시네마틱 `0.56 → 0.68`.

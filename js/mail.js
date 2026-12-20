@@ -1,7 +1,7 @@
 // APEX RACING — v8 mailbox for every driver: /racing/mail/{uid}/{mailId}
 // Mail shape: { id, title, body, cr, gem, from, at, claimed }
-import * as garage from './garage.js?v=8';
-import * as cloud from './cloud.js?v=8';
+import * as garage from './garage.js?v=9';
+import * as cloud from './cloud.js?v=9';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;

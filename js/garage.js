@@ -1,6 +1,6 @@
 // APEX RACING — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 24 cars (DRIFT / STREET / F1 × 8), performance tuning and cosmetics.
-import { clamp } from './util.js?v=8';
+import { clamp } from './util.js?v=9';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 2;
@@ -300,6 +300,7 @@ function freshData() {
     equipped,
     showcase: equipped.drift,
     races: 0,
+    career: { stars: {} },
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
@@ -316,9 +317,19 @@ function sanitize(raw) {
     equipped: { ...base.equipped },
     showcase: base.showcase,
     races: Number.isFinite(raw.races) ? Math.floor(raw.races) : 0,
+    career: { stars: {} },
     createdAt: raw.createdAt || base.createdAt,
     updatedAt: raw.updatedAt || Date.now(),
   };
+  // v9 season career stars (cloud-synced with the garage save)
+  if (raw.career && typeof raw.career === 'object' && raw.career.stars && typeof raw.career.stars === 'object') {
+    for (const [k, v] of Object.entries(raw.career.stars)) {
+      if (/^(drift|street|f1)-[1-6]$/.test(k)) {
+        const n = Math.floor(Number(v));
+        if (Number.isFinite(n) && n > 0) out.career.stars[k] = Math.min(3, n);
+      }
+    }
+  }
   // starters are always owned
   for (const cat of CATEGORY_ORDER) {
     const starter = CARS.find((c) => c.cat === cat && c.price === 0);
@@ -667,6 +678,25 @@ export function grantReward(mode, res) {
   data.races += 1;
   notify();
   return reward;
+}
+
+// ---------------------------------------------------------------------------
+// v9 season career (stage stars persist in the garage save -> cloud synced automatically)
+export function getCareerStars() { return { ...(data.career && data.career.stars ? data.career.stars : {}) }; }
+export function getStageStars(id) { return Number((data.career && data.career.stars && data.career.stars[id]) || 0); }
+// Record the best star count for a stage. Returns { prev, best, improved } and notifies -> cloud push.
+export function recordStageStars(id, stars) {
+  const n = clamp(Math.floor(Number(stars) || 0), 0, 3);
+  if (!data.career) data.career = { stars: {} };
+  if (!data.career.stars) data.career.stars = {};
+  const prev = Number(data.career.stars[id] || 0);
+  const best = Math.max(prev, n);
+  if (best > prev) {
+    data.career.stars[id] = best;
+    notify();
+    return { prev, best, improved: true };
+  }
+  return { prev, best, improved: false };
 }
 
 // Multiplayer friend-room bonus — granted on top of the regular race payout.

@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=8" />
+<link rel="stylesheet" href="css/style.css?v=9" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -38,6 +38,8 @@
 <div id="app">
   <canvas id="gl" aria-label="3D 레이싱 화면"></canvas>
   <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="fxVig" aria-hidden="true"></div>
+  <div id="fxChrom" aria-hidden="true"></div>
 
   <!-- ===================== RACE HUD ===================== -->
   <div id="hud" class="hud hidden">
@@ -47,6 +49,7 @@
         <div class="meta-box"><label>LAP</label><b id="hudLap">1/3</b></div>
         <div class="meta-box pos" id="posBox"><label>POS</label><b id="hudPos">1/4</b></div>
       </div>
+      <div class="rule-chip hidden" id="hudRule" data-on="0"></div>
       <div class="corner-warn" id="cornerWarn">
         <span class="cw-ico" id="cwIco">
           <svg class="cw-chev" viewBox="0 0 54 30" aria-hidden="true"><path d="M3 3 L15 15 L3 27" /><path d="M20 3 L32 15 L20 27" /><path d="M37 3 L49 15 L37 27" /></svg>
@@ -75,6 +78,7 @@
         <span class="cam-lbl" id="btnCamLabel">CHASE</span>
         <span class="cam-pips" id="camPips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       </button>
+      <button class="hbtn hbtn-pad" id="btnPad" type="button" title="스마트폰 패드 (APEX PAD)" aria-label="스마트폰 패드">📱 PAD</button>
       <button class="hbtn" id="btnTouchToggle" type="button" title="터치 버튼 ON/OFF">PAD</button>
       <button class="hbtn" id="btnMute" type="button" title="소리 (M)">SND</button>
       <button class="hbtn" id="btnPause" type="button" title="메뉴 (Esc)">II</button>
@@ -216,6 +220,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4" /><path d="M3.6 7.2 L12 13 L20.4 7.2" /></svg>
           <span class="mail-lbl">MAIL</span><i class="mail-dot hidden" id="mailDot">0</i>
         </button>
+        <button class="hubb hubb-pad" id="padBtn" type="button" title="스마트폰 패드 (APEX PAD)" aria-label="스마트폰 패드">📱 PAD</button>
         <button class="hubb admin-btn hidden" id="adminBtn" type="button" title="관리자 콘솔" aria-label="관리자 콘솔">ADMIN</button>
         <button class="hubb hubb-icon" id="homeGarage" type="button" title="차고" aria-label="차고">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 L12 4 L21 10.5" /><path d="M5.5 9.5 V19.5 H18.5 V9.5" /><path d="M8 19.5 V13.5 H16 V19.5" /><path d="M8 16.5 H16" /></svg>
@@ -312,7 +317,7 @@
         <div class="mode-card drift" data-mode="drift" role="button" tabindex="0">
           <span class="mc-tag">NIGHT TOUGE</span>
           <span class="mc-title">DRIFT</span>
-          <span class="mc-desc">야간 산악 고갯길 · 56cm 범퍼 시점<br />오버스티어 드리프트 콤보 &amp; 부스트</span>
+          <span class="mc-desc">야간 산악 고갯길 · 점프대 에어타임!<br />오버스티어 드리프트 콤보 &amp; 부스트</span>
           <span class="mc-car">
             <span class="mcc-tag">MY CAR</span>
             <b data-car-name="drift">APEX 86 S</b>
@@ -323,10 +328,13 @@
             <span>BEST LAP <b data-best="drift.lap">-:--.---</b></span>
             <span>DRIFT SCORE <b data-best="drift.score">0</b></span>
           </span>
-          <span class="mc-go">START ▶</span>
+          <span class="mc-foot">
+            <button class="mcc-season" data-season="drift" type="button"><em>SEASON</em><b>시즌 커리어 ▶</b></button>
+            <span class="mc-go">START ▶</span>
+          </span>
         </div>
         <div class="mode-card f1" data-mode="f1" role="button" tabindex="0">
-          <span class="mc-tag">GRAND PRIX</span>
+          <span class="mc-tag">APEX GRAND PRIX</span>
           <span class="mc-title">F1</span>
           <span class="mc-desc">340km/h+ · 8단 기어 · 높은 그립<br />DRS 구간 · AI 라이벌 3대 · 3랩</span>
           <span class="mc-car">
@@ -339,12 +347,15 @@
             <span>BEST LAP <b data-best="f1.lap">-:--.---</b></span>
             <span>BEST RANK <b data-best="f1.rank">-</b></span>
           </span>
-          <span class="mc-go">START ▶</span>
+          <span class="mc-foot">
+            <button class="mcc-season" data-season="f1" type="button"><em>SEASON</em><b>시즌 커리어 ▶</b></button>
+            <span class="mc-go">START ▶</span>
+          </span>
         </div>
         <div class="mode-card street" data-mode="street" role="button" tabindex="0">
-          <span class="mc-tag">DUSK RING</span>
+          <span class="mc-tag">DOWNTOWN RAIN</span>
           <span class="mc-title">STREET</span>
-          <span class="mc-desc">황혼 도심 외곽 서킷 · 밸런스 핸들링<br />AI 라이벌 3대 · 3랩 레이스</span>
+          <span class="mc-desc">비 내리는 도심 서킷 · 점프대 에어타임!<br />AI 라이벌 3대 · 3랩 레이스</span>
           <span class="mc-car">
             <span class="mcc-tag">MY CAR</span>
             <b data-car-name="street">APEX 07 GT</b>
@@ -355,7 +366,10 @@
             <span>BEST LAP <b data-best="street.lap">-:--.---</b></span>
             <span>BEST RANK <b data-best="street.rank">-</b></span>
           </span>
-          <span class="mc-go">START ▶</span>
+          <span class="mc-foot">
+            <button class="mcc-season" data-season="street" type="button"><em>SEASON</em><b>시즌 커리어 ▶</b></button>
+            <span class="mc-go">START ▶</span>
+          </span>
         </div>
       </div>
       <div class="title-foot">
@@ -380,6 +394,7 @@
           <input id="setBgmVol" type="range" min="0" max="100" step="1" value="100" aria-label="BGM 볼륨" />
         </div>
         <button class="btn" id="setTouch" type="button">터치 컨트롤 · 자동</button>
+        <button class="btn pad-set-btn" id="setPad" type="button">📱 스마트폰 패드 (APEX PAD)</button>
         <div class="set-bug">
           <label for="bugText">버그 제보</label>
           <textarea id="bugText" maxlength="300" rows="2" placeholder="불편한 점이나 버그를 적어 주세요"></textarea>
@@ -408,33 +423,142 @@
     </div>
   </div>
 
-  <!-- ===================== RESULTS (cinematic ending panel) ===================== -->
-  <div id="results" class="overlay results-cine hidden" role="dialog" aria-label="레이스 결과">
-    <div class="panel results-panel">
-      <div class="cine-banner" id="resWinner">
-        <span class="cb-ico" aria-hidden="true">🏆</span>
-        <span class="cb-txt"><em>WINNER</em><b id="resWinnerName">—</b><small id="resWinnerSub"></small></span>
+  <!-- ===================== RESULTS (v9: 3-step continue flow) ===================== -->
+  <div id="results" class="overlay results-cine res-v9 hidden" role="dialog" aria-label="레이스 결과" data-step="1">
+    <!-- STEP 1: cinematic finish badge + single [계속하기 ▶] -->
+    <div class="res-step res-s1 active" data-step="1">
+      <div class="res-badge-wrap" id="resBadgeWrap">
+        <span class="rb-kicker" id="resBadgeKicker">RACE COMPLETE</span>
+        <b class="rb-big" id="resBadge">1ST</b>
+        <em class="rb-sub" id="resBadgeSub">RACE COMPLETE</em>
       </div>
-      <p class="panel-kicker" id="resKicker">RACE COMPLETE</p>
-      <h2 class="panel-title" id="resTitle">FINISH!</h2>
-      <div class="res-rank" id="resRank"></div>
-      <div class="res-standings" id="resStandings"></div>
-      <div class="res-rows" id="resRows"></div>
-      <div class="res-record hidden" id="resRecord">★ NEW RECORD</div>
-      <div class="res-rewards" id="resRewards">
-        <div class="rw-item cr"><b id="resCr">+0</b><span>CR</span></div>
-        <div class="rw-item gem"><b id="resGem">+0</b><span>GEM</span></div>
+      <button class="res-next" id="resNext1" type="button"><span>계속하기</span><b>▶</b></button>
+    </div>
+    <!-- STEP 2: standings card -->
+    <div class="res-step res-s2" data-step="2">
+      <div class="res-card res-card-table">
+        <p class="panel-kicker" id="resKicker">RACE COMPLETE</p>
+        <h2 class="panel-title" id="resTitle2">순위</h2>
+        <div class="res-standings" id="resStandings"></div>
       </div>
-      <div class="res-reward-lines" id="resRewardLines"></div>
-      <div class="res-total" id="resTotal">보유: 0 CR · 0 GEM</div>
-      <div class="panel-btns row cine-btns">
-        <button class="btn primary" id="resRetry" type="button">한 판 더 하기</button>
-        <button class="btn" id="resQuit" type="button">모드 선택</button>
-        <button class="btn primary" id="resRoom" type="button">방으로 돌아가기</button>
-        <button class="btn" id="resHome" type="button">홈으로 가기</button>
+      <button class="res-next" id="resNext2" type="button"><span>계속하기</span><b>▶</b></button>
+    </div>
+    <!-- STEP 3: reward & next actions -->
+    <div class="res-step res-s3" data-step="3">
+      <div class="res-card res-reward-card">
+        <p class="panel-kicker" id="resKicker3">REWARD</p>
+        <h2 class="panel-title" id="resTitle">FINISH!</h2>
+        <div class="res-stars hidden" id="resStars"></div>
+        <div class="res-career-note hidden" id="resCareerNote"></div>
+        <div class="res-rank" id="resRank"></div>
+        <div class="res-rows" id="resRows"></div>
+        <div class="res-record hidden" id="resRecord">★ NEW RECORD</div>
+        <div class="res-rewards" id="resRewards">
+          <div class="rw-item cr"><b id="resCr">+0</b><span>CR</span></div>
+          <div class="rw-item gem"><b id="resGem">+0</b><span>GEM</span></div>
+        </div>
+        <div class="res-reward-lines" id="resRewardLines"></div>
+        <div class="res-total" id="resTotal">보유: 0 CR · 0 GEM</div>
+        <div class="panel-btns row cine-btns res-actions">
+          <button class="btn primary" id="resNextStage" type="button">다음 스테이지 ▶</button>
+          <button class="btn primary" id="resRetry" type="button">한 판 더 하기</button>
+          <button class="btn" id="resQuit" type="button">모드 선택</button>
+          <button class="btn primary" id="resRoom" type="button">방으로 돌아가기</button>
+          <button class="btn" id="resHome" type="button">홈으로 가기</button>
+        </div>
       </div>
     </div>
   </div>
+
+  <!-- ===================== v9 SEASON CAREER MODAL ===================== -->
+  <div id="seasonModal" class="overlay hidden" role="dialog" aria-label="시즌 커리어">
+    <div class="panel season-panel">
+      <button class="modal-x" id="seasonClose" type="button" aria-label="닫기">✕</button>
+      <p class="panel-kicker">SEASON CAREER · 18 STAGES · ★1~3</p>
+      <h2 class="panel-title" id="seasonTitle">드리프트 시즌</h2>
+      <p class="season-sub" id="seasonSub">SEASON CAREER</p>
+      <div class="st-tabs" id="seasonTabs"></div>
+      <div class="st-list" id="seasonList"></div>
+    </div>
+  </div>
+
+  <!-- ===================== v9 APEX PAD HOST MODAL (QR pairing) ===================== -->
+  <div id="padModal" class="overlay hidden" role="dialog" aria-label="스마트폰 패드">
+    <div class="panel pad-panel">
+      <button class="modal-x" id="padClose" type="button" aria-label="닫기">✕</button>
+      <p class="panel-kicker">APEX PAD · SMARTPHONE CONTROLLER</p>
+      <h2 class="panel-title">📱 스마트폰 패드</h2>
+      <div class="pad-host-grid">
+        <div class="pad-qr-wrap">
+          <canvas id="padQr" width="216" height="216" aria-label="페어링 QR 코드"></canvas>
+          <span class="pad-qr-corner tl"></span><span class="pad-qr-corner tr"></span><span class="pad-qr-corner bl"></span><span class="pad-qr-corner br"></span>
+        </div>
+        <div class="pad-host-info">
+          <div class="pad-code-row"><span>페어링 코드</span><b id="padCode">----</b></div>
+          <div class="pad-status-badge wait" id="padStatus">PAD 연결 대기 중…</div>
+          <p class="pad-steps">
+            <b>1</b> 폰 카메라로 QR 스캔 (앱 설치 필요 없음!)<br />
+            <b>2</b> 자이로 핸들 / 터치 핸들 선택<br />
+            <b>3</b> 브레이크 · DRIFT · BOOST 버튼으로 바로 주행!
+          </p>
+          <p class="pad-link" id="padLink"></p>
+          <div id="padWaitWrap" class="pad-wait"><i></i><span>스마트폰이 QR을 스캔하면 초저지연 P2P로 자동 연결돼요.</span></div>
+          <div class="pad-host-btns">
+            <button class="btn primary" id="padDisconnect" type="button">연결 해제</button>
+            <button class="btn primary hidden" id="padNewBtn" type="button">새 코드 만들기</button>
+            <button class="btn" id="padRegenerate" type="button">코드 새로고침</button>
+          </div>
+          <p class="pad-note">연결하지 않아도 터치·키보드로 그대로 플레이할 수 있어요. 연결 중에는 1순위 WebRTC P2P(10~30ms), 안 되면 Firebase 릴레이로 자동 전환됩니다.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== v9 APEX PAD (smartphone controller screen, ?pad=1&room=XXXX) ===================== -->
+  <section id="padUI" class="pad-ui hidden" aria-label="APEX PAD 스마트폰 패드">
+    <div class="pad-top">
+      <div class="pad-brand"><span>///</span> APEX <b>PAD</b></div>
+      <div class="pad-room">ROOM <b id="padRoomLabel">----</b></div>
+      <div class="pad-status waiting" id="padStatusLabel"><i></i><span>연결 중…</span></div>
+    </div>
+    <div class="pad-rotate-hint">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="6" width="24" height="52" rx="6" /><rect x="24" y="11" width="16" height="34" rx="1.5" class="screen" /></svg>
+      <b>스마트폰을 가로로 돌려주세요</b>
+    </div>
+    <div class="pad-main">
+      <div class="pad-left">
+        <div class="pad-steer-mode" id="padSteerMode">
+          <button class="psm-btn on" data-smode="gyro" type="button">자이로 핸들</button>
+          <button class="psm-btn" data-smode="touch" type="button">터치 핸들</button>
+        </div>
+        <button class="pad-perm hidden" id="padPerm" type="button">센서 허용</button>
+        <div class="pad-gyro" id="padGyro">
+          <div class="pg-wheel" id="pgWheel"><i class="pg-spoke"></i><b>///</b></div>
+          <span class="pg-hint" id="pgHint">폰을 좌우로 기울여 조향</span>
+        </div>
+        <div class="pad-touch hidden" id="padTouch">
+          <button class="pad-chev left" id="padLeft" type="button" aria-label="좌회전"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M40 8 L14 30 L40 52" /></svg></button>
+          <button class="pad-chev right" id="padRight" type="button" aria-label="우회전"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M20 8 L46 30 L20 52" /></svg></button>
+        </div>
+      </div>
+      <div class="pad-right">
+        <button class="pad-pedal" id="padBrake" type="button" aria-label="브레이크">
+          <span class="pp-arm" aria-hidden="true"></span>
+          <span class="pp-face"><svg viewBox="0 0 72 112" aria-hidden="true"><defs><linearGradient id="ppMetal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#46536a" /><stop offset="0.28" stop-color="#c6d3e6" /><stop offset="0.52" stop-color="#8b9ab2" /><stop offset="0.78" stop-color="#e4edf9" /><stop offset="1" stop-color="#54627a" /></linearGradient><linearGradient id="ppMetalDark" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1b2230" /><stop offset="0.5" stop-color="#39465c" /><stop offset="1" stop-color="#1b2230" /></linearGradient></defs><rect x="10" y="8" width="52" height="96" rx="12" class="pp-body" /><rect x="18" y="16" width="36" height="80" rx="8" class="pp-plate" /><path d="M22 30 h28 M22 40 h28 M22 50 h28 M22 60 h28 M22 70 h28 M22 80 h28" class="pp-grip" /><circle cx="36" cy="14" r="4" class="pp-pin" /></svg></span>
+          <em>BRAKE</em>
+        </button>
+        <div class="pad-side-btns">
+          <button class="pad-btn drift" id="padDrift" type="button">DRIFT</button>
+          <button class="pad-btn boost" id="padBoost" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L4 14 H11 L10 22 L20 9 H13 Z" /></svg><span>BOOST</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="pad-enter hidden" id="padEnter">
+      <p>4자리 페어링 코드를 입력하세요</p>
+      <input id="padCodeInput" type="tel" inputmode="numeric" maxlength="4" placeholder="0000" />
+      <button id="padCodeGo" type="button">연결</button>
+    </div>
+  </section>
 
   <!-- ===================== ACCOUNT / CLOUD SAVE ===================== -->
   <div id="account" class="overlay hidden" role="dialog" aria-label="계정 · 클라우드 저장">
@@ -621,6 +745,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=8"></script>
+<script type="module" src="js/game.js?v=9"></script>
 </body>
 </html>

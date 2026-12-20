@@ -483,6 +483,32 @@ export class RaceAudio {
     } catch (e) {}
   }
 
+  // v9 jump ramp landing thud (suspension slam + debris burst + faint chirp)
+  land(intensity = 0.5) {
+    this._lands = (this._lands || 0) + 1;
+    if (!this.ctx || this.muted) return;
+    try {
+      const ctx = this.ctx, t0 = ctx.currentTime;
+      const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(900 + intensity * 700, t0);
+      lp.frequency.exponentialRampToValueAtTime(140, t0 + 0.22);
+      const g = ctx.createGain();
+      const amp = Math.min(0.8, 0.26 + intensity * 0.5);
+      g.gain.setValueAtTime(amp, t0);
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.26);
+      src.connect(lp); lp.connect(g); g.connect(this.master);
+      src.start(t0, Math.random()); src.stop(t0 + 0.28);
+      const o = ctx.createOscillator(), og = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(150 + intensity * 45, t0);
+      o.frequency.exponentialRampToValueAtTime(38, t0 + 0.22);
+      og.gain.setValueAtTime(Math.min(0.75, 0.28 + intensity * 0.45), t0);
+      og.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.28);
+      o.connect(og); og.connect(this.master); o.start(t0); o.stop(t0 + 0.3);
+      this.tone(520 + intensity * 160, 0.09, 0.07, 'triangle', 0.02);
+    } catch (e) {}
+  }
+
   getDebug() {
     const e = this.eng, ctx = this.ctx;
     return {
@@ -496,6 +522,7 @@ export class RaceAudio {
       suspendedByBg: !!this._suspendedByBg,
       rpm: +this._dbg.rpm.toFixed(3), throttle: +this._dbg.throttle.toFixed(2), gear: this._dbg.gear,
       boost: +this._dbg.boost.toFixed(2), speed: +this._dbg.speed.toFixed(2),
+      landCount: this._lands || 0, popCount: this._pops || 0,
       engineFreq: e ? +e.o1.osc.frequency.value.toFixed(1) : 0,
       midFreq: e ? +e.midFilter.frequency.value.toFixed(0) : 0,
       lfoFreq: e ? +e.lfo.osc.frequency.value.toFixed(1) : 0,

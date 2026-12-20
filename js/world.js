@@ -1,6 +1,6 @@
-// Procedural scenery / lighting / sky for each racing mode.
+// Procedural scenery / lighting / sky for each racing mode and v9 map theme.
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=8';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=9';
 
 const DS = 2.0;
 
@@ -20,15 +20,37 @@ const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 // ---------------------------------------------------------------------------
 // Textures
 // ---------------------------------------------------------------------------
+const ROAD_STYLE = {
+  touge:  { base: '#23262e', edge: '#e9e2cf', center: '#ffb937', centerLen: 0.42, wet: 0 },
+  harbor: { base: '#1f2833', edge: '#dff6ff', center: '#27d7ff', centerLen: 0.38, wet: 0.12 },
+  canyon: { base: '#3a2f2a', edge: '#ffe2b0', center: '#ffb937', centerLen: 0.34, wet: 0 },
+  rain:   { base: '#1c212b', edge: '#e9f1fb', center: '#e9edf2', centerLen: 0.36, wet: 0.3 },
+  apexgp: { base: '#31343b', edge: '#f1f4f8', center: null, centerLen: 0, wet: 0 },
+  monaco: { base: '#2e3138', edge: '#f1f4f8', center: null, centerLen: 0, wet: 0.08 },
+  drift:  { base: '#23262e', edge: '#e9e2cf', center: '#ffb937', centerLen: 0.42, wet: 0 },
+  street: { base: '#2a2d34', edge: '#f1f4f8', center: '#e9edf2', centerLen: 0.36, wet: 0.1 },
+  f1:     { base: '#31343b', edge: '#f1f4f8', center: null, centerLen: 0, wet: 0 },
+};
+
 function roadTexture(mode) {
+  const st = ROAD_STYLE[mode] || ROAD_STYLE.touge;
   return canvasTex(256, 512, (ctx, w, h) => {
-    const base = mode === 'f1' ? '#31343b' : mode === 'street' ? '#2a2d34' : '#23262e';
+    const base = st.base;
     ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
     const rnd = mulberry32(1337 + mode.length * 97);
     for (let i = 0; i < 3200; i++) {
       const g = 35 + Math.floor(rnd() * 70);
       ctx.fillStyle = `rgba(${g},${g + 2},${g + 7},${0.22 + rnd() * 0.32})`;
       ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2.4, 1 + rnd() * 2.4);
+    }
+    // wet sheen streaks (rain / harbor / monaco)
+    if (st.wet > 0) {
+      for (let i = 0; i < 46; i++) {
+        const x = rnd() * w, y = rnd() * h, ww = 8 + rnd() * 34, hh = 40 + rnd() * 130;
+        const g = ctx.createLinearGradient(x, y, x, y + hh);
+        g.addColorStop(0, 'rgba(150,210,255,0)'); g.addColorStop(0.5, `rgba(150,210,255,${st.wet * (0.25 + rnd() * 0.5)})`); g.addColorStop(1, 'rgba(150,210,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(x, y, ww, hh);
+      }
     }
     // worn racing groove
     const grad = ctx.createLinearGradient(0, 0, w, 0);
@@ -45,12 +67,11 @@ function roadTexture(mode) {
       ctx.stroke();
     }
     // edge lines
-    ctx.fillStyle = mode === 'drift' ? '#e9e2cf' : '#f1f4f8';
+    ctx.fillStyle = st.edge;
     ctx.fillRect(w * 0.03, 0, w * 0.026, h);
     ctx.fillRect(w * 0.944, 0, w * 0.026, h);
     // centre line
-    if (mode === 'drift') { ctx.fillStyle = '#ffb937'; ctx.fillRect(w * 0.489, 0, w * 0.022, h * 0.42); }
-    else if (mode === 'street') { ctx.fillStyle = '#e9edf2'; ctx.fillRect(w * 0.489, 0, w * 0.022, h * 0.36); }
+    if (st.center) { ctx.fillStyle = st.center; ctx.fillRect(w * 0.489, 0, w * 0.022, h * st.centerLen); }
   }, { wrapT: THREE.RepeatWrapping, aniso: 8 });
 }
 
@@ -165,12 +186,14 @@ function hairpinTexture() {
   }, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
 }
 
-function bannerTexture(mode) {
-  const cfg = {
+function bannerTexture(mode, trackName, subOverride) {
+  let cfg = {
     drift: { title: 'APEX DRIFT', sub: 'NIGHT PASS', a: '#ffb020', b: '#ff5d2a' },
     f1: { title: 'APEX GRAND PRIX', sub: 'DRS ZONE', a: '#ff2f45', b: '#ffffff' },
     street: { title: 'APEX STREET', sub: 'DUSK RING', a: '#2ad8ff', b: '#ff4fd8' },
-  }[mode];
+  }[mode] || { title: 'APEX RACING', sub: 'CIRCUIT', a: '#ffb020', b: '#ff5d2a' };
+  if (trackName) cfg = { ...cfg, title: trackName };
+  if (subOverride) cfg = { ...cfg, sub: subOverride };
   return canvasTex(1024, 160, (ctx, w, h) => {
     ctx.fillStyle = '#0c0f17'; ctx.fillRect(0, 0, w, h);
     const g = ctx.createLinearGradient(0, 0, w, 0);
@@ -361,21 +384,27 @@ function verticalRibbon(track, lat, y0, y1, material, uvLen, pred) {
 // ---------------------------------------------------------------------------
 // Main world builder
 // ---------------------------------------------------------------------------
-export function buildWorld(scene, track, mode) {
+export function buildWorld(scene, track, mode, opts = {}) {
   const group = new THREE.Group();
   const disposables = [];
   const trackD = (o) => { disposables.push(o); return o; };
   const add = (m) => { group.add(m); return m; };
-  const rnd = mulberry32(mode.length * 733 + 17);
+  const theme = opts.theme || track.theme || ({ drift: 'touge', f1: 'apexgp', street: 'rain' }[mode]) || 'touge';
+  const rnd = mulberry32(theme.length * 733 + 17);
   const half = track.halfWidth;
   const tmp = {};
+  let rainGroup = null;
+  let waterTex = null;
 
   // ---------------- sky + fog + lights ----------------
   const skyCfg = {
-    drift: { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x8fa8ff, hemiG: 0x12151f, hemiI: 1.6, dir: 0xaec4ff, dirI: 1.0 },
-    f1: { top: 0x135fc4, mid: 0xb9dcf8, bot: 0x6b9cc0, fog: 0xc2dcf4, near: 150, far: 520, hemiS: 0xdff0ff, hemiG: 0x4d7a44, hemiI: 2.0, dir: 0xfff2dc, dirI: 2.4 },
-    street: { top: 0x17123c, mid: 0xff8f63, bot: 0x3a2350, fog: 0x4a325e, near: 70, far: 380, hemiS: 0xffc9a3, hemiG: 0x241b38, hemiI: 1.6, dir: 0xffa470, dirI: 1.5 },
-  }[mode];
+    touge:  { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x8fa8ff, hemiG: 0x12151f, hemiI: 1.6, dir: 0xaec4ff, dirI: 1.0 },
+    harbor: { top: 0x02060f, mid: 0x0d2c48, bot: 0x040a14, fog: 0x06101e, near: 60, far: 330, hemiS: 0x8fd8ff, hemiG: 0x101826, hemiI: 1.7, dir: 0x9fd0ff, dirI: 1.05 },
+    canyon: { top: 0x2a1440, mid: 0xff9a4d, bot: 0x5a2a1e, fog: 0xc06a3c, near: 90, far: 470, hemiS: 0xffd0a0, hemiG: 0x3a1f1a, hemiI: 1.9, dir: 0xffb070, dirI: 2.1 },
+    rain:   { top: 0x0a0f1a, mid: 0x243447, bot: 0x0a0d14, fog: 0x1a2433, near: 60, far: 320, hemiS: 0xa8c4e8, hemiG: 0x141a26, hemiI: 1.55, dir: 0xbcd2f0, dirI: 1.15 },
+    apexgp: { top: 0x135fc4, mid: 0xb9dcf8, bot: 0x6b9cc0, fog: 0xc2dcf4, near: 150, far: 520, hemiS: 0xdff0ff, hemiG: 0x4d7a44, hemiI: 2.0, dir: 0xfff2dc, dirI: 2.4 },
+    monaco: { top: 0x0d1440, mid: 0xff8a5c, bot: 0x1b2244, fog: 0x4a3a58, near: 80, far: 420, hemiS: 0xffc9a3, hemiG: 0x1a2038, hemiI: 1.7, dir: 0xffa470, dirI: 1.55 },
+  }[theme] || { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x8fa8ff, hemiG: 0x12151f, hemiI: 1.6, dir: 0xaec4ff, dirI: 1.0 };
   scene.fog = new THREE.Fog(skyCfg.fog, skyCfg.near, skyCfg.far);
 
   const skyMat = new THREE.ShaderMaterial({
@@ -404,8 +433,8 @@ export function buildWorld(scene, track, mode) {
   const celAz = yaw0 - 0.35;
   const celDist = 600;
 
-  if (mode === 'drift') {
-    // stars
+  if (theme === 'touge' || theme === 'harbor' || theme === 'rain') {
+    // stars (dimmed in rain)
     const starPos = new Float32Array(900 * 3);
     const srnd = mulberry32(2024);
     for (let i = 0; i < 900; i++) {
@@ -417,17 +446,17 @@ export function buildWorld(scene, track, mode) {
     }
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    const sm = new THREE.PointsMaterial({ color: 0xd6e2ff, size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.9, depthWrite: false });
+    const sm = new THREE.PointsMaterial({ color: 0xd6e2ff, size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: theme === 'rain' ? 0.25 : 0.9, depthWrite: false });
     trackD(sg); trackD(sm);
     const stars = new THREE.Points(sg, sm); stars.frustumCulled = false; add(stars);
     // moon
     const moonTex = trackD(moonTexture());
-    const moonMat = trackD(new THREE.SpriteMaterial({ map: moonTex, transparent: true, fog: false, depthWrite: false }));
+    const moonMat = trackD(new THREE.SpriteMaterial({ map: moonTex, transparent: true, fog: false, depthWrite: false, opacity: theme === 'rain' ? 0.35 : 1 }));
     const moon = new THREE.Sprite(moonMat);
     moon.position.set(Math.sin(celAz) * celDist, 215, Math.cos(celAz) * celDist);
     moon.scale.setScalar(105);
     add(moon);
-  } else if (mode === 'f1') {
+  } else if (theme === 'apexgp') {
     const glowC = makeGlowCanvas(128, 'rgba(255,252,235,1)', 'rgba(255,240,190,0.5)');
     const sunTex = trackD(new THREE.CanvasTexture(glowC)); sunTex.colorSpace = THREE.SRGBColorSpace;
     const sunMat = trackD(new THREE.SpriteMaterial({ map: sunTex, transparent: true, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -447,27 +476,55 @@ export function buildWorld(scene, track, mode) {
       add(sp);
     }
   } else {
-    // dusk sun low on horizon
-    const glowC = makeGlowCanvas(128, 'rgba(255,225,160,1)', 'rgba(255,140,80,0.55)');
+    // dusk / sunset sun low on the horizon (canyon, monaco)
+    const warm = theme === 'canyon';
+    const glowC = makeGlowCanvas(128, warm ? 'rgba(255,235,170,1)' : 'rgba(255,225,160,1)', warm ? 'rgba(255,120,60,0.6)' : 'rgba(255,140,80,0.55)');
     const sunTex = trackD(new THREE.CanvasTexture(glowC)); sunTex.colorSpace = THREE.SRGBColorSpace;
     const sunMat = trackD(new THREE.SpriteMaterial({ map: sunTex, transparent: true, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
     const sun = new THREE.Sprite(sunMat);
-    sun.position.set(Math.sin(celAz) * 600, 55, Math.cos(celAz) * 600);
-    sun.scale.setScalar(300);
+    sun.position.set(Math.sin(celAz) * 600, warm ? 70 : 48, Math.cos(celAz) * 600);
+    sun.scale.setScalar(warm ? 330 : 280);
     add(sun);
+    const clTex = trackD(cloudTexture());
+    for (let i = 0; i < 6; i++) {
+      const m = trackD(new THREE.SpriteMaterial({ map: clTex, transparent: true, opacity: warm ? 0.5 : 0.42, fog: false, depthWrite: false, color: warm ? 0xffc9a0 : 0xe8b8c8 }));
+      const sp = new THREE.Sprite(m);
+      const az = (i / 6) * Math.PI * 2 + rnd() * 0.5;
+      const d = 500 + rnd() * 100;
+      sp.position.set(Math.sin(az) * d, 110 + rnd() * 90, Math.cos(az) * d);
+      sp.scale.set(200 + rnd() * 130, 60 + rnd() * 40, 1);
+      add(sp);
+    }
   }
 
   // ---------------- ground, road, shoulders ----------------
-  const groundColor = { drift: 0x0b1511, f1: 0x3f7d3f, street: 0x231f31 }[mode];
+  const groundColor = { touge: 0x0b1511, harbor: 0x06121f, canyon: 0x4a2a1e, rain: 0x141824, apexgp: 0x3f7d3f, monaco: 0x0a1a2a }[theme] ?? 0x0b1511;
   const groundMat = trackD(new THREE.MeshLambertMaterial({ color: groundColor }));
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08;
   add(ground);
+  // sea shimmer plane for the harbour themes (harbor, monaco)
+  if (theme === 'harbor' || theme === 'monaco') {
+    waterTex = trackD(canvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = theme === 'harbor' ? '#04101f' : '#0a1830'; ctx.fillRect(0, 0, w, h);
+      const wr = mulberry32(555);
+      for (let i = 0; i < 130; i++) {
+        const y = wr() * h, x = wr() * w, len = 12 + wr() * 46;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(120,220,255,0.28)' : 'rgba(255,170,210,0.14)';
+        ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+      }
+    }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso: 2 }));
+    waterTex.repeat.set(26, 26);
+    const wMat = trackD(new THREE.MeshBasicMaterial({ map: waterTex, transparent: true, opacity: 0.62, depthWrite: false }));
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), wMat);
+    water.rotation.x = -Math.PI / 2; water.position.y = -0.05;
+    add(water);
+  }
 
-  const roadMat = trackD(new THREE.MeshLambertMaterial({ map: trackD(roadTexture(mode)) }));
+  const roadMat = trackD(new THREE.MeshLambertMaterial({ map: trackD(roadTexture(theme)) }));
   add(closedRibbon(track, -half, half, 0, roadMat, 8));
 
-  const shoulderColor = { drift: 0x1a1c22, f1: 0x454c56, street: 0x2f2b3a }[mode];
+  const shoulderColor = { touge: 0x1a1c22, harbor: 0x1c2530, canyon: 0x5a3a28, rain: 0x20242e, apexgp: 0x454c56, monaco: 0x30343d }[theme] ?? 0x1a1c22;
   const shMat = trackD(new THREE.MeshLambertMaterial({ color: shoulderColor }));
   add(closedRibbon(track, -half - 1.15, -half, -0.02, shMat, 8));
   add(closedRibbon(track, half, half + 1.15, -0.02, shMat, 8));
@@ -494,7 +551,7 @@ export function buildWorld(scene, track, mode) {
   gantry.position.set(p0.x, 0, p0.z);
   gantry.rotation.y = p0.yaw;
   add(gantry);
-  const postMat = trackD(new THREE.MeshLambertMaterial({ color: mode === 'f1' ? 0x23262d : 0x1d2029 }));
+  const postMat = trackD(new THREE.MeshLambertMaterial({ color: theme === 'apexgp' || theme === 'monaco' ? 0x23262d : 0x1d2029 }));
   const postGeo = trackD(new THREE.BoxGeometry(0.34, 6.6, 0.34));
   for (const sx of [-1, 1]) {
     const post = new THREE.Mesh(postGeo, postMat);
@@ -504,14 +561,14 @@ export function buildWorld(scene, track, mode) {
   const beam = new THREE.Mesh(trackD(new THREE.BoxGeometry((half + 1.5) * 2 + 0.6, 0.6, 0.44)), postMat);
   beam.position.set(0, 6.25, 0); gantry.add(beam);
   // banner (faces oncoming drivers: rotate PI so its front faces -z local)
-  const banMat = trackD(new THREE.MeshBasicMaterial({ map: trackD(bannerTexture(mode)), side: THREE.DoubleSide }));
+  const banMat = trackD(new THREE.MeshBasicMaterial({ map: trackD(bannerTexture(mode, track.name, theme === 'monaco' ? 'HARBOUR GP' : null)), side: THREE.DoubleSide }));
   const banner = new THREE.Mesh(trackD(new THREE.PlaneGeometry(half * 2 + 0.4, 1.55)), banMat);
   banner.position.set(0, 5.15, -0.05); banner.rotation.y = Math.PI;
   gantry.add(banner);
 
   const gantryMats = [];
   const gantryGlows = [];
-  if (mode === 'f1') {
+  if (theme === 'apexgp' || theme === 'monaco') {
     const pod = new THREE.Mesh(trackD(new THREE.BoxGeometry(4.2, 1.05, 0.34)), trackD(new THREE.MeshLambertMaterial({ color: 0x0c0e12 })));
     pod.position.set(0, 7.1, -0.05); gantry.add(pod);
     const stick = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.24, 0.5, 0.24)), postMat);
@@ -626,7 +683,7 @@ export function buildWorld(scene, track, mode) {
       last = i;
       const placeI = (i - 8 + n) % n;
       const side = k > 0 ? -1 : 1; // outside of the corner
-      const lat = side * (half + (mode === 'f1' ? 5.0 : 1.95));
+      const lat = side * (half + (theme === 'apexgp' ? 5.0 : theme === 'monaco' ? 1.8 : 1.95));
       const p = track.at(placeI, lat, {});
       if (!isRoadsideClear(p.x, p.z, half + 1.2)) continue;
       const g = new THREE.Group();
@@ -648,9 +705,9 @@ export function buildWorld(scene, track, mode) {
   };
 
   // ==========================================================================
-  // MODE: DRIFT — night mountain pass
+  // THEME: TOUGE — night mountain pass (blossom + pine silhouettes, neon guard rail)
   // ==========================================================================
-  if (mode === 'drift') {
+  if (theme === 'touge') {
     // guard rails
     const gTex = trackD(guardTexture());
     const gMat = trackD(new THREE.MeshLambertMaterial({ map: gTex, side: THREE.DoubleSide, color: 0x8f98a6 }));
@@ -736,13 +793,54 @@ export function buildWorld(scene, track, mode) {
       add(inst);
     }
 
+    // v9 neon barrier strips along the guard rail top (cyan / magenta)
+    {
+      const nbA = trackD(new THREE.MeshBasicMaterial({ color: 0x27d7ff }));
+      const nbB = trackD(new THREE.MeshBasicMaterial({ color: 0xff4fd8 }));
+      add(verticalRibbon(track, -half - 1.15, 0.95, 1.03, nbA, 5));
+      add(verticalRibbon(track, half + 1.15, 0.95, 1.03, nbB, 5));
+    }
+
+    // v9 cherry blossom silhouettes (pink crowns) mixed in with the pines
+    {
+      const crownGeo = trackD(new THREE.IcosahedronGeometry(1, 0));
+      const crownMat = trackD(new THREE.MeshLambertMaterial({ color: 0xff9ecb, emissive: 0x3a1226 }));
+      const count = 110;
+      const inst = new THREE.InstancedMesh(crownGeo, crownMat, count);
+      const trunkGeo = trackD(new THREE.CylinderGeometry(0.14, 0.2, 1, 5));
+      const trunkMat = trackD(new THREE.MeshLambertMaterial({ color: 0x2a1a1a }));
+      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
+      const dummy = new THREE.Object3D();
+      let placed = 0, guard = 0;
+      while (placed < count && guard < 2500) {
+        guard++;
+        const i = Math.floor(rnd() * track.n);
+        const side = rnd() < 0.5 ? -1 : 1;
+        const lat = side * (half + 4.2 + rnd() * 18);
+        const p = track.at(i, lat, {});
+        if (Math.hypot(p.x, p.z) > track.radius + 55) continue;
+        const r = track.nearest(p.x, p.z, null);
+        if (Math.abs(r.lat) < half + 3.4) continue;
+        const h = 3.4 + rnd() * 2.6, rad = 2.0 + rnd() * 1.6;
+        dummy.position.set(p.x, h + rad * 0.45, p.z); dummy.scale.set(rad, rad * 0.8, rad); dummy.rotation.set(0, rnd() * 3, 0); dummy.updateMatrix();
+        inst.setMatrixAt(placed, dummy.matrix);
+        dummy.position.set(p.x, h * 0.5, p.z); dummy.scale.set(1, h, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+        trunks.setMatrixAt(placed, dummy.matrix);
+        placed++;
+      }
+      inst.count = placed; trunks.count = placed;
+      inst.instanceMatrix.needsUpdate = true; trunks.instanceMatrix.needsUpdate = true;
+      inst.frustumCulled = false; trunks.frustumCulled = false;
+      add(inst); add(trunks);
+    }
+
     addCurveSigns(1 / 70, 1 / 19, 12);
   }
 
   // ==========================================================================
-  // MODE: F1 — grand prix circuit
+  // THEME: APEXGP — grand prix circuit
   // ==========================================================================
-  if (mode === 'f1') {
+  if (theme === 'apexgp') {
     // tarmac run-off between kerbs and barriers
     const runoffMat = trackD(new THREE.MeshLambertMaterial({ color: 0x48505b }));
     add(closedRibbon(track, -half - 4.45, -half - 1.3, -0.015, runoffMat, 8));
@@ -905,9 +1003,9 @@ export function buildWorld(scene, track, mode) {
   }
 
   // ==========================================================================
-  // MODE: STREET — dusk city ring
+  // THEME: RAIN — rainy downtown (wet road, skyline, tunnel arches, rain)
   // ==========================================================================
-  if (mode === 'street') {
+  if (theme === 'rain') {
     // sidewalk
     const walkMat = trackD(new THREE.MeshLambertMaterial({ color: 0x4a4659 }));
     add(closedRibbon(track, -half - 3.1, -half - 1.4, 0.02, walkMat, 8));
@@ -1012,13 +1110,462 @@ export function buildWorld(scene, track, mode) {
       inst.count = placed; inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; add(inst);
     }
 
+    // v9 wet puddles (glossy light-blue decals on the road)
+    {
+      const pGeo = trackD(new THREE.CircleGeometry(1, 12)); pGeo.rotateX(-Math.PI / 2);
+      const pMat = trackD(new THREE.MeshBasicMaterial({ color: 0x8ad8ff, transparent: true, opacity: 0.17, depthWrite: false }));
+      const N = 42;
+      const inst = new THREE.InstancedMesh(pGeo, pMat, N);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < N; i++) {
+        const s = rnd() * track.L;
+        const lat = (rnd() * 2 - 1) * (half - 1.4);
+        const p = track.pointAt(s, lat, {});
+        dummy.position.set(p.x, 0.012, p.z); dummy.rotation.set(0, rnd() * 3, 0); dummy.scale.set(1.4 + rnd() * 1.8, 1, 0.8 + rnd() * 1.4); dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; add(inst);
+    }
+
+    // v9 tunnel arches over the road
+    {
+      const wallM = trackD(new THREE.MeshLambertMaterial({ color: 0x262b36 }));
+      const roofM = trackD(new THREE.MeshLambertMaterial({ color: 0x1c2029 }));
+      const lampM = trackD(new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
+      const wallG = trackD(new THREE.BoxGeometry(0.9, 5.4, 4.4));
+      const roofG = trackD(new THREE.BoxGeometry((half + 1.7) * 2 + 0.9, 0.7, 4.4));
+      const lampG = trackD(new THREE.BoxGeometry((half + 1.7) * 2 - 1.4, 0.12, 0.7));
+      const rLamp = trackD(new THREE.BoxGeometry(0.7, 0.12, 1.2));
+      const archS = [0.22, 0.42, 0.62, 0.82, 0.94];
+      for (const f of archS) {
+        const s = track.L * f;
+        const p = track.pointAt(s, 0, {});
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw;
+        for (const sx of [-1, 1]) {
+          const w = new THREE.Mesh(wallG, wallM); w.position.set(sx * (half + 1.55), 2.7, 0); g.add(w);
+        }
+        const roof = new THREE.Mesh(roofG, roofM); roof.position.set(0, 5.75, 0); g.add(roof);
+        const lamp = new THREE.Mesh(lampG, lampM); lamp.position.set(0, 5.36, 0); g.add(lamp);
+        for (const sx of [-1, 1]) {
+          const rl = new THREE.Mesh(rLamp, lampM); rl.position.set(sx * (half - 0.6), 0.06, 0); g.add(rl);
+        }
+        add(g);
+      }
+    }
+
+    // v9 falling rain (line segments around the camera; world.update slides them down)
+    {
+      const N = 520;
+      const pos = new Float32Array(N * 2 * 3);
+      for (let i = 0; i < N; i++) {
+        const x = (rnd() * 2 - 1) * 26, z = (rnd() * 2 - 1) * 26, y = rnd() * 26;
+        pos[i * 6] = x; pos[i * 6 + 1] = y; pos[i * 6 + 2] = z;
+        pos[i * 6 + 3] = x - 0.12; pos[i * 6 + 4] = y - 0.85; pos[i * 6 + 5] = z;
+      }
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const rm = new THREE.LineBasicMaterial({ color: 0xa8c8ff, transparent: true, opacity: 0.34, fog: false });
+      trackD(rg); trackD(rm);
+      const rain = new THREE.LineSegments(rg, rm); rain.frustumCulled = false;
+      group.add(rain);
+      rainGroup = { mesh: rain, pos, N };
+    }
+
     addCurveSigns(1 / 32, 1 / 19, 16);
+  }
+
+  // ==========================================================================
+  // THEME: HARBOR — night container port dock (containers, cranes, neon gates)
+  // ==========================================================================
+  if (theme === 'harbor') {
+    // concrete quay wall + cyan / pink neon strip
+    const qMat = trackD(new THREE.MeshLambertMaterial({ color: 0x232c39, side: THREE.DoubleSide }));
+    add(verticalRibbon(track, -half - 1.15, 0.05, 0.9, qMat, 6));
+    add(verticalRibbon(track, half + 1.15, 0.05, 0.9, qMat, 6));
+    const cyMat = trackD(new THREE.MeshBasicMaterial({ color: 0x27d7ff, side: THREE.DoubleSide }));
+    const pkMat = trackD(new THREE.MeshBasicMaterial({ color: 0xff4fd8, side: THREE.DoubleSide }));
+    add(verticalRibbon(track, -half - 1.15, 0.9, 1.0, cyMat, 6));
+    add(verticalRibbon(track, half + 1.15, 0.9, 1.0, pkMat, 6));
+
+    // cool harbour lamps
+    addStreetLamps(46, 2.5, 0xbfe9ff, 0x2ad8ff, 4.4, 12, 0.28, 0x1a2330);
+
+    // shipping containers stacked outside the quay
+    {
+      const cGeo = trackD(new THREE.BoxGeometry(1, 1, 1));
+      const cMat = trackD(new THREE.MeshLambertMaterial({ color: 0xffffff }));
+      const palette = [0xff5a3c, 0x2ad8ff, 0xffd23a, 0x7c5cff, 0x38c172, 0xe8edf3, 0xff4fd8];
+      const N = 170;
+      const inst = new THREE.InstancedMesh(cGeo, cMat, N);
+      const dummy = new THREE.Object3D(); const col = new THREE.Color();
+      let placed = 0, guard = 0;
+      while (placed < N && guard < 5000) {
+        guard++;
+        const i = Math.floor(rnd() * track.n);
+        const side = rnd() < 0.5 ? -1 : 1;
+        const lat = side * (half + 5.5 + rnd() * 22);
+        const p = track.at(i, lat, {});
+        if (Math.hypot(p.x, p.z) > track.radius + 80) continue;
+        const r = track.nearest(p.x, p.z, null);
+        if (Math.abs(r.lat) < half + 4.6) continue;
+        if (placed + 2 >= N) break;
+        const stack = 1 + Math.floor(rnd() * 3);
+        const w = 2.5, h = 2.5, l = 5.6 + rnd() * 2.4;
+        for (let k = 0; k < stack && placed < N; k++) {
+          dummy.position.set(p.x, h / 2 + k * h, p.z);
+          dummy.rotation.set(0, p.yaw + (rnd() < 0.5 ? 0 : Math.PI / 2), 0);
+          dummy.scale.set(w, h - 0.06, l); dummy.updateMatrix();
+          inst.setMatrixAt(placed, dummy.matrix);
+          col.setHex(palette[Math.floor(rnd() * palette.length)]); inst.setColorAt(placed, col);
+          placed++;
+        }
+      }
+      inst.count = placed; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.frustumCulled = false; add(inst);
+    }
+
+    // container cranes (portal frames) around the dock
+    {
+      const steel = trackD(new THREE.MeshLambertMaterial({ color: 0xd8a028 }));
+      const dark = trackD(new THREE.MeshLambertMaterial({ color: 0x2a303a }));
+      const legG = trackD(new THREE.BoxGeometry(1.1, 26, 1.1));
+      const beamG = trackD(new THREE.BoxGeometry(6, 1.4, 28));
+      const cabG = trackD(new THREE.BoxGeometry(3.4, 2.6, 3.4));
+      for (let k = 0; k < 5; k++) {
+        const s = track.L * (0.08 + k * 0.2) + 24;
+        const p = track.pointAt(s, 0, {});
+        const side = k % 2 ? 1 : -1;
+        const q = track.pointAt(s, side * (half + 17), {});
+        const r = track.nearest(q.x, q.z, null);
+        if (Math.abs(r.lat) < half + 8) continue;
+        const g = new THREE.Group(); g.position.set(q.x, 0, q.z); g.rotation.y = q.yaw;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const leg = new THREE.Mesh(legG, steel); leg.position.set(sx * 4.2, 13, sz * 4.2); g.add(leg);
+        }
+        const beam = new THREE.Mesh(beamG, steel); beam.position.set(0, 26.5, 0); g.add(beam);
+        const cab = new THREE.Mesh(cabG, dark); cab.position.set(0, 24.5, 0); g.add(cab);
+        const tip = new THREE.Mesh(trackD(new THREE.BoxGeometry(1.0, 1.0, 16)), steel); tip.position.set(0, 27.4, 9); tip.rotation.x = 0.14; g.add(tip);
+        add(g);
+      }
+    }
+
+    // cyan / pink neon gates across the road
+    {
+      const postG = trackD(new THREE.BoxGeometry(0.32, 6.4, 0.32));
+      const postM = trackD(new THREE.MeshLambertMaterial({ color: 0x1b2330 }));
+      const beamA = trackD(new THREE.BoxGeometry((half + 1.6) * 2 + 0.4, 0.22, 0.22));
+      const beamB = beamA.clone();
+      const mCy = trackD(new THREE.MeshBasicMaterial({ color: 0x2ad8ff }));
+      const mPk = trackD(new THREE.MeshBasicMaterial({ color: 0xff4fd8 }));
+      for (let k = 0; k < 12; k++) {
+        const s = track.L * (k / 12) + 34;
+        const p = track.pointAt(s, 0, {});
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw;
+        for (const sx of [-1, 1]) {
+          const post = new THREE.Mesh(postG, postM); post.position.set(sx * (half + 1.45), 3.2, 0); g.add(post);
+          const strip = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.1, 6.0, 0.36)), k % 2 ? mCy : mPk); strip.position.set(sx * (half + 1.45), 3.2, 0); g.add(strip);
+        }
+        const b1 = new THREE.Mesh(k % 2 ? beamA : beamB, k % 2 ? mCy : mPk); b1.position.set(0, 6.35, 0); g.add(b1);
+        const b2 = new THREE.Mesh(k % 2 ? beamB : beamA, k % 2 ? mPk : mCy); b2.position.set(0, 5.95, 0); g.add(b2);
+        add(g);
+      }
+    }
+
+    // bollards with glowing caps along the quay
+    {
+      const bG = trackD(new THREE.CylinderGeometry(0.16, 0.2, 1.1, 6));
+      const bM = trackD(new THREE.MeshLambertMaterial({ color: 0x39465a }));
+      const cG = trackD(new THREE.SphereGeometry(0.13, 6, 5));
+      const cM = trackD(new THREE.MeshBasicMaterial({ color: 0xffd23a }));
+      const N = Math.floor(track.L / 18) * 2;
+      const bI = new THREE.InstancedMesh(bG, bM, N); const cI = new THREE.InstancedMesh(cG, cM, N);
+      const dummy = new THREE.Object3D(); let pl = 0;
+      for (let s = 8; s < track.L && pl < N; s += 18) for (const side of [-1, 1]) {
+        if (pl >= N) break;
+        const p = track.pointAt(s, side * (half + 1.7), {});
+        dummy.position.set(p.x, 0.55, p.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); bI.setMatrixAt(pl, dummy.matrix);
+        dummy.position.set(p.x, 1.16, p.z); dummy.updateMatrix(); cI.setMatrixAt(pl, dummy.matrix);
+        pl++;
+      }
+      bI.count = pl; cI.count = pl; bI.instanceMatrix.needsUpdate = true; cI.instanceMatrix.needsUpdate = true;
+      bI.frustumCulled = false; cI.frustumCulled = false; add(bI); add(cI);
+    }
+
+    addCurveSigns(1 / 70, 1 / 19, 14);
+  }
+
+  // ==========================================================================
+  // THEME: CANYON — sunset red-rock canyon, sweeping bends
+  // ==========================================================================
+  if (theme === 'canyon') {
+    // rust guard rails
+    const railMat = trackD(new THREE.MeshLambertMaterial({ color: 0x6b4a36, side: THREE.DoubleSide }));
+    add(verticalRibbon(track, -half - 1.15, 0.1, 0.75, railMat, 6));
+    add(verticalRibbon(track, half + 1.15, 0.1, 0.75, railMat, 6));
+    const topMat = trackD(new THREE.MeshLambertMaterial({ color: 0xd9b48a, side: THREE.DoubleSide }));
+    add(verticalRibbon(track, -half - 1.15, 0.75, 0.86, topMat, 6));
+    add(verticalRibbon(track, half + 1.15, 0.75, 0.86, topMat, 6));
+
+    // warm sparse road lamps
+    addStreetLamps(74, 2.7, 0xffd6a0, 0xff9a4d, 4.0, 10, 0.2, 0x3a281e);
+
+    // red rock spires (instanced cones, vertex-coloured)
+    {
+      const rockG = trackD(new THREE.ConeGeometry(1, 1, 6));
+      const rockM = trackD(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
+      const N = 180;
+      const inst = new THREE.InstancedMesh(rockG, rockM, N);
+      const dummy = new THREE.Object3D(); const col = new THREE.Color();
+      let placed = 0, guard = 0;
+      const pal = [0x8a3f26, 0xa64a2a, 0xbd5a30, 0x7a3520, 0xc96a3a];
+      while (placed < N && guard < 5000) {
+        guard++;
+        const i = Math.floor(rnd() * track.n);
+        const side = rnd() < 0.5 ? -1 : 1;
+        const lat = side * (half + 4 + rnd() * 34);
+        const p = track.at(i, lat, {});
+        if (Math.hypot(p.x, p.z) > track.radius + 95) continue;
+        const r = track.nearest(p.x, p.z, null);
+        if (Math.abs(r.lat) < half + 3.2) continue;
+        const h = 5 + rnd() * 16, rad = 2.2 + rnd() * 4.8;
+        dummy.position.set(p.x, h / 2 - 0.1, p.z); dummy.scale.set(rad, h, rad); dummy.rotation.set(0, rnd() * 3, 0); dummy.updateMatrix();
+        inst.setMatrixAt(placed, dummy.matrix);
+        col.setHex(pal[Math.floor(rnd() * pal.length)]); inst.setColorAt(placed, col);
+        placed++;
+      }
+      inst.count = placed; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.frustumCulled = false; add(inst);
+    }
+
+    // distant mesa ring
+    {
+      const mesaG = trackD(new THREE.CylinderGeometry(1, 1.18, 1, 7));
+      const mesaM = trackD(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
+      const N = 30;
+      const inst = new THREE.InstancedMesh(mesaG, mesaM, N);
+      const dummy = new THREE.Object3D(); const col = new THREE.Color();
+      for (let i = 0; i < N; i++) {
+        const az = (i / N) * Math.PI * 2 + rnd() * 0.2;
+        const d = track.radius + 120 + rnd() * 230;
+        const h = 40 + rnd() * 85, rad = 40 + rnd() * 70;
+        dummy.position.set(Math.sin(az) * d, h / 2 - 5, Math.cos(az) * d);
+        dummy.rotation.set(0, rnd() * 3, 0); dummy.scale.set(rad, h, rad * 0.8); dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        col.setHex([0xc4673a, 0xb0552e, 0xd47a46, 0x9c4526][i % 4]); inst.setColorAt(i, col);
+      }
+      inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.frustumCulled = false; add(inst);
+    }
+
+    addCurveSigns(1 / 50, 1 / 19, 14);
+  }
+
+  // ==========================================================================
+  // THEME: MONACO — tight coastal harbour street circuit (F1)
+  // ==========================================================================
+  if (theme === 'monaco') {
+    // sidewalk + close armco barriers (the wall sits right outside the collision limit)
+    const walkMat = trackD(new THREE.MeshLambertMaterial({ color: 0x3a3f4a }));
+    add(closedRibbon(track, -half - 1.3, -half - 0.12, 0.03, walkMat, 8));
+    add(closedRibbon(track, half + 0.12, half + 1.3, 0.03, walkMat, 8));
+    const curbMat = trackD(new THREE.MeshLambertMaterial({ map: trackD(curbTexture()), side: THREE.DoubleSide }));
+    const curbPred = (i) => Math.abs(track.kappa[i]) > 0.0095;
+    add(segmentedRibbon(track, -half - 1.28, -half, 0.05, curbMat, 2.4, curbPred));
+    add(segmentedRibbon(track, half, half + 1.28, 0.05, curbMat, 2.4, curbPred));
+    const wallTex = trackD(sponsorWallTexture());
+    const wallMat = trackD(new THREE.MeshLambertMaterial({ map: wallTex, side: THREE.DoubleSide }));
+    add(verticalRibbon(track, -half - 0.36, 0.05, 1.15, wallMat, 22));
+    add(verticalRibbon(track, half + 0.36, 0.05, 1.15, wallMat, 22));
+    // red / white painted top edge of the barriers
+    const topRed = trackD(new THREE.MeshBasicMaterial({ color: 0xff3a4c, side: THREE.DoubleSide }));
+    add(verticalRibbon(track, -half - 0.36, 1.15, 1.3, topRed, 22));
+    add(verticalRibbon(track, half + 0.36, 1.15, 1.3, topRed, 22));
+
+    // warm harbour lamps
+    addStreetLamps(44, 2.9, 0xffe2b0, 0xffb060, 4.4, 11, 0.3, 0x20242e);
+
+    // grandstand + pit building along the main straight
+    {
+      const crowdT = trackD(crowdTexture()); crowdT.repeat.set(5, 1);
+      const gsMat = trackD(new THREE.MeshLambertMaterial({ map: crowdT }));
+      const darkM = trackD(new THREE.MeshLambertMaterial({ color: 0x2a303a }));
+      const pL = track.pointAt(90, -(half + 9.5), {});
+      const gs = new THREE.Group(); gs.position.set(pL.x, 0, pL.z); gs.rotation.y = pL.yaw;
+      const base = new THREE.Mesh(trackD(new THREE.BoxGeometry(8, 2, 96)), darkM); base.position.y = 1; gs.add(base);
+      const stand = new THREE.Mesh(trackD(new THREE.BoxGeometry(7, 6, 92)), gsMat); stand.position.set(0.5, 4.8, 0); gs.add(stand);
+      const roof = new THREE.Mesh(trackD(new THREE.BoxGeometry(9.4, 0.4, 98)), darkM); roof.position.set(0, 9.6, 0); gs.add(roof);
+      add(gs);
+      const pR = track.pointAt(90, half + 8.6, {});
+      const pit = new THREE.Group(); pit.position.set(pR.x, 0, pR.z); pit.rotation.y = pR.yaw;
+      const pitT = trackD(pitTexture()); pitT.repeat.set(4, 1);
+      const pitMat = trackD(new THREE.MeshLambertMaterial({ map: pitT }));
+      const body = new THREE.Mesh(trackD(new THREE.BoxGeometry(7.4, 5.4, 94)), pitMat); body.position.y = 2.7; pit.add(body);
+      const proof = new THREE.Mesh(trackD(new THREE.BoxGeometry(9, 0.4, 96)), darkM); proof.position.set(-0.8, 5.6, 0); pit.add(proof);
+      add(pit);
+    }
+
+    // harbour buildings hugging the circuit (instanced window-lit towers)
+    {
+      const winT = trackD(windowTexture());
+      const bMat2 = trackD(new THREE.MeshLambertMaterial({ map: winT, color: 0x9a9ab8, emissive: 0xffffff, emissiveMap: winT, emissiveIntensity: 0.45 }));
+      const boxGeo = trackD(new THREE.BoxGeometry(1, 1, 1));
+      const N = 110;
+      const inst = new THREE.InstancedMesh(boxGeo, bMat2, N);
+      const dummy = new THREE.Object3D();
+      let placed = 0, guard = 0;
+      while (placed < N && guard < 3500) {
+        guard++;
+        const i = Math.floor(rnd() * track.n);
+        const side = rnd() < 0.5 ? -1 : 1;
+        const lat = side * (half + 6 + rnd() * 18);
+        const p = track.at(i, lat, {});
+        if (Math.hypot(p.x, p.z) > track.radius + 60) continue;
+        const r = track.nearest(p.x, p.z, null);
+        if (Math.abs(r.lat) < half + 4.2) continue;
+        const w = 6 + rnd() * 7, h = 8 + rnd() * 22;
+        dummy.position.set(p.x, h / 2, p.z); dummy.rotation.set(0, p.yaw + (rnd() < 0.5 ? 0 : Math.PI / 2), 0); dummy.scale.set(w, h, w * (0.7 + rnd() * 0.4)); dummy.updateMatrix();
+        inst.setMatrixAt(placed++, dummy.matrix);
+      }
+      inst.count = placed; inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; add(inst);
+    }
+
+    // moored yachts on the harbour side
+    {
+      const hullM = trackD(new THREE.MeshLambertMaterial({ color: 0xf0f2f6 }));
+      const cabM = trackD(new THREE.MeshLambertMaterial({ color: 0x2ad8ff, emissive: 0x0a3a4a }));
+      for (let k = 0; k < 7; k++) {
+        const s = track.L * (0.14 + k * 0.13);
+        const side = k % 2 ? 1 : -1;
+        const q = track.pointAt(s, side * (half + 24 + rnd() * 8), {});
+        const r = track.nearest(q.x, q.z, null);
+        if (Math.abs(r.lat) < half + 12) continue;
+        const g = new THREE.Group(); g.position.set(q.x, 0.15, q.z); g.rotation.y = q.yaw + (rnd() - 0.5) * 0.6;
+        const hull = new THREE.Mesh(trackD(new THREE.BoxGeometry(3.4, 1.4, 10 + rnd() * 4)), hullM); hull.position.y = 0.7; g.add(hull);
+        const bow = new THREE.Mesh(trackD(new THREE.ConeGeometry(1.7, 3, 4)), hullM); bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.position.set(0, 0.7, 6.2); bow.scale.set(1, 1, 0.8); g.add(bow);
+        const cab = new THREE.Mesh(trackD(new THREE.BoxGeometry(2.2, 1.4, 4.2)), cabM); cab.position.set(0, 1.9, -0.6); g.add(cab);
+        add(g);
+      }
+    }
+
+    // sponsor billboards outside the barriers
+    {
+      const texts = [['NOVA', '#ff2d55', '#ffffff'], ['VOLT', '#2ad8ff', '#e9fbff'], ['ORBIT', '#ffd23a', '#fff7d6'], ['LUMEN', '#7c5cff', '#f1ecff'], ['KINETIC', '#ff7a1a', '#fff1e3'], ['APEX', '#ffffff', '#ffffff']];
+      const boardGeo = trackD(new THREE.PlaneGeometry(8.4, 2.1));
+      let placed = 0;
+      for (let k = 0; k < 20 && placed < 8; k++) {
+        const s = (k / 20) * track.L + 40;
+        const p = track.pointAt(s, 0, {});
+        if (Math.abs(p.kappa) < 0.016) continue;
+        const side = p.kappa > 0 ? -1 : 1;
+        const pp = track.pointAt(s, side * (half + 3.4), {});
+        if (!isRoadsideClear(pp.x, pp.z, half + 2.2)) continue;
+        const t = texts[placed % texts.length];
+        const mat = trackD(new THREE.MeshBasicMaterial({ map: trackD(neonTexture(t[0], t[1], t[2])), side: THREE.DoubleSide }));
+        const b = new THREE.Mesh(boardGeo, mat);
+        b.position.set(pp.x, 3.4, pp.z);
+        b.rotation.y = pp.yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+        add(b);
+        placed++;
+      }
+    }
+
+    addCurveSigns(1 / 34, 1 / 19, 12);
+  }
+
+  // ==========================================================================
+  // v9 JUMP RAMPS — sloped wedge + glowing chevrons (>>>) + neon side rails
+  // ==========================================================================
+  {
+    const chevTex = canvasTex(128, 256, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      // dark ramp deck
+      const bg = ctx.createLinearGradient(0, h, 0, 0);
+      bg.addColorStop(0, '#1a202b'); bg.addColorStop(1, '#232c3a');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
+      // glowing chevrons pointing up (forward)
+      ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+      for (let k = 0; k < 4; k++) {
+        const y0 = h - 46 - k * 64;
+        ctx.strokeStyle = k % 2 ? '#ffb020' : '#2ad8ff';
+        ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 14;
+        ctx.lineWidth = 15;
+        ctx.beginPath();
+        ctx.moveTo(16, y0); ctx.lineTo(w / 2, y0 - 30); ctx.lineTo(w - 16, y0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(16, y0 + 24); ctx.lineTo(w / 2, y0 - 6); ctx.lineTo(w - 16, y0 + 24);
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+    }, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, aniso: 8 });
+    const deckMat = trackD(new THREE.MeshBasicMaterial({ map: chevTex }));
+    const sideMat = trackD(new THREE.MeshLambertMaterial({ color: 0x1a202b, side: THREE.DoubleSide }));
+    const edgeCy = trackD(new THREE.MeshBasicMaterial({ color: 0x2ad8ff, side: THREE.DoubleSide }));
+    const edgeAm = trackD(new THREE.MeshBasicMaterial({ color: 0xffb020, side: THREE.DoubleSide }));
+    for (const r of track.ramps) {
+      const w = r.width, L = r.len, h = r.height;
+      const p0 = track.pointAt(r.s0, r.lat, {});
+      const g = new THREE.Group(); g.position.set(p0.x, 0, p0.z); g.rotation.y = p0.yaw;
+      // triangular prism wedge
+      const hw = w / 2;
+      const verts = [
+        // top slope (front-left, front-right, back-right, back-left)
+        -hw, 0.02, 0, hw, 0.02, 0, hw, h + 0.02, L, -hw, h + 0.02, L,
+        // back vertical face
+        -hw, 0.02, L, hw, 0.02, L, hw, h + 0.02, L, -hw, h + 0.02, L,
+        // left side triangle
+        -hw, 0.02, 0, -hw, 0.02, L, -hw, h + 0.02, L,
+        // right side triangle
+        hw, 0.02, 0, hw, 0.02, L, hw, h + 0.02, L,
+      ];
+      const idx = [
+        0, 2, 1, 0, 3, 2,       // top (winding so normal faces up-forward)
+        4, 5, 6, 4, 6, 7,       // back
+        8, 9, 10,               // left
+        11, 13, 12,             // right
+      ];
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      wg.setIndex(idx); wg.computeVertexNormals();
+      trackD(wg);
+      g.add(new THREE.Mesh(wg, sideMat));
+      // chevron deck plane sitting just above the slope
+      const slopeLen = Math.hypot(L, h) + 0.05;
+      const dg = new THREE.PlaneGeometry(w - 0.16, slopeLen, 1, 1);
+      dg.rotateX(-Math.PI / 2);
+      // plane after rotateX(-PI/2): local +y -> world -z... map v along slope from front (z=0) to back (z=L)
+      trackD(dg);
+      const deck = new THREE.Mesh(dg, deckMat);
+      deck.position.set(0, h / 2 + 0.06, L / 2);
+      deck.rotation.x = -Math.atan2(h, L);
+      g.add(deck);
+      // glowing edge rails along the slope
+      const railLen = Math.hypot(L, h);
+      const railG = new THREE.BoxGeometry(0.1, 0.16, railLen);
+      trackD(railG);
+      for (const sx of [-1, 1]) {
+        const rail = new THREE.Mesh(railG, sx < 0 ? edgeCy : edgeAm);
+        rail.position.set(sx * (hw + 0.02), h / 2 + 0.12, L / 2);
+        rail.rotation.x = -Math.atan2(h, L);
+        g.add(rail);
+        // launch-edge beacon
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexC, color: sx < 0 ? 0x2ad8ff : 0xffb020, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
+        sp.position.set(sx * (hw + 0.2), h + 0.5, L);
+        sp.scale.setScalar(2.4);
+        g.add(sp);
+      }
+      // entry glow pool on the road
+      const pool = new THREE.Mesh(trackD(new THREE.PlaneGeometry(w * 2.2, L * 1.6)), trackD(new THREE.MeshBasicMaterial({ map: poolTexC, color: 0x2ad8ff, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })));
+      pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.04, L * 0.3);
+      g.add(pool);
+      add(g);
+    }
   }
 
   // ---------------- world API ----------------
   scene.add(group);
   const world = {
-    mode,
+    mode, theme,
     group,
     setGantry(n) {
       if (!gantryMats.length) return;
@@ -1028,7 +1575,21 @@ export function buildWorld(scene, track, mode) {
         else { gantryMats[i].color.setHex(0x1d0f0f); gantryGlows[i].material.opacity = 0; }
       }
     },
-    update(dt, elapsed) {},
+    update(dt, elapsed, camPos) {
+      if (waterTex) { waterTex.offset.x = (elapsed * 0.004) % 1; waterTex.offset.y = (elapsed * 0.006) % 1; }
+      if (rainGroup) {
+        const pos = rainGroup.pos, n = rainGroup.N;
+        const dy = dt * 34, dx = dt * 6;
+        for (let i = 0; i < n; i++) {
+          const o = i * 6;
+          pos[o + 1] -= dy; pos[o + 4] -= dy; pos[o] -= dx; pos[o + 3] -= dx;
+          if (pos[o + 4] < 0) { pos[o + 1] += 26; pos[o + 4] += 26; }
+          if (pos[o] < -26) { pos[o] += 52; pos[o + 3] += 52; }
+        }
+        rainGroup.mesh.geometry.attributes.position.needsUpdate = true;
+        if (camPos) { rainGroup.mesh.position.set(camPos.x, 0, camPos.z); }
+      }
+    },
     dispose() {
       scene.remove(group);
       group.traverse((o) => {

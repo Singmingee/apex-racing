@@ -1,8 +1,8 @@
 // APEX RACING — bright modern architectural 3D showroom (home / garage / tuning backdrop)
 // Uses the shared WebGLRenderer created in game.js (single WebGL context for iOS Safari safety).
 import * as THREE from '../vendor/three.module.min.js';
-import { buildCar, disposeCarModel, getCarEnvMap } from './car.js?v=8';
-import { clamp, damp } from './util.js?v=8';
+import { buildCar, disposeCarModel, getCarEnvMap } from './car.js?v=9';
+import { clamp, damp } from './util.js?v=9';
 
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 

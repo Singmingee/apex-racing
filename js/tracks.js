@@ -2,46 +2,80 @@
 // Segment formats: ['S', length] | ['L', angleDeg, radius] | ['R', angleDeg, radius]
 // World convention: forward(yaw) = (sin yaw, cos yaw) in (x, z); right(yaw) = (cos yaw, -sin yaw).
 // kappa > 0 means the track turns RIGHT as you drive forward.
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=8';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=9';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
 
+// ---------------------------------------------------------------------------
+// v9 — six dynamic map themes.
+//   DRIFT / STREET maps (ramps = air time!):  touge · harbor · canyon · rain
+//   F1 circuits:                               apexgp · monaco
+// Each map: its own closed turtle layout, weather / time-of-day theme and ramp list.
+// ramps: { at: fraction of the longest straight (0..1), lat, len, width, height }
+// ---------------------------------------------------------------------------
 export const TRACK_DEFS = {
-  drift: {
-    id: 'drift',
-    name: 'DRIFT',
-    width: 10,
-    laps: 3,
-    drs: false,
-    wallMargin: 0.25,
+  // 1) NIGHT TOUGE — night mountain pass (legacy DRIFT circuit) with 3 ramps
+  touge: {
+    id: 'touge',
+    name: 'NIGHT TOUGE',
+    theme: 'touge',
+    width: 10, laps: 3, drs: false, wallMargin: 0.25,
+    ramps: [
+      { at: 0.27, lat: -2.0, len: 9, width: 3.4, height: 1.25 },
+      { at: 0.55, lat: 2.0, len: 9, width: 3.4, height: 1.3 },
+      { at: 0.83, lat: 0.0, len: 9, width: 3.6, height: 1.35 },
+    ],
     segs: [
       ['S', 162.1], ['L', 90, 34], ['S', 70], ['L', 168, 13], ['S', 62], ['R', 168, 12], ['S', 66],
       ['R', 60, 26], ['L', 60, 24], ['L', 90, 30], ['S', 80], ['L', 66, 24], ['R', 66, 22], ['S', 74],
       ['L', 90, 30], ['S', 68], ['L', 166, 12.5], ['S', 62], ['R', 166, 13], ['S', 84.6], ['L', 90, 32],
     ],
   },
-  f1: {
-    id: 'f1',
-    name: 'F1',
-    width: 14,
-    laps: 3,
-    drs: true,
-    wallMargin: 3.5,
+  // 2) NEON HARBOR — night container port dock, cyan / pink neon gates + 3 ramps
+  harbor: {
+    id: 'harbor',
+    name: 'NEON HARBOR',
+    theme: 'harbor',
+    width: 12, laps: 3, drs: false, wallMargin: 0.3,
+    ramps: [
+      { at: 0.24, lat: 2.1, len: 10, width: 3.6, height: 1.35 },
+      { at: 0.52, lat: -2.1, len: 10, width: 3.6, height: 1.4 },
+      { at: 0.8, lat: 0.0, len: 10, width: 3.8, height: 1.45 },
+    ],
     segs: [
-      ['S', 478.7], ['L', 90, 34], ['S', 70], ['R', 55, 36], ['S', 55], ['L', 55, 36], ['S', 90],
-      ['L', 95, 62], ['S', 130], ['R', 90, 44], ['S', 48], ['L', 85, 50], ['L', 60, 28], ['S', 28],
-      ['R', 60, 28], ['S', 80], ['L', 90, 48], ['S', 227.2], ['R', 95, 38], ['S', 42], ['L', 60, 30],
-      ['S', 38], ['L', 125, 40],
+      ['S', 161.6], ['L', 90, 32], ['S', 78.2], ['R', 45, 42], ['S', 105.5], ['L', 90, 24], ['S', 70.9], ['L', 60, 30],
+      ['S', 111.7], ['L', 60, 30], ['S', 81.3], ['R', 60, 30], ['S', 86.9], ['R', 45, 36], ['S', 112.0], ['R', 60, 30],
+      ['S', 38.1], ['L', 90, 20], ['S', 113.7], ['L', 90, 28], ['S', 74.2], ['L', 45, 42], ['S', 188.7], ['L', 45, 42], ['S', 179.4],
     ],
   },
-  street: {
-    id: 'street',
-    name: 'STREET',
-    width: 12,
-    laps: 3,
-    drs: false,
-    wallMargin: 0.35,
+  // 3) SUNSET CANYON — red rock canyon at dusk, long sweeping bends + 3 big jumps
+  canyon: {
+    id: 'canyon',
+    name: 'SUNSET CANYON',
+    theme: 'canyon',
+    width: 11, laps: 3, drs: false, wallMargin: 0.3,
+    ramps: [
+      { at: 0.26, lat: -1.9, len: 11, width: 3.8, height: 1.65 },
+      { at: 0.55, lat: 1.9, len: 11, width: 3.8, height: 1.7 },
+      { at: 0.83, lat: 0.0, len: 12, width: 4.0, height: 1.75 },
+    ],
+    segs: [
+      ['S', 196.4], ['L', 60, 30], ['S', 62.7], ['L', 50, 44], ['S', 67.1], ['L', 40, 55], ['S', 118.9], ['L', 40, 65],
+      ['S', 116.8], ['L', 50, 60], ['S', 74.8], ['L', 60, 42], ['S', 101.9], ['L', 60, 42], ['S', 43.5],
+    ],
+  },
+  // 4) DOWNTOWN RAIN — rainy city, wet road, skyline + tunnel arches + 3 ramps
+  rain: {
+    id: 'rain',
+    name: 'DOWNTOWN RAIN',
+    theme: 'rain',
+    width: 12, laps: 3, drs: false, wallMargin: 0.35,
+    ramps: [
+      { at: 0.24, lat: 2.2, len: 10, width: 3.6, height: 1.3 },
+      { at: 0.52, lat: -2.2, len: 10, width: 3.6, height: 1.35 },
+      { at: 0.8, lat: 0.0, len: 10, width: 3.8, height: 1.4 },
+    ],
     segs: [
       ['S', 241.5], ['L', 80, 34], ['S', 80], ['R', 55, 30], ['S', 50], ['L', 65, 30], ['S', 66],
       ['L', 70, 30], ['S', 56], ['R', 55, 28], ['S', 44], ['L', 75, 40], ['S', 54], ['L', 85, 36],
@@ -49,7 +83,35 @@ export const TRACK_DEFS = {
       ['L', 70, 26], ['S', 54.1], ['L', 95, 34],
     ],
   },
+  // 5) APEX GRAND PRIX — high-speed F1 circuit with DRS zone (legacy F1 layout)
+  apexgp: {
+    id: 'apexgp',
+    name: 'APEX GRAND PRIX',
+    theme: 'apexgp',
+    width: 14, laps: 3, drs: true, wallMargin: 3.5,
+    segs: [
+      ['S', 478.7], ['L', 90, 34], ['S', 70], ['R', 55, 36], ['S', 55], ['L', 55, 36], ['S', 90],
+      ['L', 95, 62], ['S', 130], ['R', 90, 44], ['S', 48], ['L', 85, 50], ['L', 60, 28], ['S', 28],
+      ['R', 60, 28], ['S', 80], ['L', 90, 48], ['S', 227.2], ['R', 95, 38], ['S', 42], ['L', 60, 30],
+      ['S', 38], ['L', 125, 40],
+    ],
+  },
+  // 6) MONACO HARBOR GP — tight coastal harbour street circuit, barriers close to the road
+  monaco: {
+    id: 'monaco',
+    name: 'MONACO HARBOR GP',
+    theme: 'monaco',
+    width: 11, laps: 3, drs: false, wallMargin: 0.7,
+    segs: [
+      ['S', 117.1], ['L', 90, 24], ['S', 91.8], ['R', 90, 20], ['S', 60.5], ['L', 90, 20], ['S', 54.3], ['L', 90, 20],
+      ['S', 114.2], ['R', 90, 32], ['S', 45.2], ['L', 90, 32], ['S', 117.1], ['L', 90, 24], ['S', 65.0], ['L', 90, 20],
+      ['S', 90.3], ['R', 90, 24], ['S', 44.9], ['R', 90, 32], ['S', 119.2], ['L', 90, 24], ['S', 77.4], ['L', 90, 28], ['S', 110.7],
+    ],
+  },
 };
+
+// legacy aliases so old references keep resolving to the v9 default map of each category
+export const DEFAULT_MAP = { drift: 'touge', street: 'rain', f1: 'apexgp' };
 
 export function buildTrack(def) {
   const STEP = 0.5;
@@ -167,10 +229,24 @@ export function buildTrack(def) {
   const halfWidth = def.width / 2;
   const drsZone = def.drs ? { s0: 70, s1: Math.max(120, Math.min(L * 0.5, straightAheadM - 30)) } : null;
 
+  // v9 ramps: resolved along the longest straight (finish line sits ~20 m into it, so s=0..straightAheadM is clear road)
+  const straightLenM = runLen * DS;
+  const straightClear = Math.min(straightAheadM, straightLenM);
+  const ramps = (def.ramps || []).map((r, i) => {
+    const len = r.len || 9, width = r.width || 3.4, height = r.height || 1.3;
+    const maxS0 = Math.max(24, straightClear - len - 10);
+    const s0 = clamp((r.at == null ? 0.4 : r.at) * straightClear, 22, maxS0);
+    return {
+      id: i, s0, s1: s0 + len, len, width, lat: r.lat || 0, height,
+      slope: height / len, angle: Math.atan2(height, len),
+    };
+  });
+
   const track = {
-    def, id: def.id, n, ds: DS, L, x, z, yaw, kappa, halfWidth, width: def.width,
+    def, id: def.id, name: def.name || def.id.toUpperCase(), theme: def.theme || def.id,
+    n, ds: DS, L, x, z, yaw, kappa, halfWidth, width: def.width,
     wallMargin: def.wallMargin ?? 0.6,
-    straightLen: runLen * DS, straightAheadM, drsZone,
+    straightLen: runLen * DS, straightAheadM, drsZone, ramps,
     bounds: { minX, maxX, minZ, maxZ }, radius,
     rightX: new Float32Array(n), rightZ: new Float32Array(n),
     tanX: new Float32Array(n), tanZ: new Float32Array(n),
@@ -238,6 +314,17 @@ export function buildTrack(def) {
     if (!drsZone) return false;
     s = mod(s, L);
     return s >= drsZone.s0 && s <= drsZone.s1;
+  };
+
+  // Ramp under a car at (s, lat): returns { ramp, progress 0..1 } or null
+  track.rampAt = function (s, lat) {
+    s = mod(s, L);
+    for (const r of ramps) {
+      if (s >= r.s0 && s <= r.s1 && Math.abs(lat - r.lat) <= r.width / 2 + 0.3) {
+        return { ramp: r, progress: (s - r.s0) / r.len };
+      }
+    }
+    return null;
   };
 
   // AI speed profile: corner speed from lateral accel + backward braking pass
