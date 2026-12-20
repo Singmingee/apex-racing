@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=13" />
+<link rel="stylesheet" href="css/style.css?v=14" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -273,7 +273,7 @@
       </div>
       <div class="hp-info">
         <span class="hp-brand" id="cpBrand">APEX</span>
-        <span class="hp-class cls-badge c-D" id="cpClass" style="--cc:#9fb0c6"><b>D</b>CLASS D</span>
+        <span class="hp-class cls-badge c-D" id="cpClass" style="--cc:#9fb0c6"><em>CLASS</em><b>D</b></span>
         <span class="hp-cat" id="cpCat">STREET</span>
       </div>
       <h1 class="hp-name" id="cpName">APEX SPORT COUPE</h1>
@@ -357,7 +357,7 @@
         <span class="mc-bar"></span>
         <span class="mc-tag">APEX GRAND PRIX</span>
         <span class="mc-title">F1</span>
-        <span class="mc-desc">340km/h+ · 8단 기어 · 높은 그립<br />DRS 구간 · AI 라이벌 3대 · 3랩</span>
+        <span class="mc-desc">340km/h+ · 8단 기어 · 높은 그립<br />DRS 구간 · AI 라이벌 7대 · 8대 그리드</span>
         <span class="mc-car">
           <span class="mcc-tag">MY CAR</span>
           <b data-car-name="f1">APEX F1 2022</b>
@@ -376,7 +376,7 @@
         <span class="mc-bar"></span>
         <span class="mc-tag">DOWNTOWN RAIN</span>
         <span class="mc-title">STREET</span>
-        <span class="mc-desc">비 내리는 도심 서킷 · 점프대 에어타임<br />AI 라이벌 3대 · 3랩 레이스</span>
+        <span class="mc-desc">비 내리는 도심 서킷 · 점프대 에어타임<br />AI 라이벌 7대 · 8대 그리드</span>
         <span class="mc-car">
           <span class="mcc-tag">MY CAR</span>
           <b data-car-name="street">APEX SPORT COUPE</b>
@@ -503,7 +503,7 @@
   <!-- ===================== v10 FULL-SCREEN STAGE SELECT ===================== -->
   <section id="stageSelect" class="screen stage-screen hidden" aria-label="스테이지 선택">
     <div class="stage-top">
-      <button class="back-btn" id="stageClose" type="button">← 뒤로</button>
+      <button class="back-btn" id="stageClose" type="button">← 홈</button>
       <div class="stage-heading">
         <p class="panel-kicker">SEASON CAREER · CLASS D → S</p>
         <h2 id="stageTitle">스트리트 시즌</h2>
@@ -788,7 +788,7 @@
         <button class="back-btn" id="tuneClose" type="button">← 차고</button>
         <div class="th-title">
           <p class="panel-kicker" id="tuneCat">DRIFT · TUNING</p>
-          <div class="th-name-row"><h2 id="tuneCarName">DELOREAN DMC-12</h2><span class="cls-badge" id="tuneClass" style="--cc:#9fb0c6"><b>D</b>CLASS D</span></div>
+          <div class="th-name-row"><h2 id="tuneCarName">DELOREAN DMC-12</h2><span class="cls-badge" id="tuneClass" style="--cc:#9fb0c6"><em>CLASS</em><b>D</b></span></div>
         </div>
         <div class="th-right">
           <div class="tune-pr-live">
@@ -888,15 +888,18 @@
         <button class="back-btn" id="preRaceClose" type="button">← 스테이지</button>
         <div id="preRaceHead" class="prr-head"></div>
       </header>
-      <div class="prr-body" id="preRaceBody"></div>
+      <div class="prr-spacer"></div>
       <footer class="prr-foot">
-        <div id="preRaceDetail" class="prr-detail"></div>
-        <div class="prr-actions">
-          <button class="btn" id="preRaceTune" type="button">🔧 튜닝</button>
-          <button class="btn" id="preRaceShop" type="button">🛒 상점</button>
-          <button class="btn primary prr-go" id="preRaceGo" type="button">RACE ▶</button>
+        <div id="preRaceBody" class="prr-body"></div>
+        <div class="prr-bottom-row">
+          <div id="preRaceDetail" class="prr-detail"></div>
+          <div class="prr-actions">
+            <button class="btn prr-mini" id="preRaceTune" type="button">🔧 튜닝</button>
+            <button class="btn prr-mini" id="preRaceShop" type="button">🛒 상점</button>
+            <button class="btn primary prr-go" id="preRaceGo" type="button">RACE ▶</button>
+          </div>
         </div>
-        <p class="prr-shop-hint" id="preRaceShopHint" style="display:none">이 클래스의 보유 차량이 없습니다 · 차량 상점에서 구매해 주세요!</p>
+        <p class="prr-shop-hint" id="preRaceShopHint" style="display:none"></p>
       </footer>
     </div>
   </div>
@@ -925,6 +928,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=13"></script>
+<script type="module" src="js/game.js?v=14"></script>
 </body>
 </html>

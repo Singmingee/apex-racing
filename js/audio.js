@@ -612,22 +612,43 @@ export class RaceAudio {
   ui(kind = 'tap') {
     if (!this.ctx) return;
     this._uiSfx++;
+    this._uiCount = (this._uiCount || 0) + 1;
+    this._uiLast = kind;
     if (this.muted) return;
     try {
+      const ctx = this.ctx, t0 = ctx.currentTime;
       const SMAP = { tap: 'select', switch: 'tick', back: 'cancel', confirm: 'select', buy: 'gotitem', tune: 'gotitem', pickup: 'pickup', nitro: 'boost', knockdown: 'hit', wreck: 'hit', start: 'select' };
+      // v13 — snappy high-tech transient click (filtered noise + micro square blip) so every click is crisp & unmistakable
+      const clickNoise = (v, f = 3000, d = 0.022) => {
+        const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = f; hp.Q.value = 0.7;
+        const g = ctx.createGain(); g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+        src.connect(hp); hp.connect(g); g.connect(this.master); src.start(t0, Math.random()); src.stop(t0 + d + 0.012);
+      };
+      const clickTone = (f, v, d = 0.03, type = 'square') => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(Math.max(140, f * 0.42), t0 + d);
+        g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+        o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + d + 0.02);
+      };
+      const crisp = ['tap', 'switch', 'back', 'confirm', 'start', 'buy', 'tune'].includes(kind);
+      if (crisp) {
+        clickNoise(0.22, kind === 'back' ? 2200 : 3200, 0.024);
+        clickTone(kind === 'switch' ? 1950 : kind === 'back' ? 1180 : 1680, 0.16, 0.032);
+        if (kind === 'confirm' || kind === 'buy' || kind === 'tune') clickTone(2480, 0.12, 0.05, 'triangle');
+      }
       const sb = this._sfxBuf[SMAP[kind]];
       if (sb) {
-        const vol = kind === 'pickup' ? 0.85 : kind === 'wreck' ? 0.9 : 0.68;
-        this._playBuf(sb, vol, (kind === 'knockdown' || kind === 'wreck') ? 0.92 : 1);
+        const vol = kind === 'pickup' ? 1.0 : kind === 'wreck' ? 0.95 : 0.95;
+        this._playBuf(sb, vol, (kind === 'knockdown' || kind === 'wreck') ? 0.92 : 1.06);
         if (kind !== 'wreck') return;   // wreck keeps an extra synth thump below
       }
-      const ctx = this.ctx, t0 = ctx.currentTime;
       const blip = (f, d, v = 0.12, type = 'triangle', delay = 0, f2) => {
         const o = ctx.createOscillator(), g = ctx.createGain();
         o.type = type; o.frequency.setValueAtTime(f, t0 + delay);
         if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + delay + d);
         g.gain.setValueAtTime(0.0001, t0 + delay);
-        g.gain.exponentialRampToValueAtTime(v, t0 + delay + 0.008);
+        g.gain.exponentialRampToValueAtTime(v * 1.5, t0 + delay + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + delay + d);
         o.connect(g); g.connect(this.master); o.start(t0 + delay); o.stop(t0 + delay + d + 0.03);
       };
@@ -637,16 +658,16 @@ export class RaceAudio {
         const g = ctx.createGain(); g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
         src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t0, Math.random()); src.stop(t0 + d + 0.02);
       };
-      if (kind === 'tap') blip(520, 0.055, 0.10, 'triangle', 0, 660);
-      else if (kind === 'switch') { blip(660, 0.05, 0.09, 'triangle'); blip(880, 0.07, 0.09, 'triangle', 0.045); }
-      else if (kind === 'back') blip(420, 0.08, 0.10, 'triangle', 0, 260);
-      else if (kind === 'confirm') { blip(660, 0.08, 0.11, 'triangle'); blip(990, 0.12, 0.11, 'triangle', 0.06); }
-      else if (kind === 'buy' || kind === 'tune') { [660, 880, 1100, 1480].forEach((f, i) => blip(f, 0.16, 0.11, 'triangle', i * 0.055)); }
-      else if (kind === 'pickup') { blip(880, 0.10, 0.14, 'square', 0, 1500); blip(1760, 0.14, 0.10, 'triangle', 0.05); }
+      if (kind === 'tap') { blip(540, 0.05, 0.13, 'triangle', 0, 700); }
+      else if (kind === 'switch') { blip(680, 0.05, 0.12, 'triangle'); blip(920, 0.07, 0.12, 'triangle', 0.04); }
+      else if (kind === 'back') blip(440, 0.08, 0.12, 'triangle', 0, 270);
+      else if (kind === 'confirm') { blip(680, 0.08, 0.13, 'triangle'); blip(1020, 0.12, 0.13, 'triangle', 0.055); }
+      else if (kind === 'buy' || kind === 'tune') { [660, 880, 1100, 1480].forEach((f, i) => blip(f, 0.16, 0.13, 'triangle', i * 0.05)); }
+      else if (kind === 'pickup') { blip(880, 0.10, 0.16, 'square', 0, 1500); blip(1760, 0.14, 0.12, 'triangle', 0.05); }
       else if (kind === 'nitro') { hiss(0.32, 0.22, 900, 3200); blip(140, 0.3, 0.14, 'sawtooth', 0, 320); }
       else if (kind === 'knockdown') { hiss(0.22, 0.3, 1800, 300); blip(220, 0.22, 0.18, 'square', 0, 90); }
       else if (kind === 'wreck') { hiss(0.42, 0.34, 1200, 120); blip(160, 0.4, 0.2, 'sawtooth', 0, 48); }
-      else if (kind === 'start') { blip(440, 0.1, 0.12, 'triangle'); blip(880, 0.2, 0.12, 'triangle', 0.09); }
+      else if (kind === 'start') { blip(440, 0.1, 0.14, 'triangle'); blip(880, 0.2, 0.14, 'triangle', 0.085); }
     } catch (e) {}
   }
 
@@ -920,6 +941,7 @@ export class RaceAudio {
       master: this.master ? +this.master.gain.value.toFixed(3) : 0,
       muted: this.muted, mode: this.mode, engineOn: !!(e && e.on),
       unlockCount: this._unlockCount,
+      uiSfx: this._uiSfx || 0, uiCount: this._uiCount || 0, uiLast: this._uiLast || null,
       audioSession: (typeof navigator !== 'undefined' && navigator.audioSession) ? navigator.audioSession.type : null,
       kicked: this._kicked,
       suspendedByBg: !!this._suspendedByBg,

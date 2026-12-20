@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=13';
-import { getLoadProgress, preloadModel } from './models.js?v=13';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=13';
-import { clamp, IS_IOS } from './util.js?v=13';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=14';
+import { getLoadProgress, preloadModel } from './models.js?v=14';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=14';
+import { clamp, IS_IOS } from './util.js?v=14';
 
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 
@@ -33,28 +33,37 @@ function canvasTex(w, h, draw, opts = {}) {
   return t;
 }
 
-// dark polished satin-concrete / obsidian studio floor
+// v13 — satin epoxy concrete garage floor: big slabs, crisp seams, fine aggregate variation
 function floorTex() {
   return canvasTex(1024, 1024, (ctx, w, h) => {
-    ctx.fillStyle = '#0a0d14'; ctx.fillRect(0, 0, w, h);
-    const rnd = (() => { let s = 91; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    ctx.fillStyle = '#0c1019'; ctx.fillRect(0, 0, w, h);
+    const rnd = (() => { let s = 137; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
     const n = 4, sz = w / n;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const v = 11 + Math.floor(rnd() * 9);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
-      ctx.fillRect(i * sz + 1.5, j * sz + 1.5, sz - 3, sz - 3);
+      const v = 16 + Math.floor(rnd() * 12);
+      const gr = ctx.createLinearGradient(i * sz, j * sz, (i + 1) * sz, (j + 1) * sz);
+      gr.addColorStop(0, `rgb(${v},${v + 3},${v + 9})`); gr.addColorStop(0.5, `rgb(${v + 4},${v + 7},${v + 13})`); gr.addColorStop(1, `rgb(${v - 2},${v + 1},${v + 6})`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(i * sz + 2, j * sz + 2, sz - 4, sz - 4);
     }
-    // subtle polished aggregate haze
-    for (let i = 0; i < 700; i++) {
-      const v = 40 + Math.floor(rnd() * 90);
-      ctx.fillStyle = `rgba(${v},${v + 5},${v + 12},${0.018 + rnd() * 0.028})`;
-      ctx.beginPath(); ctx.arc(rnd() * w, rnd() * h, 3 + rnd() * 22, 0, Math.PI * 2); ctx.fill();
+    // fine epoxy aggregate flecks + soft mottled sheen
+    for (let i = 0; i < 1600; i++) {
+      const v = 70 + Math.floor(rnd() * 120);
+      ctx.fillStyle = `rgba(${v},${v + 6},${v + 14},${0.018 + rnd() * 0.03})`;
+      ctx.beginPath(); ctx.arc(rnd() * w, rnd() * h, 1 + rnd() * 10, 0, Math.PI * 2); ctx.fill();
     }
-    // hairline slab joints
-    ctx.strokeStyle = 'rgba(150,172,210,0.13)'; ctx.lineWidth = 2.4;
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = `rgba(210,224,246,${0.05 + rnd() * 0.08})`;
+      ctx.fillRect(rnd() * w, rnd() * h, 1.4, 1.4);
+    }
+    // crisp slab joints + inner highlight
     for (let i = 0; i <= n; i++) {
+      ctx.strokeStyle = 'rgba(170,196,236,0.24)'; ctx.lineWidth = 3.2;
       ctx.beginPath(); ctx.moveTo(i * sz, 0); ctx.lineTo(i * sz, h); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i * sz); ctx.lineTo(w, i * sz); ctx.stroke();
+      ctx.strokeStyle = 'rgba(6,9,15,0.85)'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(i * sz + 4, 0); ctx.lineTo(i * sz + 4, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * sz + 4); ctx.lineTo(w, i * sz + 4); ctx.stroke();
     }
   }, { repeat: [3, 3], aniso: 8 });
 }
@@ -135,9 +144,9 @@ export function createShowroom(renderer) {
 
   const floorT = track(floorTex());
   const floorMat = track(new THREE.MeshStandardMaterial({
-    map: floorT, color: 0xaebbd0, roughness: 0.30, metalness: 0.52,
-    envMap: envMap || null, envMapIntensity: 0.95,
-    transparent: true, opacity: 0.74, depthWrite: false,
+    map: floorT, color: 0xbccae2, roughness: 0.22, metalness: 0.56,
+    envMap: envMap || null, envMapIntensity: 1.25,
+    transparent: true, opacity: 0.86, depthWrite: false,
   }));
   const floor = new THREE.Mesh(track(new THREE.CircleGeometry(30, 72)), floorMat);
   floor.rotation.x = -Math.PI / 2; floor.position.y = 0.012; floor.renderOrder = 2; studio.add(floor);
@@ -196,14 +205,18 @@ export function createShowroom(renderer) {
   const band = new THREE.Mesh(track(new THREE.CylinderGeometry(17.5, 17.5, 0.09, 72, 1, true)), bandMat);
   band.position.y = 2.35; studio.add(band);
 
-  // slender columns inside the hall (never between camera and car)
+  // brand wall panel angles + angular distance helper (v13: columns must NEVER cross the /// APEX RACING badge)
+  const PANEL_ANGLES = [3.76, 0.62 + Math.PI / 2 + Math.PI];
+  const angDiff = (a, b) => { const d = ((a - b) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; return Math.abs(d); };
+  // slender columns inside the hall (never between camera and car, never in front of the wall badge)
   {
     const colMat = track(new THREE.MeshLambertMaterial({ color: 0x141a26 }));
     const colGeo = track(new THREE.BoxGeometry(0.34, 9.6, 0.34));
-    const stripMat = track(new THREE.MeshBasicMaterial({ color: 0xdce8ff, transparent: true, opacity: 0.30, fog: false }));
+    const stripMat = track(new THREE.MeshBasicMaterial({ color: 0xdce8ff, transparent: true, opacity: 0.34, fog: false }));
     const stripGeo = track(new THREE.BoxGeometry(0.045, 7.6, 0.37));
     for (let k = 0; k < 8; k++) {
       const a = k * Math.PI / 4 + Math.PI / 8;
+      if (PANEL_ANGLES.some((pa) => angDiff(a, pa) < 0.48)) continue;   // v13: keep the /// APEX RACING sign unobstructed
       const r = 11.6;
       const col = new THREE.Mesh(colGeo, colMat);
       col.position.set(Math.sin(a) * r, 4.8, Math.cos(a) * r); col.rotation.y = a; studio.add(col);
@@ -211,17 +224,82 @@ export function createShowroom(renderer) {
       st.position.set(Math.sin(a) * (r - 0.02), 4.4, Math.cos(a) * (r - 0.02)); st.rotation.y = a; studio.add(st);
     }
   }
-  // APEX RACING feature walls (two opposite brand panels)
+  // APEX RACING feature walls (two opposite brand panels — centred & unobstructed)
   {
     const bwTex = track(brandWallTex());
     const bwMat = track(new THREE.MeshBasicMaterial({ map: bwTex, transparent: false, fog: true }));
-    for (const a of [3.76, 0.62 + Math.PI / 2 + Math.PI]) {
-      const pn = new THREE.Mesh(track(new THREE.PlaneGeometry(8.6, 1.9)), bwMat);
-      const r = 17.2;
-      pn.position.set(Math.sin(a) * r, 3.35, Math.cos(a) * r);
+    const signBarMat = track(new THREE.MeshBasicMaterial({ color: 0xffb23a, transparent: true, opacity: 0.7, fog: false }));
+    for (const a of PANEL_ANGLES) {
+      const pn = new THREE.Mesh(track(new THREE.PlaneGeometry(9.2, 2.02)), bwMat);
+      const r = 17.15;
+      pn.position.set(Math.sin(a) * r, 3.5, Math.cos(a) * r);
       pn.rotation.y = a + Math.PI;
       studio.add(pn);
+      const bar = new THREE.Mesh(track(new THREE.BoxGeometry(7.6, 0.045, 0.05)), signBarMat);
+      bar.position.set(Math.sin(a) * (r - 0.06), 4.68, Math.cos(a) * (r - 0.06)); bar.rotation.y = a;
+      studio.add(bar);
     }
+  }
+  // v13 — luxury underground supercar garage: backlit bays, dark slat walls, glass-partition glow, LED hex ceiling rig
+  {
+    const bayTex = (c0, c1) => canvasTex(96, 320, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, c0); g.addColorStop(0.55, c1); g.addColorStop(1, 'rgba(4,6,12,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(w * 0.46, 0, w * 0.08, h);
+    });
+    const bayCool = track(bayTex('rgba(86,150,255,0.72)', 'rgba(40,80,170,0.26)'));
+    const bayWarm = track(bayTex('rgba(255,176,70,0.74)', 'rgba(170,84,24,0.24)'));
+    const bayAngles = [2.15, 2.72, 4.62, 5.18, 0.95, 6.18, 1.52, 5.68];
+    bayAngles.forEach((a, i) => {
+      if (PANEL_ANGLES.some((pa) => angDiff(a, pa) < 0.36)) return;
+      const r = 17.4;
+      const mat = track(new THREE.MeshBasicMaterial({ map: i % 2 ? bayWarm : bayCool, transparent: true, opacity: 0.66, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      const pn = new THREE.Mesh(track(new THREE.PlaneGeometry(1.25, 5.4)), mat);
+      pn.position.set(Math.sin(a) * r, 3.3, Math.cos(a) * r); pn.rotation.y = a + Math.PI; studio.add(pn);
+    });
+    // dark slat louvres flanking each brand badge
+    const slatGeo = track(new THREE.BoxGeometry(0.09, 5.9, 0.22));
+    const slatMat = track(new THREE.MeshLambertMaterial({ color: 0x121927 }));
+    const slatAngles = [];
+    for (const pa of PANEL_ANGLES) for (let j = -18; j <= 18; j++) { if (Math.abs(j) < 6) continue; slatAngles.push(pa + j * 0.04); }
+    const slats = new THREE.InstancedMesh(slatGeo, slatMat, slatAngles.length);
+    const sd = new THREE.Object3D();
+    slatAngles.forEach((a, i) => {
+      const r = 17.5; sd.position.set(Math.sin(a) * r, 3.15, Math.cos(a) * r); sd.rotation.set(0, a, 0); sd.scale.set(1, 1, 1); sd.updateMatrix(); slats.setMatrixAt(i, sd.matrix);
+    });
+    slats.instanceMatrix.needsUpdate = true; slats.frustumCulled = false; studio.add(slats);
+    // glass showroom partition glow bays on both flanks
+    const glassMat = track(new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.10, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    const frameMat = track(new THREE.MeshBasicMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.6, fog: false }));
+    for (const a of [1.72, 1.16, 2.3]) {
+      const g = new THREE.Group(); g.position.set(Math.sin(a) * 15.6, 2.2, Math.cos(a) * 15.6); g.rotation.y = a + Math.PI / 2;
+      g.add(new THREE.Mesh(track(new THREE.PlaneGeometry(2.9, 3.2)), glassMat));
+      for (const yy of [-1.62, 1.62]) { const bar = new THREE.Mesh(track(new THREE.BoxGeometry(3.0, 0.05, 0.05)), frameMat); bar.position.y = yy; g.add(bar); }
+      for (const xx of [-1.48, 0, 1.48]) { const bar = new THREE.Mesh(track(new THREE.BoxGeometry(0.05, 3.3, 0.05)), frameMat); bar.position.x = xx; g.add(bar); }
+      studio.add(g);
+    }
+    // signature LED hex ceiling rig + long linear strips
+    const ledMat = track(new THREE.MeshBasicMaterial({ color: 0xf6faff, toneMapped: false, fog: false }));
+    const glowT = track(softGlowTex());
+    const hexBar = track(new THREE.BoxGeometry(3.55, 0.10, 0.16));
+    const rig = new THREE.Group(); rig.position.set(0, 6.95, 0);
+    for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI / 3 + Math.PI / 6;
+      const bar = new THREE.Mesh(hexBar, ledMat);
+      bar.position.set(Math.sin(a) * 3.08, 0, Math.cos(a) * 3.08); bar.rotation.y = a + Math.PI / 2; rig.add(bar);
+      const halo = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: glowT, transparent: true, opacity: 0.26, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+      halo.position.set(Math.sin(a) * 3.08, -0.35, Math.cos(a) * 3.08); halo.scale.set(4.2, 1.5, 1); rig.add(halo);
+    }
+    studio.add(rig);
+    for (const [z, colHex] of [[-4.5, 0xdce9ff], [4.5, 0xffe9cc]]) {
+      const barM = track(new THREE.MeshBasicMaterial({ color: colHex, toneMapped: false, fog: false }));
+      const bar = new THREE.Mesh(track(new THREE.BoxGeometry(10.5, 0.08, 0.22)), barM); bar.position.set(0, 6.45, z); studio.add(bar);
+      const halo = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: glowT, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+      halo.position.set(0, 6.02, z); halo.scale.set(13, 2.4, 1); studio.add(halo);
+    }
+    const rimPool = new THREE.Mesh(track(new THREE.PlaneGeometry(9.5, 9.5)), track(new THREE.MeshBasicMaterial({ map: glowT, color: 0xbfd6ff, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending })));
+    rimPool.rotation.x = -Math.PI / 2; rimPool.position.set(0, 0.018, 0); rimPool.renderOrder = 3; studio.add(rimPool);
   }
   // overhead linear softbox fixtures + glow halos
   {
@@ -265,7 +343,7 @@ export function createShowroom(renderer) {
   const CAR_Y = 0.014;   // wheels rest directly on the flat studio floor
   let car = null, carId = null, carAppearance = null, carZoom = 1;
   let mirrorWrap = null, mirrorClone = null, mirrorMats = [];
-  let swap = null, pulse = 0;
+  let swap = null, pulse = 0, leaving = null;   // v13: leaving = quick rollout of the outgoing car (wheels roll as it exits)
   const SLIDE_IN_DUR = 0.55;
   const fadedMats = [];
   // loading state: pending car while its GLB streams in (token cancels stale loads)
@@ -400,11 +478,12 @@ export function createShowroom(renderer) {
         carRefs.delete(ch);
       }
     }
-    car = null; swap = null;
+    car = null; swap = null; leaving = null;
   }
 
   function buildAndPlace(appearance, enter, dir = 1, dur = SLIDE_IN_DUR) {
     purgeSlot();                            // ← unconditional: one car in the studio, ever
+    leaving = null;
     carId = appearance.carId;
     carAppearance = { ...appearance };
     carZoom = appearance.kind === 'f1' ? 1.15 : 1.0;
@@ -458,6 +537,8 @@ export function createShowroom(renderer) {
       const cached = getLoadProgress(wantKey);
       if (!(cached && cached.done)) { try { preloadModel(wantKey); } catch (e) {} }
       setLoaderUI(true, cached && cached.done ? 1 : 0, opts.label || '');
+      // v13 — outgoing car rolls forward out of the spotlight on spinning tyres before the new car rolls in
+      if (car && opts.animate !== false && dir !== 0) leaving = { t: 0, dur: 0.15, dir, z0: car.group.position.z, x0: car.group.position.x };
       if (!car) { /* nothing on stage yet → pumpPending mounts as soon as the glb resolves */ }
     } else {
       // procedural car: mount right away (purges any previous car)
@@ -470,6 +551,21 @@ export function createShowroom(renderer) {
   // called every frame: watch the pending load, then purge + mount the new car
   function pumpPending(dt) {
     if (!pending) return;
+    // v13 — roll the outgoing car out (wheels spin with displacement), purge it, then mount the new car
+    if (leaving) {
+      leaving.t += dt;
+      const lk = Math.min(1, leaving.t / leaving.dur);
+      const le = lk * lk;
+      if (car && car.group) {
+        const tz = leaving.z0 + leaving.dir * 6.8 * le;
+        const dz = tz - car.group.position.z;
+        car.group.position.z = tz;
+        car.group.position.x = leaving.x0 - leaving.dir * 0.2 * le;
+        for (const wh of (car.wheels || [])) { if (wh && wh.spin) wh.spin.rotation.x += dz / (wh.radius || 0.34); }
+      }
+      if (lk >= 1) { leaving = null; purgeSlot(); }
+      return;
+    }
     const tok = pending.token;
     const app = pending.appearance;
     const pr = app.modelKey ? getLoadProgress(app.modelKey) : null;
@@ -661,8 +757,12 @@ export function createShowroom(renderer) {
       const k = Math.min(1, swap.t / swap.dur);
       const e = 1 - Math.pow(1 - k, 3);
       const dir = swap.dir;
+      const nz = -dir * 6.8 * (1 - e);
+      const dz = nz - car.group.position.z;
       car.group.position.x = dir * 0.5 * (1 - e);
-      car.group.position.z = -dir * 6.8 * (1 - e);
+      car.group.position.z = nz;
+      // v13 — ALL 4 wheels roll synchronously with the slide displacement (angle += dz / wheelRadius)
+      for (const wh of (car.wheels || [])) { if (wh && wh.spin) wh.spin.rotation.x += dz / (wh.radius || 0.34); }
       if (car.group.userData.baseScale) {
         car.group.scale.copy(car.group.userData.baseScale).multiplyScalar(0.95 + 0.05 * e + 0.01 * Math.sin(Math.PI * k));
       }
@@ -679,8 +779,7 @@ export function createShowroom(renderer) {
       for (const L of spotLights) L.sp.intensity = L.base * bump;
     }
     if (car) {
-      spinAngle += dt * 0.30;
-      for (const wh of car.wheels) wh.spin.rotation.x = Math.sin(spinAngle) * 0.015;
+      spinAngle += dt * 0.30;   // parked cars keep static tyres — wheels only roll during the garage swap
     }
     syncMirror();
     inlayMat.opacity = 0.52 + 0.12 * Math.sin(time * 0.9) + 0.18 * pulse;
@@ -737,7 +836,8 @@ export function createShowroom(renderer) {
       theta: Math.round(theta * 1000) / 1000, manual, dragging, sceneMode,
       autoCamera: sceneMode === 'home' && !manual,
       swap: swap ? Math.round(Math.min(1, swap.t / swap.dur) * 100) / 100 : null,
-      swapDir: swap ? swap.dir : 0, swapPhase: swap ? 'in' : null,
+      swapDir: swap ? swap.dir : 0, swapPhase: swap ? 'in' : (leaving ? 'out' : null), leaving: !!leaving,
+      wheelSpin: car ? (car.wheels || []).map((w) => Math.round(w.spin.rotation.x * 1000) / 1000) : [],
       stageCars: carSlot.children.length,
       carSlotChildren: carSlot.children.length,
       loading: !!pending, loadingFrac: Math.round(loaderFrac * 100) / 100, loaderShown,

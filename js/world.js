@@ -2,8 +2,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=13';
-import { getCarEnvMap } from './car.js?v=13';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=14';
+import { getCarEnvMap } from './car.js?v=14';
 
 const DS = 2.0;
 
@@ -565,6 +565,19 @@ function buildNordWorld(scene, track, mode) {
   let loaded = null;
   loadNordGlb().then((gltf) => {
     const inst = gltf.scene.clone(true);
+    // v13 z-fighting fix: the GLB ships hidden helper layers (Track_Surface_* / Track_Collider_*, extras.hidden=true) —
+    // GLTFLoader ignores extras.hidden, so they rendered as pale-grey polygons z-fighting over the corner tarmac. Remove them.
+    const hiddenHelpers = [];
+    inst.traverse((o) => {
+      if (!o.isMesh) return;
+      const nm = String(o.name || '');
+      // (a) hidden Track_Surface_* / Track_Collider_* helper layers (extras.hidden) — GLTFLoader renders them as pale overlays
+      // (b) Grid_0..9_L/R are 8m×6m solid WHITE Paint slabs straddling the start grid — they z-fought over the tarmac as pale-grey patches.
+      if (/^Track_(Surface|Collider)/.test(nm) || /^Grid_\d+_[LR]$/.test(nm) || (o.userData && o.userData.hidden === true)) hiddenHelpers.push(o);
+    });
+    for (const o of hiddenHelpers) { if (o.parent) o.parent.remove(o); }
+    // lift the remaining StartLine paint quad 8 cm so it can never z-fight with the road surface
+    inst.traverse((o) => { if (o.isMesh && String(o.name || '') === 'StartLine') { o.position.y += 0.08; if (o.material) { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -1; o.material.polygonOffsetUnits = -1; } } });
     inst.traverse((o) => {
       if (!o.isMesh) return;
       o.frustumCulled = true;
@@ -590,6 +603,17 @@ function buildNordWorld(scene, track, mode) {
       }
     });
     loaded = inst; group.add(inst);
+    try {
+      const dbg = { removed: hiddenHelpers.map((o) => o.name), meshes: [] };
+      inst.updateMatrixWorld(true);
+      inst.traverse((o) => {
+        if (!o.isMesh) return;
+        const bb = new THREE.Box3().setFromObject(o);
+        const sz = bb.getSize(new THREE.Vector3());
+        dbg.meshes.push({ n: o.name, mat: o.material && o.material.name, sz: [Math.round(sz.x), Math.round(sz.y * 10) / 10, Math.round(sz.z)], y: [Math.round(bb.min.y), Math.round(bb.max.y)] });
+      });
+      window.__nordMeshDbg = dbg;
+    } catch (e) {}
     // align the GLB terrain elevation to the centreline altitude using a raycast at the start/finish line
     try {
       inst.updateMatrixWorld(true);
@@ -2230,7 +2254,11 @@ export function buildWorld(scene, track, mode, opts = {}) {
     for (const r of track.ramps) {
       const w = r.width, L = r.len, h = r.height;
       const p0 = track.pointAt(r.s0, r.lat, {});
-      const g = new THREE.Group(); g.position.set(p0.x, 0, p0.z); g.rotation.y = p0.yaw;
+      const p1 = track.pointAt(r.s0 + r.len, r.lat, {});
+      // v13 — wedge rides the real road elevation & grade (rolling maps: rain / canyon). 1:1 with track.ramps physics triggers.
+      const g = new THREE.Group(); g.position.set(p0.x, p0.y || 0, p0.z);
+      g.rotation.order = 'YXZ'; g.rotation.y = p0.yaw;
+      g.rotation.x = -Math.atan2((p1.y || 0) - (p0.y || 0), r.len);
       // triangular prism wedge
       const hw = w / 2;
       const verts = [
@@ -2322,20 +2350,22 @@ export function buildWorld(scene, track, mode, opts = {}) {
     }
     // vertical city: dense illuminated skyline towers flanking the elevated expressway
     if (isMetro) {
+      // v13 — vivid electric-twilight Tokyo-style window facades (multi-colour glowing panes)
       const towerTex = trackD(canvasTex(128, 256, (ctx, w, h) => {
         ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, w, h);
         const r2 = mulberry32(911);
+        const palette = ['#ffe0a0', '#8fe4ff', '#ff7ae0', '#9dffb0', '#fff2c8', '#ffb45c'];
         for (let y = 8; y < h - 8; y += 12) for (let x = 6; x < w - 8; x += 14) {
-          const lit = r2() < 0.55;
-          ctx.fillStyle = lit ? (r2() < 0.35 ? '#ffd58a' : '#8fe4ff') : '#131c2c';
-          ctx.globalAlpha = lit ? 0.55 + r2() * 0.4 : 0.85;
+          const lit = r2() < 0.72;
+          ctx.fillStyle = lit ? palette[Math.floor(r2() * palette.length)] : '#131c2c';
+          ctx.globalAlpha = lit ? 0.68 + r2() * 0.32 : 0.85;
           ctx.fillRect(x, y, 8, 7);
         }
         ctx.globalAlpha = 1;
       }, { repeat: [1, 1] }));
       const towerMats = [
-        trackD(new THREE.MeshLambertMaterial({ color: 0x1a2232, map: towerTex, emissive: 0x2a3550, emissiveMap: towerTex, emissiveIntensity: 0.85 })),
-        trackD(new THREE.MeshLambertMaterial({ color: 0x241c2e, map: towerTex, emissive: 0x402a55, emissiveMap: towerTex, emissiveIntensity: 0.85 })),
+        trackD(new THREE.MeshLambertMaterial({ color: 0x1a2232, map: towerTex, emissive: 0x4a5f8e, emissiveMap: towerTex, emissiveIntensity: 1.15 })),
+        trackD(new THREE.MeshLambertMaterial({ color: 0x241c2e, map: towerTex, emissive: 0x6a3f88, emissiveMap: towerTex, emissiveIntensity: 1.15 })),
       ];
       const bg = trackD(new THREE.BoxGeometry(1, 1, 1));
       const tr = mulberry32(4711);
@@ -2359,6 +2389,165 @@ export function buildWorld(scene, track, mode, opts = {}) {
           }
         }
       }
+    }
+  }
+
+  // ---------------- v13 — NEON HYPER-CITY dressing (SKYLINE EXPRESS + DOWNTOWN RAIN) ----------------
+  if (theme === 'rain' || isMetro) {
+    const rr = mulberry32(isMetro ? 90210 : 77121);
+    const cyan = 0x2ad8ff, magenta = 0xff4fd8, amber = 0xffb020, violet = 0x9a6bff, green = 0x4dff9a;
+    const glowT = trackD(makeGlowCanvas(128, 'rgba(255,255,255,1)', 'rgba(255,255,255,0.35)'));
+    const glowCan = trackD(new THREE.CanvasTexture(glowT)); glowCan.colorSpace = THREE.SRGBColorSpace;
+
+    // (a) glowing wet-asphalt light pools under the street lamps
+    {
+      const poolMat = trackD(new THREE.MeshBasicMaterial({ map: glowCan, color: isMetro ? 0xffd9a0 : 0xffc98a, transparent: true, opacity: isMetro ? 0.34 : 0.30, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const poolMat2 = trackD(new THREE.MeshBasicMaterial({ map: glowCan, color: 0x9fe4ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const poolGeo = trackD(new THREE.PlaneGeometry(1, 1));
+      for (let k = 0; k < (isMetro ? 46 : 52); k += 2) {
+        const i = Math.floor((k / (isMetro ? 46 : 52)) * track.n);
+        const side = (k % 4 === 0) ? 1 : -1;
+        const p = track.at(i, side * (half * 0.42), {});
+        const ey = p.y || 0;
+        const m = new THREE.Mesh(poolGeo, k % 4 === 0 ? poolMat : poolMat2);
+        m.rotation.x = -Math.PI / 2; m.rotation.z = p.yaw;
+        m.position.set(p.x, ey + 0.035, p.z); m.scale.set(half * 1.5, 15, 1); m.renderOrder = 2;
+        add(m);
+      }
+    }
+
+    // (b) crisp luminous road-edge reflectors along both edges
+    {
+      const refGeo = trackD(new THREE.BoxGeometry(0.16, 0.10, 0.42));
+      const refMats = [trackD(new THREE.MeshBasicMaterial({ color: cyan })), trackD(new THREE.MeshBasicMaterial({ color: amber })), trackD(new THREE.MeshBasicMaterial({ color: magenta }))];
+      const step = Math.max(6, Math.floor(track.n / 140));
+      let cnt = 0; const posList = [];
+      for (let i = 0; i < track.n; i += step) {
+        for (const side of [-1, 1]) {
+          const p = track.at(i, side * (half - 0.08), {});
+          posList.push({ x: p.x, y: (p.y || 0) + 0.09, z: p.z, yaw: p.yaw, c: (Math.floor(i / step) % 2 === 0) ? (side > 0 ? 1 : 0) : (side > 0 ? 0 : 2) });
+        }
+      }
+      const dmy = new THREE.Object3D();
+      refMats.forEach((m, mi) => {
+        const list = posList.filter((q) => q.c === mi);
+        const im = new THREE.InstancedMesh(refGeo, m, Math.max(1, list.length));
+        list.forEach((q, idx) => { dmy.position.set(q.x, q.y, q.z); dmy.rotation.set(0, q.yaw, 0); dmy.scale.set(1, 1, 1); dmy.updateMatrix(); im.setMatrixAt(idx, dmy.matrix); });
+        im.count = list.length; im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; add(im);
+      });
+    }
+
+    // (c) overhead lighted highway gantries / portals spanning the deck (LED bars + sign)
+    {
+      const frameM = trackD(new THREE.MeshLambertMaterial({ color: 0x1b2130 }));
+      const boardPalette = [[cyan, 'SKYLINE'], [magenta, 'NEO TOKYO'], [amber, 'EXPRESS'], [violet, 'MIDNIGHT'], [green, 'VOLT CITY']];
+      const boards = boardPalette.map(([c, txt]) => trackD(canvasTex(512, 128, (ctx, w, h) => {
+        const col = '#' + c.toString(16).padStart(6, '0');
+        ctx.fillStyle = '#070b14'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = col; ctx.lineWidth = 8; ctx.strokeRect(6, 6, w - 12, h - 12);
+        ctx.fillStyle = col; ctx.font = `italic 900 74px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = col; ctx.shadowBlur = 24; ctx.fillText(txt, w / 2, h * 0.54);
+      }, { aniso: 4 })));
+      const barMats = [trackD(new THREE.MeshBasicMaterial({ color: cyan })), trackD(new THREE.MeshBasicMaterial({ color: magenta })), trackD(new THREE.MeshBasicMaterial({ color: amber }))];
+      const nG = isMetro ? 9 : 8;
+      for (let k = 0; k < nG; k++) {
+        const sPos = track.L * ((k + 0.55) / nG);
+        const p = track.pointAt(sPos, 0, {});
+        const ey = p.y || 0;
+        const g = new THREE.Group(); g.position.set(p.x, ey, p.z); g.rotation.y = p.yaw;
+        const W = (half + 1.7) * 2, H = 6.7;
+        for (const sx of [-1, 1]) {
+          const pil = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.42, H, 0.42)), frameM);
+          pil.position.set(sx * (half + 1.5), H / 2, 0); g.add(pil);
+        }
+        const top = new THREE.Mesh(trackD(new THREE.BoxGeometry(W, 0.55, 0.5)), frameM);
+        top.position.set(0, H, 0); g.add(top);
+        const led = new THREE.Mesh(trackD(new THREE.BoxGeometry(W - 1.2, 0.16, 0.62)), barMats[k % 3]);
+        led.position.set(0, H - 0.36, 0); g.add(led);
+        const led2 = new THREE.Mesh(trackD(new THREE.BoxGeometry(W - 2.2, 0.10, 0.58)), barMats[(k + 1) % 3]);
+        led2.position.set(0, H + 0.32, 0); g.add(led2);
+        const board = new THREE.Mesh(trackD(new THREE.PlaneGeometry(6.4, 1.6)), trackD(new THREE.MeshBasicMaterial({ map: boards[k % boards.length], side: THREE.DoubleSide })));
+        board.position.set(0, H + 1.0, -0.16); g.add(board);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowCan, color: [cyan, magenta, amber][k % 3], transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+        halo.position.set(0, H - 0.3, 0); halo.scale.set(W * 1.15, 2.4, 1); g.add(halo);
+        add(g);
+      }
+    }
+
+    // (d) tall illuminated vertical billboards / neon signs flanking the high-speed corridor
+    {
+      const signDefs = [['NEO', '#ff4fd8'], ['VOLT', '#2ad8ff'], ['夜光', '#ffd23a'], ['LUMEN', '#9a6bff'], ['HYPER', '#4dff9a'], ['APEX', '#ff8a1e'], ['東京', '#2ad8ff'], ['STAR', '#ff4fd8']];
+      const signTex = signDefs.map(([txt, col]) => trackD(canvasTex(160, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#060a13'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = col; ctx.lineWidth = 9; ctx.strokeRect(7, 7, w - 14, h - 14);
+        ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 20; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const vertical = /[\u3040-\u9fff]/.test(txt) || txt.length <= 4;
+        if (vertical) {
+          const chars = txt.split(''); const fs = Math.min(112, (h - 60) / chars.length);
+          ctx.font = `900 ${fs}px ${FONT}`;
+          chars.forEach((ch, i) => ctx.fillText(ch, w / 2, 60 + fs * (i + 0.5) - 6));
+        } else {
+          ctx.font = `900 96px ${FONT}`; ctx.fillText(txt, w / 2, h / 2);
+        }
+      }, { aniso: 4 })));
+      const postM = trackD(new THREE.MeshLambertMaterial({ color: 0x161c29 }));
+      const geo = trackD(new THREE.PlaneGeometry(2.6, 8.2));
+      const nS = isMetro ? 18 : 16;
+      let placed = 0;
+      for (let k = 0; k < nS * 2 && placed < nS; k++) {
+        const sPos = ((k * 0.618) % 1) * track.L;
+        const p0 = track.pointAt(sPos, 0, {});
+        const side = k % 2 ? 1 : -1;
+        const pp = track.pointAt(sPos, side * (half + 5.4), {});
+        if (!isRoadsideClear(pp.x, pp.z, half + 3.4)) continue;
+        const ey = pp.y || 0;
+        const t = signTex[placed % signTex.length];
+        const mat = trackD(new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
+        const g = new THREE.Group(); g.position.set(pp.x, ey, pp.z); g.rotation.y = p0.yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+        const board = new THREE.Mesh(geo, mat); board.position.set(0, 7.4, 0); g.add(board);
+        for (const sx of [-1, 1]) {
+          const post = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.22, 7.6, 0.22)), postM);
+          post.position.set(sx * 1.0, 3.8, 0.02); g.add(post);
+        }
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowCan, color: new THREE.Color(signDefs[placed % signDefs.length][1]), transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending }));
+        halo.position.set(0, 7.4, 0.1); halo.scale.set(6.5, 11, 1); g.add(halo);
+        add(g); placed++;
+      }
+    }
+
+    // (e) bold neon chevron turn arrows framing the high-speed corners
+    {
+      const chTextures = [amber, cyan, magenta].map((c) => trackD(canvasTex(256, 128, (ctx, w, h) => {
+        const col = '#' + c.toString(16).padStart(6, '0');
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = col; ctx.lineWidth = 26; ctx.lineJoin = 'miter'; ctx.shadowColor = col; ctx.shadowBlur = 16;
+        for (let k = 0; k < 3; k++) {
+          const x0 = 34 + k * 68;
+          ctx.beginPath(); ctx.moveTo(x0, 16); ctx.lineTo(x0 + 46, h / 2); ctx.lineTo(x0, h - 16); ctx.stroke();
+        }
+      })));
+      const chGeo = trackD(new THREE.PlaneGeometry(5.0, 2.4));
+      let placed = 0;
+      for (let i = 6; i < track.n - 6 && placed < 16; i += 4) {
+        const kA = Math.abs(track.kappa[i]);
+        if (kA < 0.011) continue;
+        if (placed > 0 && track.kappa[Math.max(0, i - 8)] && Math.abs(track.kappa[i - 4]) >= 0.011) continue;   // once per corner entry
+        const side = track.kappa[i] > 0 ? 1 : -1;    // outside of the bend (same convention as billboards)
+        const p = track.at(i, side * (half + 2.2), {});
+        const ey = p.y || 0;
+        const g = new THREE.Group(); g.position.set(p.x, ey, p.z); g.rotation.y = p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        // face oncoming traffic: rotate the board so its normal points back along the track
+        const board = new THREE.Mesh(chGeo, new THREE.MeshBasicMaterial({ map: chTextures[placed % chTextures.length], transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+        // re-orient: arrow board perpendicular to the road, visible to drivers approaching
+        g.rotation.y = p.yaw;
+        board.position.set(side * (half + 2.1), 1.75, 0);
+        board.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        g.add(board);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowCan, color: [amber, cyan, magenta][placed % 3], transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
+        glow.position.set(side * (half + 2.1), 1.75, 0); glow.scale.set(7, 4.4, 1); g.add(glow);
+        add(g); placed++;
+      }
+      window.__neonCityDbg = { gantries: isMetro ? 9 : 8, signs: 18, chevrons: placed, theme: isMetro ? 'metro' : 'rain' };
     }
   }
 

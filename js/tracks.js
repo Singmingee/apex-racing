@@ -4,8 +4,8 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=13';
-import { NORD_DATA } from './norddata.js?v=13';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=14';
+import { NORD_DATA } from './norddata.js?v=14';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -308,12 +308,38 @@ export function buildTrack(def) {
 
   const straightLenM = runLen * DS;
   const straightClear = Math.min(straightAheadM, straightLenM);
-  const ramps = (sprint ? [] : (def.ramps || [])).map((r, i) => {
-    const len = r.len || 9, width = r.width || 3.4, height = r.height || 1.3;
-    const maxS0 = Math.max(24, straightClear - len - 10);
-    const s0 = clamp((r.at == null ? 0.4 : r.at) * straightClear, 22, maxS0);
-    return { id: i, s0, s1: s0 + len, len, width, lat: r.lat || 0, height, slope: height / len, angle: Math.atan2(height, len) };
-  });
+  // v13 — ramp hygiene: EVERY ramp must sit on a real straight, NEVER in the first 220 m after the start line
+  // and NEVER in the final 80 m before the finish line. Each trigger is guaranteed a visible wedge at the same s/lat.
+  const RAMP_MIN_S = 220, RAMP_END_MARGIN = 80;
+  const buildRampList = (want, targets, springMode) => {
+    const out = [];
+    for (let k = 0; k < want.length; k++) {
+      const w = want[k] || {};
+      const len = w.len || (springMode ? 10 : 9);
+      const width = w.width || (springMode ? 3.6 : 3.4);
+      const height = w.height || (springMode ? 1.5 : 1.3);
+      const lo = RAMP_MIN_S, hi = L - RAMP_END_MARGIN - len;
+      if (hi < lo) continue;
+      let best = null, bd = 1e9;
+      for (let s = lo; s <= hi; s += 4) {
+        let ok = true;
+        for (let q = 0; q <= len + 8; q += 2) {
+          const idx = ((Math.floor(mod(s + q, L) / DS) % n) + n) % n;
+          if (Math.abs(kappa[idx]) > 0.011) { ok = false; break; }
+        }
+        if (!ok) continue;
+        if (out.some((r) => s < r.s1 + 55 && s + len + 55 > r.s0)) continue;
+        const d = Math.abs(s - (targets[k] || L * 0.5));
+        if (d < bd) { bd = d; best = s; }
+      }
+      if (best == null) continue;   // no valid straight → no physics trigger (never an invisible ghost ramp)
+      out.push({ id: out.length, s0: best, s1: best + len, len, width, lat: w.lat || 0, height, slope: height / len, angle: Math.atan2(height, len) });
+    }
+    out.sort((a, b) => a.s0 - b.s0);
+    out.forEach((r, i) => { r.id = i; });
+    return out;
+  };
+  const ramps = sprint ? [] : buildRampList((def.ramps || []), (def.ramps || []).map((r) => (r.at == null ? 0.4 : r.at) * straightClear), false);
 
   const track = {
     def, id: def.id, name: def.name || def.id.toUpperCase(), theme: def.theme || def.id,
@@ -344,25 +370,11 @@ export function buildTrack(def) {
     }
   }
   attachTrackApi(track, elev, sprint);
-  // v11 sprint: build the 3 big jump ramps along the straight sections after the curve sampling
+  // v11/v13 sprint: jump ramps on long straights only — never in the first 220 m or last 80 m
   if (sprint) {
-    const cands = [];
-    for (let i = 0; i < n; i++) if (Math.abs(kappa[i]) < 1 / 120) cands.push(i);
-    const picks = [];
     const want = def.ramps || [];
-    for (let k = 0; k < want.length; k++) {
-      const target = Math.round((want[k].at || 0.5) * n) % n;
-      let best = -1, bd = 1e9;
-      for (const c of cands) { const dd = Math.min(Math.abs(c - target), n - Math.abs(c - target)); if (dd < bd) { bd = dd; best = c; } }
-      if (best >= 0 && bd < 60 && !picks.some((p) => Math.abs(p - best) < 30)) picks.push(best);
-    }
-    for (let i = 0; i < picks.length; i++) {
-      const c = picks[i], w = want[i] || want[0] || {};
-      const s0 = clamp(c * DS - 6, 30, L - 60);
-      const len = w.len || 10, height = w.height || 1.5;
-      track.ramps.push({ id: i, s0, s1: s0 + len, len, width: w.width || 3.6, lat: w.lat || 0, height, slope: height / len, angle: Math.atan2(height, len) });
-    }
-    track.ramps.sort((a, b) => a.s0 - b.s0);
+    const targets = want.map((w) => mod((w.at == null ? 0.5 : w.at) * L, L));
+    for (const r of buildRampList(want, targets, true)) track.ramps.push(r);
   }
   return track;
 }

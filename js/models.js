@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=13';
-import { IS_IOS } from './util.js?v=13';
+import { MODEL_DB } from './modeldb.js?v=14';
+import { IS_IOS } from './util.js?v=14';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -169,9 +169,20 @@ export function getModelStats() {
 }
 
 // ---- palette / material matching helpers ---------------------------------
-function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet) {
+function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, fixMap) {
   let c = m.clone();
   const mk = (m.name || '');
+  // v13 per-model material overrides (fix blown-out matte rims, darken brake rotors, etc.)
+  const fx = fixMap && fixMap[mk];
+  if (fx) {
+    if (fx.color != null && c.color && c.color.setHex) c.color.setHex(fx.color);
+    if (fx.metallic != null) c.metalness = fx.metallic;
+    if (fx.roughness != null) c.roughness = fx.roughness;
+    if (fx.clearcoat != null && 'clearcoat' in c) c.clearcoat = fx.clearcoat;
+    if (fx.envMapIntensity != null) c.envMapIntensity = fx.envMapIntensity;
+    if (fx.opacity != null) { c.opacity = fx.opacity; c.transparent = fx.opacity < 1; c.depthWrite = false; }
+    c.needsUpdate = true;
+  }
   if ('envMap' in c) {
     c.envMap = envMap || null;
     c.envMapIntensity = Math.max(0.55, Math.min(1.4, (c.envMapIntensity == null ? 1 : c.envMapIntensity)));
@@ -374,7 +385,7 @@ function setupWheels(root, group, boxLocal) {
       candidates.push({ node: o, box: _boxTmp.clone(), center: c.clone(), size: s.clone(), depth: 0, order: order++ });
     });
   };
-  collect(0.6, 0.22, false);
+  collect(0.8, 0.22, false);   // v13: tall SUV / hypercar tyres can reach ~60% of body height
   if (candidates.length < 4) {
     candidates.length = 0; order = 0;
     collect(0.8, 0.26, true);
@@ -766,7 +777,7 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       const cloned = ms.map((m) => {
         if (!m) return m;
-        if (!matCache.has(m)) matCache.set(m, cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet));
+        if (!matCache.has(m)) matCache.set(m, cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, def ? def.matFix : null));
         return matCache.get(m);
       });
       o.material = Array.isArray(o.material) ? cloned : cloned[0];

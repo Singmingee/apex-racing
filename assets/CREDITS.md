@@ -1,10 +1,10 @@
-# APEX RACING v12 · Credits & Licenses
+# APEX RACING v13 · Credits & Licenses
 
 All third-party `.glb` models, recorded audio, props and track data used in APEX RACING are credited below under
 their original licenses. Models were texture-optimised (≤512px), normalised for in-game use (forward +Z, ground y=0,
 wheel rigging) and — where noted — trimmed of non-essential clutter before shipping; original licenses are preserved.
 
-## Vehicles (26 curated real `.glb` cars)
+## Vehicles (35 curated real `.glb` cars)
 
 | Model file | Size | Car in game | Class | Original title | Author | Source | License |
 |---|---|---|---|---|---|---|---|
@@ -34,7 +34,20 @@ wheel rigging) and — where noted — trimmed of non-essential clutter before s
 | `assets/models/tr_lmdh.glb` | 1.89 MB | APEX LMDH ENDURANCE | CLASS B | LC-LMDH Endurance Prototype | kilianhoffmann13 | sketchfab.com | CC BY 4.0 |
 | `assets/models/tr_v8_69.glb` | 1.58 MB | APEX V8 '69 MUSCLE | CLASS C | V8 '69 Muscle Car | tevy.dev | tevy.dev/models/muscle-car | CC0 1.0 |
 | `assets/models/tr_vxr12.glb` | 6.62 MB | APEX VXR-12 SUPERCAR | CLASS S | VXR-12 Mid-Engine Supercar | tevy.dev | tevy.dev/models/supercar | CC0 1.0 |
+| `assets/models/dg_mazda3.glb` | 4.32 MB | MAZDA 3 HATCHBACK | CLASS D | 2020 Mazda 3 Hatchback | Ddiaz Design (via Chen931222/dream-car-garage) | github.com/Chen931222/dream-car-garage | CC BY-NC-SA 4.0 |
+| `assets/models/dg_w202.glb` | 4.18 MB | MERCEDES-BENZ C-CLASS W202 | CLASS D | Mercedes-Benz C-Class (W202) sedan | Nieve5677 (via Chen931222/dream-car-garage) | github.com/Chen931222/dream-car-garage | CC BY 4.0 |
+| `assets/models/dg_mx5.glb` | 4.30 MB | MAZDA MX-5 MIATA | CLASS C | Mazda MX-5 (ND) 2014 | Nieve5677 (via Chen931222/dream-car-garage) | github.com/Chen931222/dream-car-garage | CC BY 4.0 |
+| `assets/models/dg_cx5.glb` | 4.20 MB | MAZDA CX-5 2020 | CLASS C | Mazda CX-5 2020 | ItsDiyor (via Chen931222/dream-car-garage) | github.com/Chen931222/dream-car-garage | CC BY 4.0 |
+| `assets/models/dg_x5.glb` | 1.45 MB | BMW X5 xDrive35i | CLASS B | 2015 BMW X5 (F15) xDrive35i | Ddiaz Design (via Chen931222/dream-car-garage) | github.com/Chen931222/dream-car-garage | CC BY-NC-SA 4.0 |
+| `assets/models/av_911.glb` | 5.43 MB | PORSCHE 911 CARRERA | CLASS B | Porsche 911 classic coupe | Vidheendu / AutoVerse | github.com/Vidheendu/AutoVerse | CC BY 4.0 |
+| `assets/models/dg_mustang.glb` | 5.33 MB | FORD MUSTANG GT 2024 | CLASS B | 2024 Ford Mustang GT (S650) | Ddiaz Design (via Chen931222/dream-car-garage) | github.com/Chen931222/dream-car-garage | CC BY-NC-SA 4.0 |
+| `assets/models/tr_amg_gt3.glb` | 6.43 MB | MERCEDES-AMG GT3 EVO | CLASS A | Mercedes-AMG GT3 Evo | Ddiaz Design (via TRAMAC) | sketchfab.com (via Unknown-fig/TRAMAC) | CC BY-NC-SA 4.0 |
+| `assets/models/ferrari_sf90.glb` | 6.91 MB | FERRARI SF90 SPIDER | CLASS S | Ferrari SF90 Spider | mos9527 / Foundation-Resources | github.com/mos9527/Foundation-Resources | CC0 1.0 |
 
+- **v13 additions (9)**: real mesh decimation via `fast_simplification` (Draco/KHR_mesh_quantization dequantised, attribute-replayed, textures rescaled ≤512px, UV channel clamped to 0) — `dg_w202` 402k→133.6k tris, `dg_mx5` 522k→129.6k, `dg_mazda3` 110.3k, `dg_cx5` 123.7k, `dg_x5` 37.1k, `dg_mustang` 144.4k, `av_911` 652k→152.6k (4 wheels split L/R), `tr_amg_gt3` 497k→155.7k, `ferrari_sf90` 176.7k (interior scene dropped, 4 wheels split L/R). Every one passes the wheel-rig audit (`wheels: 4`, `rigDelta 0.000 m`).
+- **v13 licence notes**: the 3 CC BY-NC-SA 4.0 vehicles remain non-commercial fan-project assets shared under the same licence; all CC BY 4.0 / CC0 authors are attributed above.
+- **v13 skipped candidates**: `jiaxiantao/3d-car-viewing` (repo ATTRIBUTION.md explicitly marks its car models — BMW M2-style sedan, Xiaomi SU7 Max/Ultra/YU7, AMG G63, Jeep Wrangler — as "verify independently / do not assume permissive licence") → excluded; Poly Pizza / Quaternius `suv-mainstream` / `offroad-mainstream` (stylised low-poly toys, CC0) → excluded on quality gate; `Nissmo89/Supercar-Vault-3D`, `Sunil56224972/Wretched-Lab-Nfs-Unbound-Virtual-Lab`, `vevalabs/openx-assets`, `aurelstoretn-droid/The-Classic-Vault`, `grimdeathr/models`, `gianlucadenovi/esasim-virtual-wind-tunnel` — no explicit per-model CC licence → excluded; `TencentYoutuResearch/Palm-Applications` (already represented by LaFerrari), `Nieve5677` 402k/522k originals rescued by decimation rather than skipped.
+- **v13 showroom & environment**: showroom architecture, LED hex ceiling rig, slat walls, backlit bays, glass partitions, neon city dressing (gantries · billboards · chevron turn arrows · wet-asphalt light pools · edge reflectors), `assets/maps/metro.jpg` (captured in-engine from SKYLINE EXPRESS) — all © APEX RACING / procedural.
 - **v12 additions (3)**: `camaro_19`, `bmw_m4`, `dg_macan` — rescued via quantised-attribute dequantisation + rotated-instance-aware 4-quadrant wheel splitting (`rigDelta 0.000 m`), texture-optimised ≤512px. `tr_bmw_gt3.glb` normal-map UV channel corrected (texCoord 1 → 0).
 - **v12 retired**: `assets/models/env/hangar.glb` is no longer mounted — the showroom is now a 100% procedural luxury studio (`js/showroom.js`, © APEX RACING).
 - **v11 additions (3)**: `ferrari_laferrari` (CC BY 4.0 — vertex-cluster decimated 4 tire treads + removed bolt/brake-drill/logo/wireframe clutter: 587k → 266k tris), `tr_bmw_gt3` (CC BY-NC-SA 4.0, non-commercial free project — redistributable under the same license), `tr_f1_2025` (CC BY 4.0).

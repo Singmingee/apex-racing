@@ -3755,3 +3755,113 @@ body.garage-open .home-screen { visibility: hidden; }
 .online-panel .panel-kicker { font-size: 12px; letter-spacing: .14em; }
 .online-panel .on-row { align-items: center; }
 @media (max-width: 700px) { .online-panel .panel-title { font-size: 19px; white-space: normal; } }
+
+/* ============================================================================
+   APEX RACING v13 — readability overhaul · luxury garage · pre-race redesign · latched controls
+   ============================================================================ */
+.cls-badge { display:inline-flex; align-items:center; gap:7px; font-family:var(--font-d); font-weight:900; font-size:11px; letter-spacing:.16em; padding:4px 11px 4px 9px; border-radius:9px; background: color-mix(in srgb, var(--cc,#9fb0c6) 16%, rgba(6,10,18,.9)); border:2px solid var(--cc,#9fb0c6); color:var(--cc,#9fb0c6); box-shadow: 0 0 16px color-mix(in srgb, var(--cc,#9fb0c6) 36%, transparent), inset 0 0 0 1px rgba(255,255,255,.05); white-space:nowrap; }
+.cls-badge em { font-style:normal; font-size:12px; font-weight:900; letter-spacing:.14em; color:#fff; opacity:.95; }
+.cls-badge b { display:inline-flex; min-width:26px; height:24px; padding:0 4px; align-items:center; justify-content:center; font-size:18px; font-style:italic; font-weight:900; background:var(--cc,#9fb0c6); color:#05080f; border-radius:6px; letter-spacing:0; box-shadow:0 0 10px color-mix(in srgb, var(--cc,#9fb0c6) 60%, transparent); }
+.hp-class.cls-badge { font-size:12px; }
+.hp-class.cls-badge b { min-width:30px; height:27px; font-size:20px; }
+.cat-pill { display:inline-flex; align-items:center; justify-content:center; font-family:var(--font-d); font-weight:900; font-style:italic; font-size:13px; letter-spacing:.12em; padding:4px 12px; border-radius:999px; color:#05121e; background:var(--catc,#2ad8ff); box-shadow:0 0 14px color-mix(in srgb, var(--catc,#2ad8ff) 60%, transparent); }
+.hp-cat.cat-pill { color:#04111d; font-size:13px; padding:4px 12px; }
+.dl-cat.cat-pill { color:#04111d; font-size:13px; padding:5px 13px; }
+
+/* MODE tabs — DRIFT / STREET / F1 big, bold, unmistakable active fills */
+.dealer-tabs { gap:6px; padding:6px; border-radius:18px; background:rgba(6,9,16,.9); border:1px solid rgba(255,255,255,.16); box-shadow:0 14px 36px rgba(0,0,0,.55); }
+.dtab { position:relative; display:inline-flex; align-items:center; gap:8px; padding:10px 24px; border-radius:13px; font-size:20px !important; font-weight:900 !important; letter-spacing:.08em; color:#d7e3f5; border:2px solid transparent; background:rgba(255,255,255,.05); transition:background .12s,color .12s,box-shadow .12s,border-color .12s; }
+.dtab em { font-style:normal; font-size:13px !important; font-weight:900; padding:1px 8px; border-radius:999px; background:rgba(255,255,255,.12); color:#eef4ff !important; }
+.dtab[data-stab="drift"]:hover:not(.on) { border-color:#ffb020; color:#ffb020; }
+.dtab[data-stab="street"]:hover:not(.on) { border-color:#2ad8ff; color:#2ad8ff; }
+.dtab[data-stab="f1"]:hover:not(.on) { border-color:#ff3a4c; color:#ff3a4c; }
+.dtab[data-stab="drift"].on { background:linear-gradient(135deg,#ffce4a,#ff7a1a); color:#1c0e00; box-shadow:0 0 24px rgba(255,170,40,.62), inset 0 0 0 2px rgba(255,255,255,.35); }
+.dtab[data-stab="street"].on { background:linear-gradient(135deg,#3ee8ff,#1679ff); color:#03121f; box-shadow:0 0 24px rgba(42,216,255,.62), inset 0 0 0 2px rgba(255,255,255,.35); }
+.dtab[data-stab="f1"].on { background:linear-gradient(135deg,#ff5c70,#d40f24); color:#fff; box-shadow:0 0 24px rgba(255,58,76,.62), inset 0 0 0 2px rgba(255,255,255,.28); }
+.dtab.on em { background:rgba(0,0,0,.22); color:inherit !important; }
+
+/* CLASS filter bar — clean bold D C B A S (never "D CLASS D") */
+.clsf-row, .dealer-cls { gap:7px; }
+.clsf { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:999px; border:2px solid color-mix(in srgb, var(--cc,#cfd8e6) 55%, transparent); background:rgba(8,12,20,.78); color:#dbe5f4; font-family:var(--font-d); font-weight:900; font-size:12.5px; letter-spacing:.08em; }
+.clsf b { font-size:19px; font-weight:900; font-style:italic; color:var(--cc,#cfd8e6); line-height:1; }
+.clsf span { font-size:9.5px; letter-spacing:.14em; color:#9fb0c6; font-weight:800; }
+.clsf em { font-style:normal; font-size:12px; font-weight:900; color:#fff; padding:1px 7px; border-radius:999px; background:rgba(255,255,255,.13); margin-left:1px; }
+.clsf:hover { border-color:var(--cc,#cfd8e6); color:#fff; }
+.clsf.on { border-color:var(--cc,#cfd8e6); background:color-mix(in srgb, var(--cc,#cfd8e6) 26%, rgba(6,10,18,.9)); color:#fff; box-shadow:0 0 18px color-mix(in srgb, var(--cc,#cfd8e6) 55%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--cc,#cfd8e6) 70%, transparent); }
+.clsf.on span { color:#fff; }
+.clsf.all { letter-spacing:.08em; }
+.overlay.shop-full .dealer-cls { top: calc(86px + env(safe-area-inset-top)); gap:7px !important; padding:6px 8px !important; border-radius:18px !important; background: rgba(6,9,16,.84) !important; border:1px solid rgba(255,255,255,.14) !important; }
+.overlay.shop-full .dealer-cls .clsf { padding:6px 13px !important; font-size:12.5px !important; }
+.overlay.shop-full .dealer-cls .clsf b { font-size:18px !important; }
+.overlay.shop-full .dealer-cls .clsf em { font-size:11.5px !important; }
+
+/* Stage select mode tabs (same bold language) */
+.st-tabs { gap:8px; }
+.st-tab { padding:9px 20px; border-radius:12px; border:2px solid rgba(255,255,255,.14); background:rgba(10,14,24,.8); font-size:14px; letter-spacing:.1em; }
+.st-tab b { font-size:21px; }
+.st-tab span { font-size:12px; color:#c2d0e4; font-weight:800; }
+.st-tab.on { background:var(--tc,#ffb020); border-color:var(--tc,#ffb020); color:#06101c !important; box-shadow:0 0 22px color-mix(in srgb, var(--tc,#ffb020) 55%, transparent); }
+.st-tab.on b, .st-tab.on span { color:#06101c; }
+
+/* badge tweaks for stage cards / pre-race cards */
+.sc-class em, .prr-card-top .cls-badge em, .prr-meta .cls-badge em, .ce-badge em { font-style:normal; font-weight:900; letter-spacing:.12em; }
+.sc-class { padding:3px 9px 3px 7px; gap:5px; font-size:10.5px; }
+.sc-class b { width:22px; height:22px; font-size:14px; }
+.prr-meta .cls-badge { padding:4px 10px 4px 8px; border-width:2px; }
+.prr-meta .cls-badge b { font-size:15px; min-width:22px; height:20px; }
+.prr-meta .cls-badge em { font-size:10.5px; }
+.prr-card-top .cls-badge { padding:2px 8px 2px 6px; }
+.prr-card-top .cls-badge b { font-size:13px; min-width:18px; height:17px; }
+
+/* PRE-RACE v13 — crystal-clear live 3D garage behind a slim top bar + bottom dock (no blur, no floating box) */
+#preRaceModal.pre-race { background: linear-gradient(180deg, rgba(4,7,12,.82) 0%, rgba(5,8,14,.10) 16%, rgba(5,8,14,0) 55%, rgba(4,7,12,.82) 84%, rgba(4,6,11,.95) 100%) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; pointer-events: none !important; }
+body.prerace-open .home-screen { visibility: visible !important; }
+body.prerace-open .home-bar, body.prerace-open .home-plate, body.prerace-open .home-dock, body.prerace-open .hero-cta, body.prerace-open .home-rank { visibility: hidden !important; }
+#preRaceModal .prr-wrap { position:absolute; inset:0; display:flex; flex-direction:column; padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap:0; pointer-events:none; }
+#preRaceModal .prr-top { flex:none; display:flex; align-items:flex-start; gap:12px; pointer-events:none; }
+#preRaceModal .prr-top .back-btn { pointer-events:auto; margin-top: 4px; }
+#preRaceModal .prr-head { flex:1; min-width:0; max-width: 980px; padding: 8px 16px 10px; border-radius: 16px; background: linear-gradient(140deg, rgba(8,13,23,.92), rgba(6,9,16,.88)); border:1px solid rgba(255,255,255,.14); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 14px 36px rgba(0,0,0,.5); pointer-events:auto; }
+#preRaceModal .prr-stage { font-size: clamp(21px, 2.6vw, 30px); margin: 2px 0 5px; }
+#preRaceModal .prr-meta { font-size: 12px; gap: 7px 12px; }
+#preRaceModal .prr-grid { color:#9fe7ff; font-weight:900; }
+#preRaceModal .prr-spacer { flex: 1; pointer-events:none; }
+#preRaceModal .prr-foot { flex:none; display:flex; flex-direction:column; gap:8px; padding: 10px 14px 11px; border-radius: 18px; background: linear-gradient(180deg, rgba(8,13,23,.9), rgba(5,8,15,.95)); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 -10px 34px rgba(0,0,0,.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: auto; max-width: 1240px; width: 100%; margin: 0 auto; }
+#preRaceModal .prr-body { flex:none; display:block; width:100%; overflow:visible; padding:0; min-height:0; pointer-events:auto; }
+#preRaceModal .prr-body .prr-grid { display:flex; gap:9px; overflow-x:auto; padding: 2px 2px 4px; pointer-events:auto; }
+#preRaceModal .prr-card { flex: 0 0 auto; width: 186px; padding: 8px 10px 8px; border-radius: 13px; gap:4px; background: linear-gradient(160deg, rgba(16,23,38,.94), rgba(8,11,19,.95)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+#preRaceModal .prr-card.on { border-color: var(--cc, #ffb020); box-shadow: 0 0 0 2px var(--cc,#ffb020), 0 10px 26px rgba(255,170,40,.24); }
+.prr-pr { margin-left:auto; font-style:normal; font-family:var(--font-d); font-weight:900; font-size:12px; color:#ffd24a; letter-spacing:.04em; }
+#preRaceModal .prr-bottom-row { display:flex; align-items:center; gap:12px; }
+#preRaceModal .prr-detail { flex:1; min-width:0; flex-direction:row; align-items:center; gap:18px; flex-wrap:wrap; }
+#preRaceModal .prr-det-main b { font-size: 16px; }
+#preRaceModal .prr-actions { flex:none; display:flex; gap:8px; align-items:center; }
+#preRaceModal .prr-actions .prr-mini { height: 38px; padding: 0 12px; font-size: 12px; }
+#preRaceModal .prr-go { min-width: 172px; height: 46px !important; font-size: 20px !important; }
+#preRaceModal .prr-empty { width:100%; flex-direction:row !important; justify-content:center; gap:10px !important; padding: 10px 16px !important; }
+
+/* Latched arcade buttons: BOOST one-tap toggle + DRIFT tap-to-engage */
+.tbtn.t-boost.latched, .tbtn.latched { border-color:#ffd24a !important; color:#0b0f16 !important; background: linear-gradient(150deg,#ffe27a,#ffab1a) !important; box-shadow: 0 0 24px rgba(255,190,60,.9), inset 0 0 0 2px rgba(255,255,255,.55) !important; }
+.tbtn.t-drift.latched { border-color:#ff8ae6 !important; color:#fff !important; background: linear-gradient(150deg,#ff64d8,#8a4fff) !important; box-shadow: 0 0 24px rgba(255,100,220,.9), inset 0 0 0 2px rgba(255,255,255,.45) !important; }
+
+@media (max-width: 840px) { .dtab { padding:8px 14px; font-size:16px !important; } }
+@media (max-height: 480px) {
+  .dealer-tabs { padding:4px; }
+  .dtab { padding:7px 16px; font-size:16px !important; }
+  .overlay.shop-full .dealer-cls { top: calc(62px + env(safe-area-inset-top)); padding:4px 6px !important; }
+  .overlay.shop-full .dealer-cls .clsf { padding:4px 9px !important; font-size:11px !important; }
+  .overlay.shop-full .dealer-cls .clsf b { font-size:15px !important; }
+  .clsf span { display:none; }
+  .cls-badge { font-size:10px; padding:3px 8px 3px 7px; }
+  .cls-badge b { min-width:21px; height:20px; font-size:15px; }
+  #preRaceModal .prr-card { width: 152px; padding: 6px 8px; }
+  #preRaceModal .prr-go { min-width: 138px; height: 40px !important; font-size: 17px !important; }
+  #preRaceModal .prr-head { padding: 6px 10px; }
+  #preRaceModal .prr-stage { font-size: 18px !important; }
+}
+
+/* v13 follow-up: class chips display "CLASS D 3" (clean word order) · hide title layer under overlays */
+.clsf span { order: 0; }
+.clsf b { order: 1; }
+.clsf em { order: 2; }
+body.dealer-open .title-screen, body.dealer-open .title-screen * { visibility: hidden !important; }
+body.prerace-open .title-screen { visibility: hidden !important; }

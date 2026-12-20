@@ -55,6 +55,7 @@ export const MODEL_DB = {
   },
   ferrari_laferrari: {
     file: 'ferrari_laferrari.glb', len: 4.70, tris: 266331, yaw: Math.PI, eng: 'v12', yLift: 0.162,
+    matFix: { 'rim.001': { metallic: 0.92, roughness: 0.24 }, 'rim.002': { metallic: 0.92, roughness: 0.24 }, 'rim.003': { metallic: 0.92, roughness: 0.24 }, 'rim.004': { metallic: 0.92, roughness: 0.24 }, 'disc.003': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.004': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.005': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.006': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 } },
     paint: ['Body'], accent: ['Viper'], rim: ['rim.001', 'rim.002', 'rim.003', 'rim.004', 'chrome'], head: ['Front_headlights.001', 'head_lights_glasses.002', 'run_lights'], tail: ['tail_lights', 'Rear_headlights', 'red_light', 'break_lights.001'],
     credit: { title: 'Ferrari LaFerrari', author: 'wwwvecarzcom', source: 'sketchfab.com (via TencentYoutuResearch/Palm-Applications)', license: 'CC BY 4.0' },
   },
@@ -143,6 +144,54 @@ export const MODEL_DB = {
     file: 'rm_f1.glb', len: 4.46, tris: 48966, yaw: 0, eng: 'f1',
     paint: ['side_body', 'front_body', 'Rear_wing'], accent: ['middle'], rim: ['rim'], head: [], tail: [],
     credit: { title: 'F1 2022 car', author: 'Blender458', source: 'sketchfab.com/Blender458', license: 'CC BY 4.0' },
+  },
+
+  // ---------------- v13 rescued high-poly real-world cars (decimated to 37k~177k tris, textures <=640px) ----------------
+  dg_w202: {
+    file: 'dg_w202.glb', len: 4.50, tris: 133644, yaw: 0, eng: 'tti6',
+    paint: ['carpaint'], accent: ['stripe_paint', 'roof_paint', 'mirror_cap', 'door_handle_trim'], rim: ['material'], head: ['headlight_lens'], tail: ['redglass'],
+    credit: { title: 'Mercedes-Benz C-Class (W202) sedan', author: 'Nieve5677 (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
+  },
+  dg_mx5: {
+    file: 'dg_mx5.glb', len: 3.98, tris: 129643, yaw: 0, eng: 'tti6',
+    paint: ['carpaint', 'carpaint_second'], accent: ['stripe_paint', 'mirror_cap', 'door_handle'], rim: ['material'], head: ['headlight_lens'], tail: ['redglass'],
+    credit: { title: 'Mazda MX-5 (ND) 2014', author: 'Nieve5677 (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
+  },
+  dg_mazda3: {
+    file: 'dg_mazda3.glb', len: 4.46, tris: 127286, yaw: 0, eng: 'tti6',
+    paint: ['Mazda_3MI_1218030001_089'], accent: ['mirror_cap', 'door_handle', 'roof_paint', 'stripe_paint'], rim: ['Mazda_3MI_Rim_018'], head: ['Mazda_3MI_Light_286', 'headlight_lens'], tail: ['taillight_lens', 'Mazda_3MI_Show_Glass_Out_068'],
+    credit: { title: '2020 Mazda 3 Hatchback', author: 'Ddiaz Design (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY-NC-SA 4.0' },
+  },
+  dg_cx5: {
+    file: 'dg_cx5.glb', len: 4.55, tris: 123688, yaw: 0, eng: 'tti6',
+    paint: ['Paint_Color'], accent: ['mirror_cap', 'roof_paint', 'stripe_paint', 'stripe_roof'], rim: ['rim'], head: ['headlight_lens'], tail: ['taillight_lens'],
+    credit: { title: 'Mazda CX-5 2020', author: 'ItsDiyor (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
+  },
+  dg_x5: {
+    file: 'dg_x5.glb', len: 4.88, tris: 37562, yaw: 0, eng: 'tti6',
+    paint: ['carpaint'], accent: ['mirror_cap', 'door_handle', 'roof_paint', 'stripe_paint'], rim: ['car_bmw_x5_2015_Meshrim'], head: ['lights', 'headlight_lens'], tail: ['taillight_lens', 'red_glass'],
+    credit: { title: '2015 BMW X5 (F15) xDrive35i', author: 'Ddiaz Design (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY-NC-SA 4.0' },
+  },
+  dg_mustang: {
+    file: 'dg_mustang.glb', len: 4.81, tris: 144424, yaw: 0, eng: 'v8cross',
+    paint: ['Ford_MustangGT_2024Coloured_Material', 'Ford_MustangGT_2024PaintA_Material'], accent: ['stripe_paint', 'mirror_cap', 'roof_paint', 'door_handle'], rim: ['Ford_MustangGT_2024_Wheel1A_3D_3DWheel1A_Material'], head: ['Ford_MustangGT_2024LightA_Material', 'headlight_lens'], tail: ['taillight_lens', 'RED_GLASS'],
+    credit: { title: '2024 Ford Mustang GT (S650)', author: 'Ddiaz Design (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY-NC-SA 4.0' },
+  },
+  av_911: {
+    file: 'av_911.glb', len: 4.32, tris: 152613, yaw: 0, eng: 'flat6',
+    paint: ['paint'], accent: ['Material.001'], rim: ['silver'], head: ['lights'], tail: ['lights'],
+    matFix: { 'coat': { opacity: 0.16, roughness: 0.08 } },
+    credit: { title: 'Porsche 911 classic coupe', author: 'Vidheendu / AutoVerse', source: 'github.com/Vidheendu/AutoVerse', license: 'CC BY 4.0' },
+  },
+  tr_amg_gt3: {
+    file: 'tr_amg_gt3.glb', len: 4.85, tris: 155696, yaw: 0, eng: 'v8cross',
+    paint: ['MI_Mercedes_AMG_GT3_Evo_Livery'], accent: ['MI_Carbon_Fiber_Tile_Tow_Normalmap_Exterior_Details'], rim: ['MI_Mercedes_AMG_GT3_Evo_Rim_Inst'], head: ['MI_Mercedes_AMG_GT3_Evo_Lights'], tail: ['MI_Mercedes_AMG_GT3_Evo_Lights'],
+    credit: { title: 'Mercedes-AMG GT3 Evo', author: 'Ddiaz Design (via TRAMAC)', source: 'sketchfab.com (via Unknown-fig/TRAMAC)', license: 'CC BY-NC-SA 4.0' },
+  },
+  ferrari_sf90: {
+    file: 'ferrari_sf90.glb', len: 4.71, tris: 176653, yaw: 0, eng: 'v8cross',
+    paint: ['Material.013'], accent: ['Material.007', 'Material.019'], rim: ['Material.011', 'Stainless Steel.002'], head: ['Material.040', 'Material.015'], tail: ['Material.012'],
+    credit: { title: 'Ferrari SF90 Spider', author: 'mos9527 / Foundation-Resources', source: 'github.com/mos9527/Foundation-Resources', license: 'CC0 1.0' },
   },
 };
 

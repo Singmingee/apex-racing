@@ -1,7 +1,7 @@
 // APEX RACING — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 24 cars (DRIFT / STREET / F1 × 8), performance tuning and cosmetics.
-import { clamp } from './util.js?v=13';
-import { MODEL_DB } from './modeldb.js?v=13';
+import { clamp } from './util.js?v=14';
+import { MODEL_DB } from './modeldb.js?v=14';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 3;
@@ -339,6 +339,52 @@ export const CARS = [
     id: 'tr_f1_2025', cat: 'f1', cls: 'A', modelKey: 'tr_f1_2025', name: 'APEX F1 2025 PROTOTYPE', brand: 'APEX', model: 'F1 2025', price: 860000, tier: 3, bodyKit: 'stock',
     tagline: '파파야 · 2025 오픈휠 프로토타입', stats: { topSpeed: 97, accel: 96, grip: 101, boost: 96 }, accent: 0x14161b, decal: null,
     defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  // ---------------- v13 additions (9 rescued real-world cars: everyday / JDM / classic / SUV / muscle / GT3 / hypercar) ----------------
+  {
+    id: 'dg_mazda3', cat: 'street', cls: 'D', modelKey: 'dg_mazda3', name: 'MAZDA 3 HATCHBACK', brand: 'MAZDA', model: 'MAZDA 3', price: 18000, tier: 1, bodyKit: 'stock',
+    tagline: '소울 레드 · 2020 컴팩트 해치백', stats: { topSpeed: 54, accel: 52, grip: 58, boost: 54 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'dg_w202', cat: 'street', cls: 'D', modelKey: 'dg_w202', name: 'MERCEDES-BENZ C-CLASS W202', brand: 'MERCEDES-BENZ', model: 'C220 W202', price: 24000, tier: 1, bodyKit: 'stock',
+    tagline: '브릴리언트 실버 · 90s 클래식 세단', stats: { topSpeed: 56, accel: 54, grip: 58, boost: 55 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'dg_mx5', cat: 'drift', cls: 'C', modelKey: 'dg_mx5', name: 'MAZDA MX-5 MIATA', brand: 'MAZDA', model: 'MX-5 (ND)', price: 46000, tier: 1, bodyKit: 'stock',
+    tagline: '소울 레드 · 라이트웨이트 JDM 로드스터', stats: { topSpeed: 64, accel: 63, grip: 74, boost: 64 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'dg_cx5', cat: 'street', cls: 'C', modelKey: 'dg_cx5', name: 'MAZDA CX-5 2020', brand: 'MAZDA', model: 'CX-5', price: 52000, tier: 1, bodyKit: 'stock',
+    tagline: '스노우 화이트 · 패밀리 스트리트 SUV', stats: { topSpeed: 62, accel: 60, grip: 66, boost: 62 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'dg_x5', cat: 'street', cls: 'B', modelKey: 'dg_x5', name: 'BMW X5 xDrive35i', brand: 'BMW', model: 'X5 F15', price: 220000, tier: 2, bodyKit: 'stock',
+    tagline: '카본 블랙 · 럭셔리 SAV', stats: { topSpeed: 75, accel: 74, grip: 79, boost: 76 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'av_911', cat: 'street', cls: 'B', modelKey: 'av_911', name: 'PORSCHE 911 CARRERA', brand: 'PORSCHE', model: '911 CARRERA', price: 280000, tier: 2, bodyKit: 'stock',
+    tagline: '로얄 블루 · 플랫-식스 스포츠 쿠페', stats: { topSpeed: 80, accel: 79, grip: 85, boost: 80 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'blue', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'dg_mustang', cat: 'street', cls: 'B', modelKey: 'dg_mustang', name: 'FORD MUSTANG GT 2024', brand: 'FORD', model: 'MUSTANG GT S650', price: 320000, tier: 2, bodyKit: 'stock',
+    tagline: '레이스 레드 · 5.0L V8 S650 머슬카', stats: { topSpeed: 82, accel: 81, grip: 80, boost: 82 }, accent: 0x111318, decal: null,
+    defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'tr_amg_gt3', cat: 'street', cls: 'A', modelKey: 'tr_amg_gt3', name: 'MERCEDES-AMG GT3 EVO', brand: 'MERCEDES-AMG', model: 'AMG GT3 EVO', price: 760000, tier: 3, bodyKit: 'stock',
+    tagline: '실버 리버리 · V8 GT3 레이스 머신', stats: { topSpeed: 95, accel: 94, grip: 100, boost: 95 }, accent: 0x111318, decal: null,
+    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'fr_sf90', cat: 'street', cls: 'S', modelKey: 'ferrari_sf90', name: 'FERRARI SF90 SPIDER', brand: 'FERRARI', model: 'SF90 SPIDER', price: 1800000, tier: 3, bodyKit: 'stock',
+    tagline: '로쏘 코르사 · V8 하이브리드 1000마력 하이퍼카', stats: { topSpeed: 102, accel: 104, grip: 101, boost: 103 }, accent: 0x16181f, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
 ];
 
