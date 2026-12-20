@@ -2976,3 +2976,270 @@ body.stage-open .home-screen, body.stage-open .title-screen { visibility: hidden
 .overlay.shop-full .dealer-cls .clsf { padding: 3px 8px; font-size: 9.5px; }
 .overlay.shop-full .dealer-cls .clsf b { font-size: 11px; }
 .overlay.shop-full .dealer-cls .clsf em { font-size: 8.5px; }
+
+/* ============================================================================
+   v10.1 — HOME DOCK / LIVE RANK / GARAGE / SHOP / TITLE POLISH
+   ============================================================================ */
+/* ---- Home top bar: brighter, easier to read on iPad ---- */
+.home-bar .cur-chip.slim { height: 38px; padding: 0 12px 0 6px; gap: 6px; background: rgba(8, 12, 20, 0.82); border-color: rgba(255, 255, 255, 0.16); }
+.home-bar .cur-chip.slim .cc-ico { width: 23px; height: 23px; font-size: 12px; }
+.home-bar .cur-chip.slim b { font-size: 17px; }
+.home-bar .cur-chip.slim em { font-size: 9.5px; color: #b8c6da; }
+.hubb.slim { min-width: 42px; height: 38px; padding: 0 11px; font-size: 11.5px; font-weight: 800; background: rgba(8, 12, 20, 0.82); border-color: rgba(255, 255, 255, 0.16); color: #f2f7ff; }
+.ht-driver.slim { height: 38px; padding: 0 12px; background: rgba(8, 12, 20, 0.82); border-color: rgba(255, 255, 255, 0.16); }
+.ht-driver.slim b { font-size: 13px; }
+.ht-driver.slim label { font-size: 9px; color: #b6c4d9; }
+.home-wordmark { font-size: clamp(15px, 1.7vw, 19px); }
+
+/* ---- Home bottom dock: big, crisp, high-contrast buttons ---- */
+.home-dock {
+  left: calc(16px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom));
+  gap: 8px; align-items: flex-end; z-index: 5;
+}
+.dock-btn {
+  height: 60px; padding: 0 16px 0 13px; gap: 9px; border-radius: 14px;
+  background: linear-gradient(160deg, rgba(20, 28, 44, 0.94), rgba(8, 12, 20, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f4f8ff; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s, background 0.12s;
+}
+.dock-btn svg { width: 24px; height: 24px; stroke: #8fe9ff; stroke-width: 1.9; flex: none; }
+.dock-btn .db-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.05; gap: 2px; }
+.dock-btn .db-txt b { font-family: var(--font-d); font-weight: 900; font-style: italic; font-size: 17px; letter-spacing: 0.09em; color: #ffffff; }
+.dock-btn .db-txt small { font-family: var(--font-k); font-weight: 700; font-size: 10px; letter-spacing: 0.02em; color: #b9c8dd; }
+.dock-btn:hover { transform: translateY(-2px); border-color: var(--amber); background: linear-gradient(160deg, rgba(38, 32, 18, 0.95), rgba(14, 14, 12, 0.95)); }
+.dock-btn:hover svg { stroke: #ffd166; }
+.dock-btn:hover .db-txt b { color: #ffd166; }
+.dock-btn.dock-shop { border-color: rgba(255, 176, 32, 0.7); background: linear-gradient(160deg, rgba(72, 46, 10, 0.95), rgba(26, 16, 6, 0.95)); box-shadow: 0 10px 28px rgba(255, 140, 20, 0.28), inset 0 1px 0 rgba(255, 210, 130, 0.3); }
+.dock-btn.dock-shop svg { stroke: #ffd166; }
+.dock-btn.dock-shop .db-txt b { color: #ffd166; }
+.dock-btn.dock-shop .db-txt small { color: #ffe0a3; }
+.dock-btn.dock-shop:hover { background: linear-gradient(160deg, #ffb020, #ff6a1a); }
+.dock-btn.dock-shop:hover svg { stroke: #1a0e02; }
+.dock-btn.dock-shop:hover .db-txt b, .dock-btn.dock-shop:hover .db-txt small { color: #1a0e02; }
+.dock-btn.dock-garage { border-color: rgba(42, 216, 255, 0.6); background: linear-gradient(160deg, rgba(10, 44, 64, 0.95), rgba(6, 18, 30, 0.95)); box-shadow: 0 10px 28px rgba(42, 180, 255, 0.22), inset 0 1px 0 rgba(150, 230, 255, 0.26); }
+.dock-btn.dock-garage .db-txt b { color: #8fe9ff; }
+.dock-btn.dock-garage .db-txt small { color: #c2e6f5; }
+.dock-btn.dock-garage:hover { background: linear-gradient(160deg, #2ad8ff, #1b8fe8); }
+.dock-btn.dock-garage:hover svg { stroke: #04131e; }
+.dock-btn.dock-garage:hover .db-txt b, .dock-btn.dock-garage:hover .db-txt small { color: #04131e; }
+.dock-btn.dock-admin { border-color: rgba(255, 90, 90, 0.7); background: linear-gradient(160deg, rgba(70, 16, 22, 0.95), rgba(24, 8, 12, 0.95)); }
+.dock-btn.dock-admin svg { stroke: #ff8f96; }
+.dock-btn.dock-admin .db-txt b { color: #ff9aa2; }
+.dock-btn.dock-admin .db-txt small { color: #ffc9cd; }
+.dock-btn.dock-admin:hover { background: linear-gradient(160deg, #ff5a5a, #ff9a1f); }
+.dock-btn.dock-admin:hover svg { stroke: #1a0507; }
+.dock-btn.dock-admin:hover .db-txt b, .dock-btn.dock-admin:hover .db-txt small { color: #1a0507; }
+.dock-btn .mail-dot { top: -7px; right: -7px; min-width: 20px; height: 20px; font-size: 11px; }
+
+/* keep plate + CTA clear of the taller dock */
+.home-plate { bottom: calc(96px + env(safe-area-inset-bottom)); left: calc(18px + env(safe-area-inset-left)); max-width: min(44%, 480px); }
+.hero-cta { bottom: calc(96px + env(safe-area-inset-bottom)); right: calc(18px + env(safe-area-inset-right)); }
+.hp-name { font-size: clamp(24px, 3vw, 40px); }
+
+/* ---- Live ranking mini board (right side, always visible on home) ---- */
+.home-rank {
+  left: auto; right: calc(16px + env(safe-area-inset-right)); top: calc(66px + env(safe-area-inset-top));
+  width: 252px; padding: 11px 12px 10px; border-radius: 16px; z-index: 4;
+  background: linear-gradient(170deg, rgba(12, 18, 30, 0.9), rgba(6, 10, 18, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
+}
+.home-rank .hr-head { margin-bottom: 8px; }
+.home-rank .hr-live { font-size: 12px; letter-spacing: 0.16em; color: #8fe9ff; }
+.home-rank .hr-live i { width: 8px; height: 8px; }
+.home-rank .hr-more { font-size: 10.5px; padding: 4px 10px; }
+.home-rank .hr-tabs { padding: 3px; gap: 3px; margin-bottom: 7px; border-radius: 10px; }
+.home-rank .hr-tab { font-size: 11.5px; padding: 5px 0; border-radius: 8px; }
+.home-rank .hr-rows { min-height: 78px; gap: 5px; }
+.home-rank .hr-row { padding: 6px 7px; border-radius: 9px; font-size: 12px; gap: 7px; background: rgba(255, 255, 255, 0.06); }
+.home-rank .hr-pos { width: 22px; height: 22px; border-radius: 6px; font-size: 12.5px; }
+.home-rank .hr-nick { font-size: 12.5px; }
+.home-rank .hr-val { font-size: 13px; }
+.home-rank .hr-empty { margin: 16px 0; font-size: 11.5px; line-height: 1.45; }
+.home-rank .hr-me { margin-top: 7px; padding-top: 7px; font-size: 10.5px; }
+.home-rank .hr-me em { display: block; margin-top: 2px; }
+
+/* ---- Toasts: never sit on top of interactive bars ---- */
+body.dealer-open .home-toast { top: calc(98px + env(safe-area-inset-top)); bottom: auto; z-index: 70; }
+body.garage-open .home-toast { top: calc(86px + env(safe-area-inset-top)); bottom: auto; z-index: 70; }
+body.tune-open .home-toast { bottom: calc(150px + env(safe-area-inset-bottom)); top: auto; z-index: 70; }
+
+/* ---- SHOP (dealership) polish ---- */
+.overlay.shop-full .dl-spec { padding-bottom: 12px; }
+.overlay.shop-full .dl-cap {
+  display: block; width: 100%; margin: 6px 0 0; padding: 7px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--font-k); font-weight: 600; font-size: 10.5px; line-height: 1.45; color: #a9bbd4;
+  white-space: normal; overflow-wrap: anywhere; word-break: keep-all;
+}
+.overlay.shop-full .dl-cap b { color: #ffd166; font-family: var(--font-d); font-weight: 800; font-size: 12px; letter-spacing: 0.04em; }
+.overlay.shop-full .dl-name { white-space: normal; overflow-wrap: anywhere; line-height: 0.98; padding-bottom: 2px; }
+.dealer-buy { padding: 13px 30px; font-size: 16.5px; font-weight: 900; letter-spacing: 0.02em; border-width: 2px; }
+.dealer-buy.poor { background: linear-gradient(135deg, rgba(120, 24, 34, 0.95), rgba(70, 12, 20, 0.95)); border-color: rgba(255, 96, 112, 0.85); color: #ffd3d8; box-shadow: 0 10px 26px rgba(120, 0, 20, 0.35); }
+.dealer-buy.equip { background: linear-gradient(135deg, #2ad8ff, #1b7fe8); border-color: rgba(170, 240, 255, 0.85); color: #04131e; box-shadow: 0 12px 30px rgba(20, 140, 230, 0.45); text-shadow: none; }
+.dealer-buy.equipped { background: linear-gradient(135deg, rgba(20, 84, 52, 0.95), rgba(10, 46, 30, 0.95)); border-color: #38ff8a; color: #7dffb0; opacity: 1; box-shadow: 0 8px 22px rgba(20, 255, 120, 0.16); }
+.dealer-price { font-size: 22px; color: #fff; }
+.dealer-price em { color: #b8c6da; }
+.dealer-strip {
+  position: absolute; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 3; display: flex; gap: 6px; padding: 4px; max-width: min(760px, 74vw); overflow-x: auto; scrollbar-width: thin;
+  border-radius: 14px; background: rgba(6, 10, 18, 0.62); border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: auto;
+}
+.dl-card {
+  flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 132px; max-width: 168px; padding: 6px 10px 6px;
+  border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04);
+  color: #e9f1fb; cursor: pointer; text-align: left;
+}
+.dl-card:hover { border-color: rgba(42, 216, 255, 0.55); background: rgba(42, 216, 255, 0.08); }
+.dl-card.on { border-color: var(--amber); background: linear-gradient(160deg, rgba(255, 176, 32, 0.22), rgba(255, 90, 26, 0.1)); box-shadow: 0 0 0 1px rgba(255, 176, 32, 0.45) inset; }
+.dl-card .dlc-cls { font-family: var(--font-d); font-weight: 800; font-size: 10px; padding: 0 5px; border-radius: 4px; color: #06131f; background: #9fb0c6; }
+.dl-card.cls-C .dlc-cls { background: #35d6a4; }
+.dl-card.cls-B .dlc-cls { background: #2ad8ff; }
+.dl-card.cls-A .dlc-cls { background: #ffb020; }
+.dl-card.cls-S .dlc-cls { background: #ff3a5c; color: #fff; }
+.dl-card .dlc-name { font-family: var(--font-d); font-weight: 800; font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dl-card .dlc-pr { font-style: normal; font-size: 9.5px; font-weight: 700; color: #a9bbd4; letter-spacing: 0.04em; }
+.dl-card.owned .dlc-pr { color: #7dffb0; }
+
+/* ---- GARAGE (my cars showcase) ---- */
+.overlay.garage-full {
+  padding: 0; display: block; overflow: hidden; pointer-events: none;
+  background: linear-gradient(180deg, rgba(4, 7, 12, 0.88) 0%, rgba(4, 7, 12, 0.24) 20%, rgba(4, 7, 12, 0) 42%, rgba(4, 7, 12, 0.22) 60%, rgba(4, 7, 12, 0.92) 100%);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+body.garage-open .home-screen { visibility: hidden; }
+.gr-top {
+  position: absolute; top: calc(12px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right));
+  display: flex; align-items: center; gap: 12px; z-index: 4; pointer-events: none;
+}
+.gr-top > * { pointer-events: auto; }
+.gr-close { margin: 0; height: 40px; padding: 0 14px; border-radius: 11px; background: rgba(10, 14, 22, 0.86); border: 1px solid rgba(255, 255, 255, 0.16); color: #eaf2ff; font-family: var(--font-k); font-weight: 800; font-size: 13px; cursor: pointer; }
+.gr-close:hover { border-color: var(--cyan); color: #8fe9ff; }
+.gr-title { display: flex; flex-direction: column; line-height: 1.05; margin-right: auto; }
+.gr-title .gr-kicker { font-family: var(--font-d); font-weight: 900; font-style: italic; font-size: 20px; letter-spacing: 0.12em; color: #fff; }
+.gr-title b { font-family: var(--font-k); font-weight: 700; font-size: 11px; color: #8fe9ff; letter-spacing: 0.04em; }
+.gr-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 13px; background: rgba(10, 14, 22, 0.86); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.gtab { padding: 7px 16px; border-radius: 9px; border: none; background: transparent; color: #a9b8cd; font-family: var(--font-d); font-weight: 800; font-size: 14px; letter-spacing: 0.1em; cursor: pointer; }
+.gtab:hover:not(.on) { color: #8fe9ff; }
+.gtab.on { background: linear-gradient(135deg, #2ad8ff, #1b7fe8); color: #03121d; }
+.gr-right { display: flex; align-items: center; gap: 6px; }
+.gr-spec { position: absolute; left: calc(18px + env(safe-area-inset-left)); top: calc(74px + env(safe-area-inset-top)); width: min(296px, 29vw); z-index: 3; pointer-events: auto; text-align: left; }
+.gr-brand { display: inline-block; margin-top: 2px; font-family: var(--font-d); font-weight: 800; font-size: 13px; letter-spacing: 0.24em; color: var(--amber); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
+.gr-name { margin: 1px 0 3px; font-family: var(--font-d); font-style: italic; font-weight: 900; font-size: clamp(24px, 2.6vw, 36px); line-height: 0.96; color: #fff; text-shadow: 0 4px 22px rgba(0, 0, 0, 0.65); white-space: normal; overflow-wrap: anywhere; }
+.gr-spec .dl-tag { margin: 3px 0 9px; }
+.dl-locked { font-family: var(--font-k); font-weight: 800; font-size: 10px; color: #ffc078; border: 1px solid rgba(255, 176, 32, 0.5); padding: 1px 7px; border-radius: 999px; }
+.gr-dock {
+  position: absolute; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 4;
+  display: flex; flex-direction: column; gap: 8px; padding: 0 calc(18px + env(safe-area-inset-right)) 0 calc(18px + env(safe-area-inset-left));
+  pointer-events: none;
+}
+.gr-dock > * { pointer-events: auto; }
+.gr-cta { display: flex; justify-content: flex-end; gap: 8px; }
+.gr-act {
+  height: 46px; padding: 0 22px; border-radius: 13px; border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(12, 17, 27, 0.92); color: #eaf2ff; font-family: var(--font-k); font-weight: 800; font-size: 14.5px; letter-spacing: 0.01em; cursor: pointer;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45); transition: transform 0.1s, filter 0.1s;
+}
+.gr-act:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.12); }
+.gr-act:disabled { opacity: 0.6; cursor: default; }
+.gr-act.primary { background: linear-gradient(135deg, #ffc23a, #ff8a1a 55%, #ff5a1a); border-color: rgba(255, 220, 160, 0.7); color: #1a0e02; }
+.gr-act.accent { background: linear-gradient(135deg, #2ad8ff, #1b7fe8); border-color: rgba(170, 240, 255, 0.75); color: #03121d; }
+.gr-act.equipped { background: linear-gradient(135deg, rgba(20, 84, 52, 0.95), rgba(10, 46, 30, 0.95)); border-color: #38ff8a; color: #7dffb0; opacity: 1; }
+.gr-act.poor { background: linear-gradient(135deg, rgba(120, 24, 34, 0.95), rgba(70, 12, 20, 0.95)); border-color: rgba(255, 96, 112, 0.8); color: #ffd3d8; }
+#garageTune:disabled, #garageShop { background: rgba(12, 17, 27, 0.92); }
+.gr-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: thin; }
+.gr-card {
+  flex: none; width: 164px; display: flex; flex-direction: column; gap: 4px; padding: 9px 11px 8px; border-radius: 13px;
+  background: linear-gradient(165deg, rgba(16, 23, 37, 0.94), rgba(7, 10, 18, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.13); color: #eaf2ff; cursor: pointer; text-align: left;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); transition: transform 0.1s, border-color 0.1s;
+}
+.gr-card:hover { transform: translateY(-2px); border-color: rgba(42, 216, 255, 0.6); }
+.gr-card.on { border-color: var(--amber); background: linear-gradient(165deg, rgba(255, 176, 32, 0.24), rgba(40, 20, 6, 0.94)); box-shadow: 0 0 0 1px rgba(255, 176, 32, 0.5) inset, 0 10px 24px rgba(0, 0, 0, 0.45); }
+.gr-card.locked { opacity: 0.72; }
+.grc-top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.grc-cls { font-family: var(--font-d); font-weight: 800; font-size: 10px; padding: 0 5px; border-radius: 4px; background: #9fb0c6; color: #06131f; }
+.gr-card.cls-C .grc-cls { background: #35d6a4; }
+.gr-card.cls-B .grc-cls { background: #2ad8ff; }
+.gr-card.cls-A .grc-cls { background: #ffb020; }
+.gr-card.cls-S .grc-cls { background: #ff3a5c; color: #fff; }
+.grc-top em { font-style: normal; font-family: var(--font-k); font-weight: 700; font-size: 9.5px; color: #9fb0c8; }
+.gr-card.owned .grc-top em { color: #7dffb0; }
+.grc-name { font-family: var(--font-d); font-weight: 800; font-size: 13px; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.grc-foot { display: flex; justify-content: space-between; width: 100%; font-family: var(--font-d); font-weight: 700; font-size: 11px; color: #a9bbd4; }
+.grc-foot span:last-child { color: #ffd166; }
+
+/* ---- compact mobile landscape (844x390) ---- */
+@media (max-height: 480px) {
+  .home-bar .cur-chip.slim { height: 30px; padding: 0 8px 0 4px; }
+  .home-bar .cur-chip.slim .cc-ico { width: 18px; height: 18px; font-size: 10px; }
+  .home-bar .cur-chip.slim b { font-size: 13px; }
+  .hubb.slim { height: 30px; min-width: 34px; font-size: 10px; padding: 0 8px; }
+  .ht-driver.slim { height: 30px; padding: 0 8px; }
+  .ht-driver.slim b { font-size: 11px; }
+  .home-dock { left: calc(8px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); gap: 5px; }
+  .dock-btn { height: 44px; padding: 0 10px 0 8px; gap: 6px; border-radius: 11px; }
+  .dock-btn svg { width: 17px; height: 17px; }
+  .dock-btn .db-txt b { font-size: 12.5px; letter-spacing: 0.05em; }
+  .dock-btn .db-txt small { font-size: 8px; }
+  .home-plate { bottom: calc(58px + env(safe-area-inset-bottom)); left: calc(10px + env(safe-area-inset-left)); max-width: 40%; }
+  .hero-cta { bottom: calc(58px + env(safe-area-inset-bottom)); right: calc(10px + env(safe-area-inset-right)); }
+  .hero-play { height: 46px; padding: 0 18px 0 14px; }
+  .hero-play .hpl-k { font-size: 19px; }
+  .hero-multi { height: 46px; padding: 0 10px; font-size: 11px; }
+  .hp-name { font-size: 21px; }
+  .home-rank { top: calc(42px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: 178px; padding: 6px 7px 5px; border-radius: 12px; }
+  .home-rank .hr-head { margin-bottom: 4px; }
+  .home-rank .hr-live { font-size: 9px; letter-spacing: 0.12em; }
+  .home-rank .hr-live i { width: 6px; height: 6px; }
+  .home-rank .hr-more { font-size: 8px; padding: 2px 6px; }
+  .home-rank .hr-tabs { padding: 1px; margin-bottom: 4px; }
+  .home-rank .hr-tab { font-size: 8.5px; padding: 3px 0; }
+  .home-rank .hr-rows { min-height: 44px; gap: 2px; }
+  .home-rank .hr-row { padding: 3px 4px; font-size: 9.5px; gap: 4px; border-radius: 6px; }
+  .home-rank .hr-pos { width: 15px; height: 15px; font-size: 9px; }
+  .home-rank .hr-nick { font-size: 9.5px; }
+  .home-rank .hr-val { font-size: 10px; }
+  .home-rank .hr-empty { margin: 8px 0; font-size: 9px; }
+  .home-rank .hr-me { margin-top: 4px; padding-top: 4px; font-size: 8px; }
+
+  body.dealer-open .home-toast { top: calc(78px + env(safe-area-inset-top)); }
+  body.garage-open .home-toast { top: calc(52px + env(safe-area-inset-top)); }
+  body.tune-open .home-toast { bottom: calc(112px + env(safe-area-inset-bottom)); }
+
+  .dealer-strip { bottom: calc(64px + env(safe-area-inset-bottom)); max-width: 78vw; }
+  .dl-card { min-width: 106px; padding: 4px 7px; }
+  .dl-card .dlc-name { font-size: 10.5px; }
+  .dl-card .dlc-pr { font-size: 8px; }
+
+  .gr-top { top: calc(5px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); gap: 6px; }
+  .gr-close { height: 30px; padding: 0 9px; font-size: 11px; border-radius: 9px; }
+  .gr-title .gr-kicker { font-size: 14px; }
+  .gr-title b { font-size: 9px; }
+  .gr-tabs { padding: 2px; border-radius: 10px; }
+  .gtab { padding: 4px 10px; font-size: 11px; border-radius: 7px; }
+  .gr-spec { left: calc(8px + env(safe-area-inset-left)); top: calc(42px + env(safe-area-inset-top)); width: 184px; }
+  .gr-brand { font-size: 10px; }
+  .gr-name { font-size: 19px; }
+  .gr-spec .dl-tag { font-size: 9px; margin: 2px 0 5px; }
+  .gr-dock { bottom: calc(5px + env(safe-area-inset-bottom)); gap: 4px; padding: 0 calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left)); }
+  .gr-act { height: 36px; padding: 0 13px; font-size: 11.5px; border-radius: 10px; }
+  .gr-card { width: 132px; padding: 6px 8px; border-radius: 10px; }
+  .grc-name { font-size: 11px; }
+  .grc-foot { font-size: 9.5px; }
+}
+
+/* v10.1 shop fixes: arrows clear of the spec panel, selector strip above the buy bar */
+.overlay.shop-full .dealer-arrow.prev { left: calc(324px + env(safe-area-inset-left)); }
+.overlay.shop-full .dealer-arrow.next { right: calc(18px + env(safe-area-inset-right)); }
+.overlay.shop-full .dealer-strip { bottom: calc(116px + env(safe-area-inset-bottom)); }
+@media (max-height: 480px) {
+  .overlay.shop-full .dealer-arrow.prev { left: calc(200px + env(safe-area-inset-left)); }
+  .overlay.shop-full .dealer-strip { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 480px) {
+  .home-rank { top: calc(50px + env(safe-area-inset-top)); }
+}

@@ -6,10 +6,11 @@
 //   1. Never PUT before the server GET has completed (stateSynced flag).
 //   2. Every save is conditional: X-Firebase-ETag: true + If-Match: <etag>. HTTP 412 => re-read server, adopt newer.
 //   3. Only dirty data is flushed on pagehide / visibilitychange (keepalive, If-Match).
-import * as garage from './garage.js?v=9';
+import * as garage from './garage.js?v=11';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const SESS_KEY = 'apex.session.v1';
+const SYNC_MARK_KEY = 'apex.syncmark.v1';   // { id, localUpdatedAt } — last local save stamp known to be on the server
 const enc = encodeURIComponent;
 const url = (path) => BASE + path + '.json';
 
@@ -106,6 +107,15 @@ function setAuth(a) {
 function readSession() {
   try { const s = JSON.parse(localStorage.getItem(SESS_KEY) || 'null'); return s && s.id ? s : null; } catch (e) { return null; }
 }
+function readSyncMark() {
+  try { const s = JSON.parse(localStorage.getItem(SYNC_MARK_KEY) || 'null'); return s && s.id ? s : null; } catch (e) { return null; }
+}
+function writeSyncMark(id) {
+  try {
+    const g = garage.getState();
+    localStorage.setItem(SYNC_MARK_KEY, JSON.stringify({ id, at: Number((g && g.updatedAt) || Date.now()) }));
+  } catch (e) {}
+}
 
 // ---- cloud save operations ------------------------------------------------
 function markDirty() {
@@ -150,6 +160,7 @@ export async function pushNow(immediate) {
       const r = await putWithEtag(`/users/${enc(id)}/garage`, g, etagGarage);
       if (r.etag) etagGarage = r.etag;
       else await refreshEtag('garage');
+      writeSyncMark(id);
       lastSyncAt = Date.now();
       lastError = '';
       if (status !== 'synced') status = 'synced';
@@ -164,10 +175,12 @@ export async function pushNow(immediate) {
         if (!srv || Math.abs(srvStamp - mine) < 5) {
           const r2 = await putWithEtag(`/users/${enc(id)}/garage`, g, etagGarage);
           if (r2.etag) etagGarage = r2.etag;
+          writeSyncMark(id);
           lastSyncAt = Date.now();
         } else if (srvStamp < mine) {
           const r2 = await putWithEtag(`/users/${enc(id)}/garage`, g, etagGarage);
           if (r2.etag) etagGarage = r2.etag;
+          writeSyncMark(id);
           lastSyncAt = Date.now();
         } else {
           // server is newer -> adopt it
@@ -233,6 +246,14 @@ async function publishLeaderboard() {
   } catch (e) {}
 }
 
+// Immediate save (purchase / equip / tune): push to the cloud right away instead of waiting for the debounce.
+export function saveNow() {
+  if (!auth || !synced) return Promise.resolve(getState());
+  dirty = true;
+  clearTimeout(pushTimer);
+  return pushNow(true).then(() => getState()).catch(() => getState());
+}
+
 // Public leaderboard fetch (no auth): returns [{ id, nick, lap, total, rank, score, updatedAt }]
 export async function listLeaderboard(mode) {
   if (!['drift', 'f1', 'street'].includes(mode)) return [];
@@ -274,6 +295,15 @@ function adoptServerData(garageMeta, recordsMeta) {
   } finally { applying = false; }
 }
 
+function updateLocalGarageStamp(srv, localStamp) {
+  // local is newer than the server copy: bump the local updatedAt so the conditional PUT wins cleanly
+  try {
+    const g = garage.getState();
+    if (g) g.updatedAt = Math.max(localStamp, (Number(srv && srv.updatedAt) || 0) + 1, Date.now());
+    return true;
+  } catch (e) { return false; }
+}
+
 async function loadAndApply(id, rec, opts = {}) {
   const [gm, rm] = await Promise.all([
     getWithEtag(`/users/${enc(id)}/garage`),
@@ -283,14 +313,32 @@ async function loadAndApply(id, rec, opts = {}) {
   const rdata = rm.data && typeof rm.data === 'object' ? rm.data : null;
   etagGarage = gm.etag || null;
   etagRecords = rm.etag || null;
-  if (gdata) adoptServerData({ data: gdata }, { data: rdata });
+  const localStamp = (garage.getState() && Number(garage.getState().updatedAt)) || 0;
+  const mark = readSyncMark();
+  const srvStamp = gdata ? (Number(gdata.updatedAt) || 0) : 0;
+  // v10.1: never let a stale cloud copy wipe local progress made while offline (e.g. a car bought offline).
+  // If this device already synced this account and the local save changed afterwards, keep local and push it.
+  const unsyncedLocal = !!(gdata && mark && mark.id === id && localStamp > (Number(mark.at) || 0) + 500 && localStamp > srvStamp);
+  if (gdata && !unsyncedLocal) adoptServerData({ data: gdata }, { data: rdata });
   else if (rdata) adoptServerData(null, { data: rdata });
   setAuth({ id, nick: rec.nick || rec.id || id, created: rec.created || 0 });
   synced = true; dirty = false; recordsDirty = false;
   status = 'synced'; lastError = ''; lastSyncAt = Date.now();
   publishLeaderboard().catch(() => {});
-  if (!gdata) { await pushNow(); }
-  else notify();
+  if (!gdata || unsyncedLocal) {
+    // signup / first save / offline progress: push local state, adopting the current server etag first
+    if (unsyncedLocal) {
+      try {
+        const f = await getWithEtag(`/users/${enc(id)}/garage`);
+        etagGarage = f.etag || etagGarage;
+        if (gdata && updateLocalGarageStamp(gdata, localStamp)) { /* keep local */ }
+      } catch (e) {}
+    }
+    await pushNow();
+  } else {
+    writeSyncMark(id);
+    notify();
+  }
 }
 
 // ---- auth -----------------------------------------------------------------
@@ -322,6 +370,7 @@ export async function signup(idRaw, pw, nickRaw) {
   } catch (e) {}
   setAuth({ id, nick, created: now });
   synced = true; status = 'synced'; dirty = false; recordsDirty = false; lastError = ''; lastSyncAt = Date.now();
+  writeSyncMark(id);
   notify();
   return getState();
 }

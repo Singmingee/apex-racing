@@ -1,7 +1,7 @@
 // APEX RACING v10 — full-screen Season / Stage Select with D→S class requirements + class-only events
 // 3 categories × 6 stages (4 rules) + 5 CLASS-ONLY events. Stage cards show real map preview thumbnails.
-import * as garage from './garage.js?v=10';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=10';
+import * as garage from './garage.js?v=11';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=11';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {

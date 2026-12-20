@@ -1,7 +1,7 @@
 // APEX RACING — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 24 cars (DRIFT / STREET / F1 × 8), performance tuning and cosmetics.
-import { clamp } from './util.js?v=9';
-import { MODEL_DB } from './modeldb.js?v=10';
+import { clamp } from './util.js?v=11';
+import { MODEL_DB } from './modeldb.js?v=11';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 3;
@@ -16,10 +16,10 @@ export const START_GEM = 50;
 export const CLASS_ORDER = ['D', 'C', 'B', 'A', 'S'];
 export const CLASS_INFO = {
   D: { id: 'D', label: 'CLASS D', ko: '입문', color: '#9fb0c6', priceMin: 0, priceMax: 25000 },
-  C: { id: 'C', label: 'CLASS C', ko: '스포츠', color: '#35d6a4', priceMin: 30000, priceMax: 90000 },
-  B: { id: 'B', label: 'CLASS B', ko: '퍼포먼스', color: '#2ad8ff', priceMin: 120000, priceMax: 300000 },
-  A: { id: 'A', label: 'CLASS A', ko: '슈퍼카', color: '#ffb020', priceMin: 400000, priceMax: 950000 },
-  S: { id: 'S', label: 'CLASS S', ko: '하이퍼 · 컨셉', color: '#ff3a5c', priceMin: 1200000, priceMax: 3500000 },
+  C: { id: 'C', label: 'CLASS C', ko: '스포츠', color: '#35d6a4', priceMin: 40000, priceMax: 90000 },
+  B: { id: 'B', label: 'CLASS B', ko: '퍼포먼스', color: '#2ad8ff', priceMin: 140000, priceMax: 350000 },
+  A: { id: 'A', label: 'CLASS A', ko: '슈퍼카', color: '#ffb020', priceMin: 500000, priceMax: 800000 },
+  S: { id: 'S', label: 'CLASS S', ko: '하이퍼 · 컨셉', color: '#ff3a5c', priceMin: 1500000, priceMax: 2100000 },
 };
 export const CLASS_CAP = { D: 400, C: 490, B: 580, A: 665, S: 780 };
 export const CLASS_GAIN = { D: 0.55, C: 0.65, B: 0.75, A: 0.85, S: 1.0 };
@@ -112,174 +112,112 @@ export const NEON_ORDER = ['none', 'cyan', 'amber', 'red', 'purple'];
 // price ladder: D 0~2.2만 · C 3.4~8.8만 · B 13~30만 · A 62~86만 · S 160~280만 CR
 // ---------------------------------------------------------------------------
 export const CARS = [
-  // ---------------- CLASS D (입문 · 0 ~ 22,000 CR) ----------------
+  // v10.1 — curated real .glb line-up (21 vehicles after quality audit), CLASS D -> S with strict PR bands.
+  // ids/modelKeys unchanged so existing saves & cloud data keep working.
   {
-    id: 'zj_bluehour', cat: 'drift', cls: 'D', modelKey: 'zj_bluehour', name: 'APEX BLUEHOUR', brand: 'APEX', model: 'BLUEHOUR', price: 0, tier: 0, bodyKit: 'stock',
-    tagline: '시안 틸 · 입문 드리프트 쿠페', stats: { topSpeed: 50, accel: 48, grip: 54, boost: 49 }, accent: 0x101318, decal: null,
-    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
+    id: 'rh_dmc', cat: 'drift', cls: 'D', modelKey: 'rh_dmc', name: 'DELOREAN DMC-12', brand: 'DELOREAN', model: 'DMC-12', price: 0, tier: 0, bodyKit: 'stock',
+    tagline: '브러시드 스틸 · 80s 클래식 쿠페 입문 드리프트', stats: { topSpeed: 50, accel: 48, grip: 54, boost: 50 }, accent: 0x11141c, decal: null,
+    defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'zj_quickstep', cat: 'street', cls: 'D', modelKey: 'zj_quickstep', name: 'APEX 07 GT', brand: 'APEX', model: '07 GT', price: 0, tier: 0, bodyKit: 'stock',
-    tagline: '선셋 오렌지 · 균형형 입문 스트리트 GT', stats: { topSpeed: 51, accel: 49, grip: 53, boost: 48 }, accent: 0x0e1420, decal: null,
-    defaults: { body: 'orange', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
+    id: 'tr_gt', cat: 'street', cls: 'D', modelKey: 'tr_gt', name: 'APEX SPORT COUPE', brand: 'APEX', model: 'SPORT COUPE', price: 0, tier: 0, bodyKit: 'stock',
+    tagline: '스칼렛 레드 · 균형형 입문 스트리트 쿠페', stats: { topSpeed: 51, accel: 49, grip: 55, boost: 51 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'rm_f1', cat: 'f1', cls: 'D', modelKey: 'rm_f1', name: 'APX-01 ROOKIE', brand: 'APX', model: '01 ROOKIE', price: 0, tier: 0, bodyKit: 'stock',
-    tagline: '스칼렛 레드 · 입문 오픈휠', stats: { topSpeed: 52, accel: 51, grip: 56, boost: 50 }, accent: 0xf2f4f8, decal: null,
+    id: 'rm_f1', cat: 'f1', cls: 'D', modelKey: 'rm_f1', name: 'APEX F1 2022', brand: 'APEX', model: 'F1 2022', price: 0, tier: 0, bodyKit: 'stock',
+    tagline: '스칼렛 레드 · 입문 오픈휠 그랑프리', stats: { topSpeed: 53, accel: 52, grip: 57, boost: 52 }, accent: 0xf2f4f8, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'single', neon: 'none' },
   },
   {
-    id: 'tr_gt', cat: 'street', cls: 'D', modelKey: 'tr_gt', name: 'TARMAC GT', brand: 'TARMAC', model: 'GT', price: 8000, tier: 1, bodyKit: 'stock',
-    tagline: '스칼렛 레드 · 오픈톱 스포츠 쿠페', stats: { topSpeed: 54, accel: 52, grip: 57, boost: 51 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: '6spoke', exhaust: 'twin', neon: 'none' },
-  },
-  {
-    id: 'zj_skipjack', cat: 'drift', cls: 'D', modelKey: 'zj_skipjack', name: 'APEX SKIPJACK', brand: 'APEX', model: 'SKIPJACK', price: 12000, tier: 1, bodyKit: 'stock',
-    tagline: '로얄 블루 · 경량 컴팩트 해치 드리프트', stats: { topSpeed: 55, accel: 53, grip: 59, boost: 53 }, accent: 0x101318, decal: null,
-    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
-  },
-  {
-    id: 'rh_boxer', cat: 'drift', cls: 'D', modelKey: 'rh_boxer', name: 'KURO BOXER WRX', brand: 'KURO', model: 'BOXER WRX', price: 22000, tier: 1, bodyKit: 'stock',
-    tagline: '로얄 블루 · 박서 터보 AWD 드리프트', stats: { topSpeed: 56, accel: 54, grip: 60, boost: 55 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'blue', wheelColor: 'gold', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
-  },
-
-  // ---------------- CLASS C (스포츠 · 34,000 ~ 88,000 CR) ----------------
-  {
-    id: 'rh_beetle', cat: 'drift', cls: 'C', modelKey: 'rh_beetle', name: 'RETRO BEETLE R', brand: 'RETRO', model: 'BEETLE R', price: 34000, tier: 1, bodyKit: 'stock',
-    tagline: '펄 화이트 · 클래식 리어엔진 드리프트', stats: { topSpeed: 63, accel: 61, grip: 67, boost: 62 }, accent: 0x14161b, decal: null,
+    id: 'rh_xke', cat: 'drift', cls: 'D', modelKey: 'rh_xke', name: 'JAGUAR XKE 1962', brand: 'JAGUAR', model: 'XKE 1962', price: 14000, tier: 1, bodyKit: 'stock',
+    tagline: '펄 화이트 · 60년대 클래식 GT 드리프트', stats: { topSpeed: 55, accel: 53, grip: 59, boost: 54 }, accent: 0x14161b, decal: null,
     defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'rh_dmc', cat: 'drift', cls: 'C', modelKey: 'rh_dmc', name: 'GULL DMC-12', brand: 'GULL', model: 'DMC-12', price: 42000, tier: 1, bodyKit: 'stock',
-    tagline: '브러시드 스틸 · 각진 클래식 쿠페', stats: { topSpeed: 64, accel: 62, grip: 68, boost: 63 }, accent: 0x11141c, decal: null,
-    defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'twin', neon: 'cyan' },
+    id: 'rh_boxer', cat: 'drift', cls: 'D', modelKey: 'rh_boxer', name: 'SUBARU IMPREZA WRX STI', brand: 'SUBARU', model: 'IMPREZA WRX STI', price: 22000, tier: 1, bodyKit: 'stock',
+    tagline: '로얄 블루 · 박서 터보 AWD 드리프트', stats: { topSpeed: 57, accel: 55, grip: 61, boost: 56 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'blue', wheelColor: 'gold', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_v8_69', cat: 'street', cls: 'C', modelKey: 'tr_v8_69', name: 'TARMAC V8 69', brand: 'TARMAC', model: 'V8 69', price: 48000, tier: 1, bodyKit: 'stock',
-    tagline: '크림슨 · V8 머슬카', stats: { topSpeed: 66, accel: 65, grip: 68, boost: 66 }, accent: 0xf2f4f8, decal: null,
+    id: 'rh_bulldog', cat: 'drift', cls: 'C', modelKey: 'rh_bulldog', name: 'APEX CLASSIC V8 SEDAN', brand: 'APEX', model: 'CLASSIC V8 SEDAN', price: 44000, tier: 1, bodyKit: 'stock',
+    tagline: '플레임 리버리 · 롱휠베이스 V8 드리프트', stats: { topSpeed: 62, accel: 60, grip: 66, boost: 62 }, accent: 0xe79527, decal: null,
+    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'tr_v8_69', cat: 'street', cls: 'C', modelKey: 'tr_v8_69', name: "APEX V8 '69 MUSCLE", brand: 'APEX', model: "V8 '69 MUSCLE", price: 56000, tier: 1, bodyKit: 'stock',
+    tagline: '크림슨 · 69년식 V8 머슬카', stats: { topSpeed: 64, accel: 63, grip: 68, boost: 64 }, accent: 0xf2f4f8, decal: null,
     defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'zj_broadside', cat: 'drift', cls: 'C', modelKey: 'zj_broadside', name: 'APEX BROADSIDE', brand: 'APEX', model: 'BROADSIDE', price: 52000, tier: 2, bodyKit: 'wide',
-    tagline: '앰버 골드 · 롱휠베이스 드리프트 머신', stats: { topSpeed: 67, accel: 64, grip: 70, boost: 65 }, accent: 0x101318, decal: null,
-    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: '6spoke', exhaust: 'quad', neon: 'amber' },
+    id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'APEX E-GT ELECTRIC', brand: 'APEX', model: 'E-GT ELECTRIC', price: 78000, tier: 2, bodyKit: 'stock',
+    tagline: '딥 틸 · 일렉트릭 그랜드 투어러', stats: { topSpeed: 67, accel: 66, grip: 72, boost: 67 }, accent: 0x2ad8ff, decal: null,
+    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'single', neon: 'none' },
   },
   {
-    id: 'zj_windshift', cat: 'drift', cls: 'C', modelKey: 'zj_windshift', name: 'APEX WINDSHIFT', brand: 'APEX', model: 'WINDSHIFT', price: 66000, tier: 2, bodyKit: 'wide',
-    tagline: '에메랄드 · 경량 슬릭 드리프트 쿠페', stats: { topSpeed: 68, accel: 67, grip: 73, boost: 68 }, accent: 0x0f1512, decal: null,
-    defaults: { body: 'emerald', wheelColor: 'gold', spoiler: 'none', wheelStyle: '7spoke', exhaust: 'quad', neon: 'cyan' },
+    id: 'cc_rally', cat: 'street', cls: 'B', modelKey: 'cc_rally', name: 'CONCEPT RALLY-RAID', brand: 'CONCEPT', model: 'RALLY-RAID', price: 150000, tier: 2, bodyKit: 'stock',
+    tagline: '그래파이트 · 올터레인 랠리 레이드', stats: { topSpeed: 75, accel: 73, grip: 79, boost: 75 }, accent: 0xffb020, decal: null,
+    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'dg_q50', cat: 'street', cls: 'C', modelKey: 'dg_q50', name: 'VELO Q50 RS', brand: 'VELO', model: 'Q50 RS', price: 70000, tier: 2, bodyKit: 'stock',
-    tagline: '스칼렛 레드 · 트윈터보 스포츠 세단', stats: { topSpeed: 68, accel: 66, grip: 72, boost: 67 }, accent: 0x111318, decal: null,
-    defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: '10spoke', exhaust: 'quad', neon: 'none' },
+    id: 'dg_gt43', cat: 'street', cls: 'B', modelKey: 'dg_gt43', name: 'MERCEDES-AMG GT 43 4-DOOR', brand: 'MERCEDES-AMG', model: 'GT 43 4-DOOR', price: 240000, tier: 2, bodyKit: 'stock',
+    tagline: '건메탈 실버 · 4도어 그랜드 투어러', stats: { topSpeed: 79, accel: 77, grip: 84, boost: 79 }, accent: 0x111318, decal: null,
+    defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'zj_longnote', cat: 'drift', cls: 'C', modelKey: 'zj_longnote', name: 'APEX LONGNOTE', brand: 'APEX', model: 'LONGNOTE', price: 76000, tier: 2, bodyKit: 'wide',
-    tagline: '바이올렛 · 오픈톱 와이드 드리프트', stats: { topSpeed: 68, accel: 67, grip: 73, boost: 68 }, accent: 0x101318, decal: null,
-    defaults: { body: 'violet', wheelColor: 'bronze', spoiler: 'none', wheelStyle: 'turbine', exhaust: 'quad', neon: 'purple' },
+    id: 'tr_lmdh', cat: 'f1', cls: 'B', modelKey: 'tr_lmdh', name: 'APEX LMDH ENDURANCE', brand: 'APEX', model: 'LMDH ENDURANCE', price: 320000, tier: 2, bodyKit: 'stock',
+    tagline: '펄 화이트 · 르망 스타일 LMDh 프로토타입', stats: { topSpeed: 82, accel: 80, grip: 87, boost: 82 }, accent: 0x0095a6, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'single', neon: 'none' },
   },
   {
-    id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'TARMAC E-GT', brand: 'TARMAC', model: 'E-GT', price: 84000, tier: 2, bodyKit: 'stock',
-    tagline: '딥 틸 · 일렉트릭 그랜드 투어러', stats: { topSpeed: 68, accel: 68, grip: 73, boost: 69 }, accent: 0x2ad8ff, decal: null,
-    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'aerodisc', exhaust: 'single', neon: 'cyan' },
+    id: 'cc_wedge', cat: 'street', cls: 'A', modelKey: 'cc_wedge', name: "CONCEPT WEDGE '80s", brand: 'CONCEPT', model: "WEDGE '80s", price: 520000, tier: 3, bodyKit: 'stock',
+    tagline: '그래파이트 · 80s 웨지 스타일 슈퍼카', stats: { topSpeed: 89, accel: 87, grip: 93, boost: 89 }, accent: 0xffb020, decal: null,
+    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'rh_xke', cat: 'drift', cls: 'C', modelKey: 'rh_xke', name: 'CLASSIC XKE', brand: 'CLASSIC', model: 'XKE', price: 88000, tier: 2, bodyKit: 'stock',
-    tagline: '펄 화이트 · 60년대 클래식 GT 드리프트', stats: { topSpeed: 68, accel: 66, grip: 70, boost: 66 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'twin', neon: 'none' },
-  },
-
-  // ---------------- CLASS B (퍼포먼스 · 130,000 ~ 300,000 CR) ----------------
-  {
-    id: 'cc_rally', cat: 'street', cls: 'B', modelKey: 'cc_rally', name: 'CONCEPT RALLY-RAID', brand: 'CONCEPT', model: 'RALLY-RAID', price: 130000, tier: 2, bodyKit: 'wide',
-    tagline: '그래파이트 · 올터레인 랠리 레이드', stats: { topSpeed: 76, accel: 74, grip: 80, boost: 75 }, accent: 0xffb020, decal: null,
-    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'amber' },
+    id: 'rh_chiron', cat: 'street', cls: 'A', modelKey: 'rh_chiron', name: 'BUGATTI CHIRON', brand: 'BUGATTI', model: 'CHIRON', price: 580000, tier: 3, bodyKit: 'stock',
+    tagline: '투톤 블루 · W16 하이퍼 GT', stats: { topSpeed: 91, accel: 89, grip: 95, boost: 90 }, accent: 0x0d1d3c, decal: null,
+    defaults: { body: 'blue', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'rh_knight', cat: 'drift', cls: 'B', modelKey: 'rh_knight', name: 'KNIGHT TURBO', brand: 'KNIGHT', model: 'TURBO', price: 150000, tier: 2, bodyKit: 'wide',
-    tagline: '옵시디언 블랙 · 나이트 드리프트 쿠페', stats: { topSpeed: 78, accel: 76, grip: 82, boost: 77 }, accent: 0xd81f2a, decal: null,
-    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'yspoke', exhaust: 'quad', neon: 'red' },
+    id: 'rh_p1', cat: 'street', cls: 'A', modelKey: 'rh_p1', name: 'MCLAREN P1', brand: 'MCLAREN', model: 'P1', price: 620000, tier: 3, bodyKit: 'stock',
+    tagline: '펄 화이트 · 하이브리드 하이퍼카', stats: { topSpeed: 92, accel: 90, grip: 96, boost: 91 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'fr_458', cat: 'street', cls: 'B', modelKey: 'fr_458', name: 'ROSSO 458', brand: 'ROSSO', model: '458', price: 190000, tier: 2, bodyKit: 'stock',
-    tagline: '로쏘 코르사 · 미드십 V8 스포츠카', stats: { topSpeed: 80, accel: 78, grip: 83, boost: 79 }, accent: 0xfce700, decal: null,
+    id: 'fr_458', cat: 'street', cls: 'A', modelKey: 'fr_458', name: 'FERRARI 458 ITALIA', brand: 'FERRARI', model: '458 ITALIA', price: 680000, tier: 3, bodyKit: 'stock',
+    tagline: '로쏘 코르사 · 미드십 V8 스포츠카', stats: { topSpeed: 93, accel: 92, grip: 97, boost: 92 }, accent: 0xfce700, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'rh_bulldog', cat: 'drift', cls: 'B', modelKey: 'rh_bulldog', name: 'BULLDOG V8', brand: 'BULLDOG', model: 'V8', price: 220000, tier: 2, bodyKit: 'wide',
-    tagline: '플레임 리버리 · 롱휠베이스 V8 드리프트', stats: { topSpeed: 81, accel: 77, grip: 82, boost: 80 }, accent: 0xe79527, decal: null,
-    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: 'deepdish', exhaust: 'quad', neon: 'amber' },
+    id: 'tr_296gt3', cat: 'street', cls: 'A', modelKey: 'tr_296gt3', name: 'FERRARI 296 GT3', brand: 'FERRARI', model: '296 GT3', price: 720000, tier: 3, bodyKit: 'stock',
+    tagline: '로쏘 코르사 · GT3 트랙 머신', stats: { topSpeed: 95, accel: 94, grip: 99, boost: 94 }, accent: 0xf2f4f8, decal: null,
+    defaults: { body: 'red', wheelColor: 'gold', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_vxr12', cat: 'street', cls: 'B', modelKey: 'tr_vxr12', name: 'TARMAC VXR-12', brand: 'TARMAC', model: 'VXR-12', price: 250000, tier: 3, bodyKit: 'hyper',
-    tagline: '선셋 오렌지 · 미드엔진 V12 슈퍼카', stats: { topSpeed: 81, accel: 79, grip: 84, boost: 80 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'turbine', exhaust: 'quad', neon: 'orange' },
+    id: 'tr_911gt3', cat: 'street', cls: 'A', modelKey: 'tr_911gt3', name: 'PORSCHE 911 GT3 RS', brand: 'PORSCHE', model: '911 GT3 RS', price: 780000, tier: 3, bodyKit: 'stock',
+    tagline: '레이싱 옐로우 · 트랙 포커스 GT3 RS', stats: { topSpeed: 97, accel: 96, grip: 101, boost: 96 }, accent: 0x1d2227, decal: null,
+    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_f1_2025', cat: 'f1', cls: 'B', modelKey: 'tr_f1_2025', name: 'LC-25 GRAND PRIX', brand: 'LC', model: '25 GP', price: 270000, tier: 2, bodyKit: 'stock',
-    tagline: '스카이 블루 · 2025 그랑프리 프로토타입', stats: { topSpeed: 82, accel: 80, grip: 86, boost: 81 }, accent: 0xf9d300, decal: null,
+    id: 'cc_hypercar', cat: 'street', cls: 'S', modelKey: 'cc_hypercar', name: 'CONCEPT HYPERCAR', brand: 'CONCEPT', model: 'HYPERCAR', price: 1500000, tier: 3, bodyKit: 'stock',
+    tagline: '사틴 그래파이트 · 미래형 컨셉 하이퍼카', stats: { topSpeed: 104, accel: 102, grip: 108, boost: 104 }, accent: 0x2ad8ff, decal: null,
+    defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'tr_vxr12', cat: 'street', cls: 'S', modelKey: 'tr_vxr12', name: 'APEX VXR-12 SUPERCAR', brand: 'APEX', model: 'VXR-12 SUPERCAR', price: 1700000, tier: 3, bodyKit: 'stock',
+    tagline: '선셋 오렌지 · 미드엔진 V12 슈퍼카', stats: { topSpeed: 106, accel: 104, grip: 110, boost: 106 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'cc_endurance', cat: 'f1', cls: 'S', modelKey: 'cc_endurance', name: 'CONCEPT ENDURANCE', brand: 'CONCEPT', model: 'ENDURANCE', price: 1900000, tier: 3, bodyKit: 'stock',
+    tagline: '사틴 그래파이트 · 미래형 내구 프로토타입', stats: { topSpeed: 108, accel: 107, grip: 112, boost: 108 }, accent: 0xff3a5c, decal: null,
+    defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'tr_f1_2026', cat: 'f1', cls: 'S', modelKey: 'tr_f1_2026', name: 'APEX F1 2026 CONCEPT', brand: 'APEX', model: 'F1 2026 CONCEPT', price: 2000000, tier: 3, bodyKit: 'stock',
+    tagline: '스카이 블루 · 2026 F1 컨셉 프로토타입', stats: { topSpeed: 110, accel: 109, grip: 115, boost: 110 }, accent: 0xf9d300, decal: null,
     defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'single', neon: 'none' },
-  },
-  {
-    id: 'dg_gt43', cat: 'street', cls: 'B', modelKey: 'dg_gt43', name: 'VELO GT 43', brand: 'VELO', model: 'GT 43', price: 300000, tier: 3, bodyKit: 'stock',
-    tagline: '건메탈 실버 · 4도어 그랜드 투어러', stats: { topSpeed: 82, accel: 80, grip: 85, boost: 81 }, accent: 0x111318, decal: null,
-    defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: '10spoke', exhaust: 'quad', neon: 'none' },
-  },
-
-  // ---------------- CLASS A (슈퍼카 · 620,000 ~ 860,000 CR) ----------------
-  {
-    id: 'rh_chiron', cat: 'street', cls: 'A', modelKey: 'rh_chiron', name: 'AZURE CHIRON', brand: 'AZURE', model: 'CHIRON', price: 620000, tier: 3, bodyKit: 'hyper',
-    tagline: '투톤 블루 · 쿼드터보 하이퍼 GT', stats: { topSpeed: 90, accel: 88, grip: 92, boost: 88 }, accent: 0x0d1d3c, decal: null,
-    defaults: { body: 'blue', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'aerodisc', exhaust: 'quad', neon: 'cyan' },
-  },
-  {
-    id: 'tr_296gt3', cat: 'street', cls: 'A', modelKey: 'tr_296gt3', name: 'ROSSO 296 GT3', brand: 'ROSSO', model: '296 GT3', price: 640000, tier: 3, bodyKit: 'hyper',
-    tagline: '로쏘 코르사 · GT3 트랙 머신', stats: { topSpeed: 93, accel: 90, grip: 92, boost: 90 }, accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'red', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'yspoke', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'tr_911gt3', cat: 'street', cls: 'A', modelKey: 'tr_911gt3', name: 'GT3 RS 992', brand: 'STUTTGART', model: 'GT3 RS', price: 720000, tier: 3, bodyKit: 'hyper',
-    tagline: '레이싱 옐로우 · 트랙 포커스 GT3 RS', stats: { topSpeed: 94, accel: 91, grip: 94, boost: 91 }, accent: 0x1d2227, decal: null,
-    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: 'yspoke', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'rh_p1', cat: 'street', cls: 'A', modelKey: 'rh_p1', name: 'VELOCITY P1', brand: 'VELOCITY', model: 'P1', price: 780000, tier: 3, bodyKit: 'hyper',
-    tagline: '펄 화이트 · 하이브리드 하이퍼카', stats: { topSpeed: 95, accel: 92, grip: 94, boost: 92 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'turbine', exhaust: 'quad', neon: 'cyan' },
-  },
-  {
-    id: 'tr_lmdh', cat: 'f1', cls: 'A', modelKey: 'tr_lmdh', name: 'LC-LMDH ENDURANCE', brand: 'LC', model: 'LMDH', price: 860000, tier: 3, bodyKit: 'hyper',
-    tagline: '펄 화이트 · 르망 스타일 LMDh 프로토타입', stats: { topSpeed: 96, accel: 93, grip: 96, boost: 94 }, accent: 0x0095a6, decal: null,
-    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'single', neon: 'cyan' },
-  },
-
-  // ---------------- CLASS S (하이퍼 · 미래형 컨셉 · 160만 ~ 280만 CR) ----------------
-  {
-    id: 'cc_hypercar', cat: 'street', cls: 'S', modelKey: 'cc_hypercar', name: 'CONCEPT HYPERCAR', brand: 'CONCEPT', model: 'HYPERCAR', price: 1600000, tier: 3, bodyKit: 'hyper',
-    tagline: '사틴 그래파이트 · 미래형 컨셉 하이퍼카', stats: { topSpeed: 104, accel: 102, grip: 104, boost: 103 }, accent: 0x2ad8ff, decal: null,
-    defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'aerodisc', exhaust: 'quad', neon: 'cyan' },
-  },
-  {
-    id: 'tr_f1_2026', cat: 'f1', cls: 'S', modelKey: 'tr_f1_2026', name: 'LC-26 F1 CONCEPT', brand: 'LC', model: '26 CONCEPT', price: 1800000, tier: 3, bodyKit: 'hyper',
-    tagline: '스카이 블루 · 2026 F1 컨셉 프로토타입', stats: { topSpeed: 106, accel: 104, grip: 106, boost: 105 }, accent: 0xf9d300, decal: null,
-    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: '5spoke', exhaust: 'single', neon: 'cyan' },
-  },
-  {
-    id: 'cc_streamliner', cat: 'street', cls: 'S', modelKey: 'cc_streamliner', name: 'CONCEPT STREAMLINER', brand: 'CONCEPT', model: 'STREAMLINER', price: 2200000, tier: 3, bodyKit: 'hyper',
-    tagline: '리퀴드 그래파이트 · 롱테일 스트림라이너', stats: { topSpeed: 108, accel: 106, grip: 108, boost: 107 }, accent: 0xffb020, decal: null,
-    defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'aerodisc', exhaust: 'single', neon: 'amber' },
-  },
-  {
-    id: 'cc_endurance', cat: 'f1', cls: 'S', modelKey: 'cc_endurance', name: 'CONCEPT ENDURANCE', brand: 'CONCEPT', model: 'ENDURANCE', price: 2400000, tier: 3, bodyKit: 'hyper',
-    tagline: '사틴 그래파이트 · 미래형 내구 프로토타입', stats: { topSpeed: 110, accel: 107, grip: 109, boost: 108 }, accent: 0xff3a5c, decal: null,
-    defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'aerodisc', exhaust: 'single', neon: 'red' },
-  },
-  {
-    id: 'cc_wedge', cat: 'street', cls: 'S', modelKey: 'cc_wedge', name: 'CONCEPT WEDGE', brand: 'CONCEPT', model: 'WEDGE', price: 2800000, tier: 3, bodyKit: 'hyper',
-    tagline: '그래파이트 · 80s 웨지 컨셉 하이퍼', stats: { topSpeed: 112, accel: 110, grip: 112, boost: 111 }, accent: 0xffb020, decal: null,
-    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'aerodisc', exhaust: 'quad', neon: 'amber' },
   },
 ];
 

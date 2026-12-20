@@ -1,21 +1,21 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=10';
-import { buildWorld } from './world.js?v=10';
-import { buildCar, buildAnyCar, disposeCarModel, initCarEnvironment } from './car.js?v=10';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=10';
-import { getModelStats, preloadModel, RIG_REPORT } from './models.js?v=10';
-import { RaceAudio } from './audio.js?v=10';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js?v=10';
-import * as garage from './garage.js?v=10';
-import { createShowroom } from './showroom.js?v=10';
-import { BgmPlayer } from './bgm.js?v=10';
-import * as cloud from './cloud.js?v=10';
-import * as mp from './multiplayer.js?v=10';
-import * as admin from './admin.js?v=10';
-import * as mail from './mail.js?v=10';
-import * as career from './career.js?v=10';
-import * as pad from './pad.js?v=10';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=11';
+import { buildWorld } from './world.js?v=11';
+import { buildCar, buildAnyCar, disposeCarModel, initCarEnvironment } from './car.js?v=11';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=11';
+import { getModelStats, preloadModel, RIG_REPORT, auditCarGeometry } from './models.js?v=11';
+import { RaceAudio } from './audio.js?v=11';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js?v=11';
+import * as garage from './garage.js?v=11';
+import { createShowroom } from './showroom.js?v=11';
+import { BgmPlayer } from './bgm.js?v=11';
+import * as cloud from './cloud.js?v=11';
+import * as mp from './multiplayer.js?v=11';
+import * as admin from './admin.js?v=11';
+import * as mail from './mail.js?v=11';
+import * as career from './career.js?v=11';
+import * as pad from './pad.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -100,7 +100,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 10; // keep in sync with version.json (update banner compares the server's version.json against this)
+const APP_VERSION = 11; // keep in sync with version.json (update banner compares the server's version.json against this)
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -622,15 +622,17 @@ function initGL() {
     const gc = $('gl');
     if (gc) {
       gc.style.touchAction = 'none';
-      // WebGL context loss recovery: allow restore; on real devices reload cleanly (progress is saved in localStorage).
+      // WebGL context loss recovery — v10.1: NEVER reload the page here (a reload sent iPad players back to the
+      // main title mid-session). Three.js re-creates its GL state on restore and the next frame redraws the current screen.
       gc.addEventListener('webglcontextlost', (e) => {
         if (e && e.preventDefault) e.preventDefault();
-        // headless automated QA keeps running after a software-GL context restore (real devices reload below); silence post-restore link noise
-        if (IS_AUTOMATED && renderer && renderer.debug) renderer.debug.checkShaderErrors = false;
+        if (renderer && renderer.debug) renderer.debug.checkShaderErrors = false;
+        window.__ctxLost = true;
       }, false);
       gc.addEventListener('webglcontextrestored', () => {
-        if (IS_AUTOMATED) { if (renderer && renderer.debug) renderer.debug.checkShaderErrors = false; return; }
-        try { location.reload(); } catch (err) {}
+        window.__ctxLost = false;
+        if (renderer && renderer.debug) renderer.debug.checkShaderErrors = false;
+        try { if (showroom && typeof showroom.onContextRestored === 'function') showroom.onContextRestored(); } catch (e) {}
       }, false);
       gc.addEventListener('pointerdown', (e) => {
         if (state.screen !== 'home' || !showroom) return;
@@ -1237,16 +1239,17 @@ function launchRace(opts = {}) {
   state.autoPaused = false;
   attractReady = false;
   demo = null;
-  for (const id of ['home', 'settings', 'title', 'pause', 'results', 'seasonModal', 'stageSelect', 'multi', 'account', 'confirmModal', 'creditsModal', 'shop', 'tuning']) { const el = $(id); if (el) el.classList.add('hidden'); }
-  document.body.classList.remove('tune-open');
+  for (const id of ['home', 'settings', 'title', 'pause', 'results', 'seasonModal', 'stageSelect', 'multi', 'account', 'confirmModal', 'creditsModal', 'shop', 'tuning', 'garageView']) { const el = $(id); if (el) el.classList.add('hidden'); }
+  document.body.classList.remove('tune-open', 'garage-open');
   if (career.isOpen()) career.closeSeason();
   $('hud').classList.remove('hidden');
   document.body.dataset.mode = mode;
   audio.setMode(mode, eqDef.cls || 'D');
-  audio.engineOn(true);
   if (window.__apex) window.__apex.__R = R;
   if (bgm) bgm.setMode('race');
   resetRace(R);
+  // v10.1: keep engine/AI sounds silent during the 5-second map preview — they start when the intro ends
+  if (R.phase === 'intro') audio.engineOn(false); else audio.engineOn(true);
   applyTouchUI();
   handleRotateLock();
 }
@@ -1309,10 +1312,15 @@ const ui = { shopTab: 'drift', tuneTab: 'perf', shopIndex: 0, shopCls: 'ALL' };
 
 function refreshCreditsUI() {
   const cr = garage.formatCR(garage.getCR());
-  const gem = String(garage.getGEM());
-  for (const [id, v] of [['homeCr', cr], ['homeGem', gem], ['shopCr', cr], ['shopGem', gem], ['tuneCr', cr], ['stageCr', cr], ['stageGem', gem]]) {
+  const gem = garage.formatCR(garage.getGEM());
+  for (const [id, v] of [['homeCr', cr], ['homeGem', gem], ['shopCr', cr], ['shopGem', gem], ['garageCr', cr], ['garageGem', gem], ['tuneCr', cr], ['stageCr', cr], ['stageGem', gem]]) {
     const el = $(id); if (el) el.textContent = v;
   }
+  for (const [id, raw] of [['homeCrChip', garage.getCR()], ['homeGemChip', garage.getGEM()], ['shopCr', garage.getCR()], ['shopGem', garage.getGEM()]]) {
+    const el = $(id); if (el && el.parentElement && el.parentElement.classList && el.parentElement.classList.contains('cur-chip')) el.parentElement.title = String(raw);
+  }
+  const hc = $('homeCrChip'); if (hc) hc.title = String(garage.getCR()) + ' CR';
+  const hg = $('homeGemChip'); if (hg) hg.title = String(garage.getGEM()) + ' GEM';
 }
 
 function refreshHomeCarPlate() {
@@ -1404,18 +1412,27 @@ function renderShop(dir = 0) {
       <div class="dl-bar"><label>ACCEL</label><div class="track"><i style="width:${clamp(Math.round(spec.accel), 4, 100)}%"></i></div><b>${spec.accel}</b></div>
       <div class="dl-bar"><label>GRIP</label><div class="track"><i style="width:${clamp(Math.round(spec.grip), 4, 100)}%"></i></div><b>${spec.grip}</b></div>
       <div class="dl-bar amber"><label>BOOST</label><div class="track"><i style="width:${clamp(Math.round(spec.boost), 4, 100)}%"></i></div><b>${spec.boost}</b></div>
-      <p class="dl-cap">풀튜닝 상한 <b>PR ${spec.maxPr}</b> · 모델 ${escHtml(def.modelKey)} <em>${caps.paint ? '도색 · ' : ''}${caps.wheelColor ? '휠 컬러 · ' : ''}언더글로우</em></p>
+      <p class="dl-cap"><b>풀튜닝 상한 PR ${spec.maxPr}</b>${caps.paint ? ' · 도색' : ''}${caps.wheelColor ? ' · 휠 컬러' : ''} · 언더글로우</p>
     </div>`;
   const cnt = $('shopCount'); if (cnt) cnt.innerHTML = `<b>${ui.shopIndex + 1}</b> / ${list.length}`;
+  const strip = $('shopStrip');
+  if (strip) {
+    strip.innerHTML = list.map((c, i) => {
+      const own = garage.isOwned(c.id), eqd = garage.isEquipped(c.id);
+      return `<button class="dl-card cls-${c.cls} ${i === ui.shopIndex ? 'on' : ''} ${own ? 'owned' : ''}" data-shop-idx="${i}" type="button" title="${escHtml(c.name)}"><span class="dlc-cls">${c.cls}</span><span class="dlc-name">${escHtml(c.name)}</span><em class="dlc-pr">PR ${garage.getStats(c.id).pr}${eqd ? ' · 장착' : own ? ' · 보유' : ''}</em></button>`;
+    }).join('');
+    const active = strip.querySelector('.dl-card.on');
+    if (active && active.scrollIntoView) { try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+  }
   const priceEl = $('shopPrice');
-  if (priceEl) priceEl.innerHTML = owned ? '보유 완료' : `${garage.formatCR(def.price)}<em>CR</em>`;
+  if (priceEl) priceEl.innerHTML = owned ? (eq ? '장착 중' : '보유 완료') : `${garage.formatCR(def.price)}<em>CR</em>`;
   const act = $('shopAction');
   if (act) {
     act.classList.remove('equip', 'equipped', 'poor');
     act.dataset.car = def.id;
     if (owned && eq) { act.textContent = '장착 중 ✓'; act.disabled = true; act.classList.add('equipped'); }
     else if (owned) { act.textContent = '장착하기'; act.disabled = false; act.classList.add('equip'); }
-    else if (cr < def.price) { act.textContent = `구매하기 · ${garage.formatCR(def.price)} CR`; act.disabled = false; act.classList.add('poor'); }
+    else if (cr < def.price) { act.textContent = `재화 부족 · ${garage.formatCR(def.price)} CR`; act.disabled = false; act.classList.add('poor'); }
     else { act.textContent = `구매하기 · ${garage.formatCR(def.price)} CR`; act.disabled = false; }
   }
   if (showroom) showroom.setCar(garage.getAppearance(def.id), dir ? { animate: true, dir } : {});
@@ -1433,14 +1450,18 @@ function updateShowroomShift() {
   if (!showroom || !showroom.setViewShift) return;
   const shopOpen = !$('shop').classList.contains('hidden');
   const tuneOpen = !$('tuning').classList.contains('hidden');
+  const garageOpen = $('garageView') && !$('garageView').classList.contains('hidden');
   let shift = 0;
   if (shopOpen) shift = -Math.round(window.innerWidth * 0.05);
   else if (tuneOpen) shift = -Math.round(window.innerWidth * 0.055);
+  else if (garageOpen) shift = Math.round(window.innerWidth * 0.06);
   showroom.setViewShift(shift);
 }
 function openShop(tab, focusCarId) {
   if (tab && garage.CATEGORY_INFO[tab]) ui.shopTab = tab;
   $('tuning').classList.add('hidden');
+  if ($('garageView')) $('garageView').classList.add('hidden');
+  document.body.classList.remove('garage-open');
   const list = shopDefs();
   const showcaseDef = garage.getShowcaseDef();
   const baseId = focusCarId || (showcaseDef && showcaseDef.cat === ui.shopTab ? showcaseDef.id : garage.getEquippedId(ui.shopTab));
@@ -1455,6 +1476,107 @@ function closeShop() {
   document.body.classList.remove('dealer-open');
   updateShowroomShift();
   syncShowroomToGarage();
+}
+
+// ---- v10.1 GARAGE (my cars showcase: spec panel + horizontal car strip + bold CTA bar) ----
+const garageUI = { tab: 'street', focusId: null };
+function garageList() { return garage.carsByCat(garageUI.tab); }
+function garageFocusDef() {
+  const list = garageList(); if (!list.length) return null;
+  const f = list.find((c) => c.id === garageUI.focusId);
+  return f || garage.getEquippedDef(garageUI.tab) || list[0];
+}
+function isGarageOpen() { const el = $('garageView'); return !!el && !el.classList.contains('hidden'); }
+function openGarage(tab, focusId) {
+  const sd = garage.getShowcaseDef();
+  const t = (tab && garage.CATEGORY_INFO[tab]) ? tab : (sd ? sd.cat : 'street');
+  garageUI.tab = t;
+  const list = garageList();
+  garageUI.focusId = (focusId && list.some((c) => c.id === focusId)) ? focusId : (garage.getEquippedId(t) || (list[0] && list[0].id));
+  $('shop').classList.add('hidden'); $('tuning').classList.add('hidden');
+  document.body.classList.remove('dealer-open', 'tune-open');
+  $('garageView').classList.remove('hidden');
+  document.body.classList.add('garage-open');
+  if (audio && audio.ui) audio.ui('switch');
+  renderGarage(0);
+}
+function closeGarage() {
+  if (!isGarageOpen()) return;
+  $('garageView').classList.add('hidden');
+  document.body.classList.remove('garage-open');
+  updateShowroomShift();
+  syncShowroomToGarage();
+  refreshHomeCarPlate(); refreshCreditsUI();
+}
+function renderGarage(dir = 0) {
+  if (!isGarageOpen()) return;
+  const list = garageList(); if (!list.length) return;
+  const def = garageFocusDef(); if (!def) return;
+  garageUI.focusId = def.id;
+  const st = garage.getStats(def.id), spec = garage.getCarSpec(def.id);
+  const cat = garage.CATEGORY_INFO[def.cat];
+  const ci = garage.CLASS_INFO[def.cls] || { label: 'CLASS ' + def.cls, color: '#9fb0c6' };
+  const owned = garage.isOwned(def.id), eq = garage.isEquipped(def.id);
+  const stData = garage.getCarState(def.id);
+  const cr = garage.getCR();
+  document.querySelectorAll('#garageTabs .gtab').forEach((b) => b.classList.toggle('on', b.dataset.gtab === garageUI.tab));
+  const ownedCnt = list.filter((c) => garage.isOwned(c.id)).length;
+  const gc = $('garageCount'); if (gc) gc.textContent = `${ownedCnt} / ${list.length} 보유`;
+  const tuneLv = stData ? Object.values(stData.tune).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+  const tuneMax = stData ? Object.keys(stData.tune).length * garage.TUNE_MAX : 20;
+  const info = $('garageSpec');
+  if (info) info.innerHTML = `
+    <div class="dl-badges">${clsBadgeHTML(def.cls)}<span class="dl-cat" style="background:${cat.color}">${cat.label}</span>${owned ? `<span class="dl-owned">${eq ? '장착 중' : '보유 중'}</span>` : `<span class="dl-locked">미보유</span>`}</div>
+    <span class="gr-brand">${escHtml(def.brand || 'APEX')}</span>
+    <h2 class="gr-name">${escHtml(def.name)}</h2>
+    <p class="dl-tag">${escHtml(def.tagline || '')}</p>
+    <div class="dl-spec">
+      <div class="dl-pr-row"><label>PERFORMANCE · PR</label><b>${st.pr}</b><span class="dl-prmax">MAX <b>${spec.maxPr}</b></span></div>
+      <div class="dl-nums">
+        <div class="dl-num"><span>TOP SPEED</span><b>${spec.topKmh}<small>km/h</small></b></div>
+        <div class="dl-num"><span>0-100</span><b>${spec.zeroTo100.toFixed(1)}<small>s</small></b></div>
+      </div>
+      <div class="dl-bar"><label>TOP SPEED</label><div class="track"><i style="width:${clamp(Math.round(spec.topSpeed), 4, 100)}%"></i></div><b>${spec.topSpeed}</b></div>
+      <div class="dl-bar"><label>ACCEL</label><div class="track"><i style="width:${clamp(Math.round(spec.accel), 4, 100)}%"></i></div><b>${spec.accel}</b></div>
+      <div class="dl-bar"><label>GRIP</label><div class="track"><i style="width:${clamp(Math.round(spec.grip), 4, 100)}%"></i></div><b>${spec.grip}</b></div>
+      <div class="dl-bar amber"><label>BOOST</label><div class="track"><i style="width:${clamp(Math.round(spec.boost), 4, 100)}%"></i></div><b>${spec.boost}</b></div>
+      <p class="dl-cap"><b>${owned ? `튜닝 ${tuneLv} / ${tuneMax}` : '미보유 차량'}</b> · 풀튜닝 상한 PR ${spec.maxPr}</p>
+    </div>`;
+  const strip = $('garageStrip');
+  if (strip) {
+    strip.innerHTML = list.map((c) => {
+      const own = garage.isOwned(c.id), eqd = garage.isEquipped(c.id);
+      return `<button class="gr-card cls-${c.cls} ${c.id === def.id ? 'on' : ''} ${own ? 'owned' : 'locked'}" data-garage-id="${c.id}" type="button">
+        <span class="grc-top"><span class="grc-cls">${c.cls}</span><em>${own ? (eqd ? '장착 중' : '보유') : '미보유'}</em></span>
+        <b class="grc-name">${escHtml(c.name)}</b>
+        <span class="grc-foot"><span>PR ${garage.getStats(c.id).pr}</span><span>${own ? garage.CATEGORY_INFO[c.cat].label : garage.formatCR(c.price) + ' CR'}</span></span>
+      </button>`;
+    }).join('');
+    const act = strip.querySelector('.gr-card.on');
+    if (act && act.scrollIntoView) { try { act.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+  }
+  const eqBtn = $('garageEquip');
+  if (eqBtn) {
+    eqBtn.classList.remove('equipped', 'poor', 'primary');
+    eqBtn.disabled = false;
+    if (owned && eq) { eqBtn.textContent = '장착 중 ✓'; eqBtn.disabled = true; eqBtn.classList.add('equipped'); }
+    else if (owned) { eqBtn.textContent = '장착하기'; eqBtn.classList.add('primary'); }
+    else if (cr < def.price) { eqBtn.textContent = `재화 부족 · ${garage.formatCR(def.price)} CR`; eqBtn.classList.add('poor'); }
+    else { eqBtn.textContent = `구매하기 · ${garage.formatCR(def.price)} CR`; eqBtn.classList.add('primary'); }
+  }
+  const tuneBtn = $('garageTune'); if (tuneBtn) { tuneBtn.disabled = !owned; tuneBtn.title = owned ? '' : '보유한 차량만 튜닝할 수 있어요'; }
+  if (showroom) showroom.setCar(garage.getAppearance(def.id), dir ? { animate: true, dir } : {});
+  refreshCreditsUI();
+  updateShowroomShift();
+}
+function garageStep(d) {
+  const list = garageList(); if (!list.length) return;
+  const cur = Math.max(0, list.findIndex((c) => c.id === garageUI.focusId));
+  const next = list[(cur + d + list.length) % list.length];
+  garageUI.focusId = next.id;
+  if (garage.isOwned(next.id)) garage.setShowcase(next.id);
+  if (audio && audio.ui) audio.ui('switch');
+  renderGarage(d);
 }
 
 function renderCredits() {
@@ -1702,6 +1824,7 @@ function confirmTunePurchase() {
     tuneUI.previewLook = { ...stState.look };
     tuneUI.pending = null;
     closeTuneConfirm();
+    try { cloud.saveNow(); } catch (e) {}
     renderTuning();
     if (showroom) showroom.setCar(tuneLookAppearance(def, tuneUI.previewLook));
   } else if (res.reason === 'cr') {
@@ -1716,7 +1839,8 @@ function openTuning(tab) {
   if (tab) ui.tuneTab = tab;
   const def = garage.getShowcaseDef(); if (!def) return;
   $('shop').classList.add('hidden');
-  document.body.classList.remove('dealer-open');
+  if ($('garageView')) $('garageView').classList.add('hidden');
+  document.body.classList.remove('dealer-open', 'garage-open');
   tuneUI.carId = def.id; tuneUI.previewTune = null; tuneUI.previewLook = null; tuneUI.pending = null;
   tuneUI.tab = tab || 'perf';
   // pick first supported look slot if opening on look
@@ -1757,6 +1881,7 @@ garage.subscribe(() => {
   if (state.screen === 'race') return;
   if (!$('shop').classList.contains('hidden')) renderShop();
   if (!$('tuning').classList.contains('hidden')) renderTuning();
+  if (typeof isGarageOpen === 'function' && isGarageOpen()) { renderGarage(); return; }
   syncShowroomToGarage();
 });
 
@@ -1776,7 +1901,8 @@ function setupAttractScreen(screen) {
   $('settings').classList.add('hidden');
   $('shop').classList.add('hidden');
   $('tuning').classList.add('hidden');
-  document.body.classList.remove('tune-open');
+  if ($('garageView')) $('garageView').classList.add('hidden');
+  document.body.classList.remove('tune-open', 'garage-open');
   if ($('confirmModal')) $('confirmModal').classList.add('hidden');
   if ($('creditsModal')) $('creditsModal').classList.add('hidden');
   $('stageSelect').classList.add('hidden');
@@ -1814,7 +1940,6 @@ function setupTitle() { setupAttractScreen('title'); }
 // ---------------------------------------------------------------------------
 function showFrontTitle() {
   if (state.screen !== 'home') return;
-  if (!$('account').classList.contains('hidden')) return;
   frontTitleOpen = true;
   document.body.classList.add('front-title-open');
   $('home').classList.add('hidden');
@@ -2515,13 +2640,14 @@ function updateRaceFlow(race, dt) {
         race.phase = 'countdown'; race.countdownT = clamp(mp.COUNTDOWN_SEC - left, 0, mp.COUNTDOWN_SEC);
         race.lightsOn = 0;
         const ic = $('introCap'); if (ic) ic.classList.remove('show');
+        if (audio) audio.engineOn(true);
       }
     } else {
       race.introT = (race.introT || 0) + dt;
       if (race.introT >= INTRO_SEC) {
         race.phase = 'countdown'; race.countdownT = 0; race.lightsOn = 0; race.lightsSeen = 0;
         const ic = $('introCap'); if (ic) ic.classList.remove('show');
-        if (audio) audio.ui('start');
+        if (audio) { audio.engineOn(true); audio.ui('start'); }
       }
     }
     return;
@@ -4277,8 +4403,54 @@ function bindUI() {
     });
   }
   bindClick('btnOpenShop', () => { unlockAudio(); openShop(); });
+  bindClick('btnOpenGarage', () => { unlockAudio(); openGarage(); });
   bindClick('btnOpenTuning', () => { unlockAudio(); openTuning(); });
-  bindClick('homeGarage', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat); });
+  bindClick('homeGarage', () => { unlockAudio(); openGarage(); });
+  // ---- v10.1 GARAGE overlay ----
+  bindClick('garageClose', () => { unlockAudio(); if (audio && audio.ui) audio.ui('back'); closeGarage(); });
+  if ($('garageView')) $('garageView').addEventListener('click', (e) => { if (e.target === $('garageView')) closeGarage(); });
+  document.querySelectorAll('#garageTabs .gtab').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (garageUI.tab === b.dataset.gtab) return;
+      garageUI.tab = b.dataset.gtab; garageUI.focusId = null; unlockAudio();
+      if (audio && audio.ui) audio.ui('switch');
+      renderGarage(1);
+    });
+  });
+  const gStrip = $('garageStrip');
+  if (gStrip) gStrip.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-garage-id]'); if (!b) return;
+    unlockAudio();
+    const id = b.dataset.garageId; const def = garage.getCarDef(id); if (!def) return;
+    const prevIdx = Math.max(0, garageList().findIndex((c) => c.id === garageUI.focusId));
+    const nextIdx = Math.max(0, garageList().findIndex((c) => c.id === id));
+    garageUI.focusId = id;
+    if (garage.isOwned(id)) garage.setShowcase(id);
+    if (audio && audio.ui) audio.ui('tap');
+    renderGarage(nextIdx === prevIdx ? 0 : (nextIdx > prevIdx ? 1 : -1));
+  });
+  const gEquip = $('garageEquip');
+  if (gEquip) gEquip.addEventListener('click', () => {
+    unlockAudio();
+    const def = garageFocusDef(); if (!def) return;
+    if (!garage.isOwned(def.id)) { openShop(def.cat, def.id); return; }
+    const res = garage.equipCar(def.id);
+    if (res.ok) {
+      showHomeToast(`<b>${escHtml(res.car.name)}</b> 장착 완료!`);
+      if (audio && audio.lapBeep) audio.lapBeep();
+      try { cloud.saveNow(); } catch (e) {}
+      renderGarage(0);
+    }
+  });
+  bindClick('garageTune', () => {
+    unlockAudio();
+    const def = garageFocusDef(); if (!def || !garage.isOwned(def.id)) return;
+    garage.setShowcase(def.id);
+    $('garageView').classList.add('hidden'); document.body.classList.remove('garage-open');
+    openTuning();
+  });
+  bindClick('garageShop', () => { unlockAudio(); const def = garageFocusDef(); openShop(garageUI.tab, def ? def.id : null); });
+  bindClick('garageRace', () => { unlockAudio(); const cat = garageUI.tab; closeGarage(); openStageSelect(cat); });
   bindClick('qrRanking', () => { unlockAudio(); openRankingModal(); });
   bindClick('qrSettings', () => { unlockAudio(); openSettings(); });
   bindClick('qrTuning', () => { unlockAudio(); openTuning(); });
@@ -4359,6 +4531,16 @@ function bindUI() {
     if (audio && audio.ui) audio.ui('switch');
     renderShop(0);
   });
+  const shopStripEl = $('shopStrip');
+  if (shopStripEl) shopStripEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-shop-idx]'); if (!b) return;
+    unlockAudio();
+    const idx = Number(b.dataset.shopIdx); if (!Number.isFinite(idx)) return;
+    const cur = ui.shopIndex;
+    ui.shopIndex = Math.max(0, Math.min(shopDefs().length - 1, idx));
+    if (audio && audio.ui) audio.ui('tap');
+    renderShop(ui.shopIndex === cur ? 0 : (ui.shopIndex > cur ? 1 : -1));
+  });
   $('shopAction').addEventListener('click', () => {
     unlockAudio();
     const def = shopCurrentDef(); if (!def) return;
@@ -4367,14 +4549,16 @@ function bindUI() {
       if (res.ok) {
         showHomeToast(`<b>${res.car.name}</b> 장착 완료!`);
         if (audio && audio.lapBeep) audio.lapBeep();
+        try { cloud.saveNow(); } catch (e) {}
         renderShop(0);
       }
     } else {
       const res = garage.buyCar(def.id);
       if (res.ok) {
         admin.logActivity('buy', `${res.car.name} 구매 (-${garage.formatCR(res.spent)} CR)`);
-        showHomeToast(`<b>${res.car.name}</b> 구매 완료! · -${garage.formatCR(res.spent)} CR`);
+        showHomeToast(`<b>${res.car.name}</b> 구매 · 장착 완료! · -${garage.formatCR(res.spent)} CR`);
         if (audio && audio.lapBeep) audio.lapBeep();
+        try { cloud.saveNow(); } catch (e) {}
         renderShop(0);
       } else if (res.reason === 'cr') {
         showHomeToast(`CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
@@ -4566,6 +4750,8 @@ function boot() {
   cloud.subscribe(() => { refreshDriverBadge(); refreshAdminUI(); mail.onLoginChange(); if ($('account') && !$('account').classList.contains('hidden')) renderAccountView(); if (state.screen === 'home' && !rankUI.modal) refreshHomeRank(false); });
   onResize();
   setupHome();
+  // v10.1: the sleek Main Title always appears on first open (login gate, if needed, shows on top of it)
+  try { showFrontTitle(); } catch (e) {}
   refreshDriverBadge();
   admin.initAdmin({ onToast: (msg) => showHomeToast(msg) });
   admin.onConfigChange((cfg) => { updateTicker(cfg); refreshCarNamesUI(); });
@@ -4575,21 +4761,25 @@ function boot() {
     onClaim: (m) => admin.logActivity('mailClaim', `${m.title} (+${m.cr} CR / +${m.gem} GEM)`),
   });
   refreshAdminUI();
-  // First entry: if no saved account session is logged in, show the login / signup gate over the dimmed showroom.
-  // A session restored by autoLogin goes straight to the showroom (gate skipped).
+  // First entry: the Main Title is already on screen. Guests see the login gate on top of it;
+  // a saved session restores silently underneath and stays on the title.
+  const hadSession0 = !!cloud.getState().hasSession;
   cloud.autoLogin().then((st) => {
     const c = st || cloud.getState();
     refreshAdminUI(); mail.onLoginChange();
-    if (c.loggedIn || c.hasSession) {
-      setTimeout(() => {
-        if (state.screen === 'home' && $('account').classList.contains('hidden') && !frontTitleOpen) showFrontTitle();
-      }, 240);
+    if (c.loggedIn || c.hasSession || hadSession0) {
+      if (state.screen === 'home' && !frontTitleOpen) showFrontTitle();
       return;
     }
     setTimeout(() => {
-      if (!cloud.getState().loggedIn && state.screen === 'home' && $('account').classList.contains('hidden')) openLoginGate();
+      if (!cloud.getState().loggedIn && state.screen === 'home' && $('account').classList.contains('hidden')) {
+        if (!frontTitleOpen) showFrontTitle();
+        openLoginGate();
+      }
     }, 420);
-  }).catch(() => {});
+  }).catch(() => {
+    if (state.screen === 'home' && !frontTitleOpen) showFrontTitle();
+  });
   initUpdateWatcher();
   refreshHomeRank(false);
   clockLast = performance.now();
@@ -4711,6 +4901,8 @@ function boot() {
     adminApi: admin, mailApi: mail,
     refreshConfig: () => admin.refreshConfig(),
     showroomState: () => (showroom ? showroom.getState() : null),
+    showroomCar: () => (showroom && showroom.getCar ? showroom.getCar() : null),
+    showroomScene: () => (showroom ? showroom.scene : null),
     qa: {
       freeze(on) { qaFreezeRender = !!on; return qaFreezeRender; },
       slowmo(k) { qaSlowmo = Math.max(0.01, Number(k) || 1); return qaSlowmo; },
@@ -4774,8 +4966,8 @@ function boot() {
       },
       skipCountdown() {
         if (!R) return null;
-        if (R.phase === 'intro') { R.introT = INTRO_SEC; R.phase = 'countdown'; R.countdownT = 0; R.lightsOn = 0; R._cdShown = null; const ic = $('introCap'); if (ic) ic.classList.remove('show'); }
-        if (R.phase === 'countdown') { R.countdownT = CD_SEC + 0.05; }
+        if (R.phase === 'intro') { R.introT = INTRO_SEC; R.phase = 'countdown'; R.countdownT = 0; R.lightsOn = 0; R._cdShown = null; const ic = $('introCap'); if (ic) ic.classList.remove('show'); if (audio) audio.engineOn(true); }
+        if (R.phase === 'countdown') { R.countdownT = CD_SEC + 0.05; if (audio) audio.engineOn(true); }
         return R.phase;
       },
       skipIntro() { if (R && R.phase === 'intro') { R.introT = INTRO_SEC; } return R ? R.phase : null; },
@@ -4839,6 +5031,8 @@ function boot() {
         };
       },
       rigReport() { return RIG_REPORT; },
+      auditShowroom() { const c = showroom && showroom.getCar ? showroom.getCar() : null; if (!c) return null; try { return auditCarGeometry(c); } catch (e) { return { error: String(e && e.message ? e.message : e) }; } },
+      auditRace() { if (!playerCar) return null; try { return auditCarGeometry(playerCar); } catch (e) { return { error: String(e && e.message ? e.message : e) }; } },
       setDist(d) { if (R) { const v = Number(d) || 0; R.player.totalDist = v; R.player.lapsDone = Math.floor(v / R.track.L); return R.player.totalDist; } return null; },
       ko() { return R && R.ko ? { nextAt: R.ko.nextAt, round: R.ko.round, eliminated: R.ko.eliminated.slice(), done: !!R.ko.done, result: R.koResult || null } : null; },
       toDrs() {

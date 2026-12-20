@@ -1,7 +1,7 @@
 // Procedural scenery / lighting / sky for each racing mode and v9 map theme.
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=9';
-import { getCarEnvMap } from './car.js?v=10';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=11';
+import { getCarEnvMap } from './car.js?v=11';
 
 const DS = 2.0;
 

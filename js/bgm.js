@@ -101,6 +101,22 @@ export class BgmPlayer {
     } catch (e) { this._waBroken = true; return null; }
   }
   _waRunning() { return !!(this._wa && !this._waBroken && this._wa.ctx && this._wa.ctx.state === 'running'); }
+  // v10.1: a MediaElementSource stays routed through the AudioContext — if iOS suspends that context
+  // (backgrounding / Siri / interruption) the <audio> element goes completely silent. Keep nudging it back to 'running'.
+  _wakeWA() {
+    if (!this._wa || this._waBroken) return;
+    try {
+      const ctx = this._wa.ctx;
+      if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') {
+        const now = wallNow();
+        if (now - (this._lastWaResume || 0) > 0.7) {
+          this._lastWaResume = now;
+          const pr = ctx.resume();
+          if (pr && pr.catch) pr.catch(() => {});
+        }
+      }
+    } catch (e) {}
+  }
 
   _mkChannel() {
     const a = document.createElement('audio');
@@ -209,6 +225,7 @@ export class BgmPlayer {
   _kick() {
     this._applyAudioSession();
     if (this._bgPaused) return;
+    this._wakeWA();
     const c = this.ch[this.active];
     if (!c) return;
     if (c.audio.paused || c.audio.ended) {
@@ -426,6 +443,7 @@ export class BgmPlayer {
     const dt = Math.max(0.01, Math.min(0.25, now - this._lastT));
     this._lastT = now;
     if (this._bgPaused) return;   // frozen while hidden — backgroundPause/Resume owns the channels
+    if (this.mode !== 'off') this._wakeWA();
     const desired = this._desired();
     let anyActive = false;
     for (let i = 0; i < this.ch.length; i++) {

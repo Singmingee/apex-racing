@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=10" />
+<link rel="stylesheet" href="css/style.css?v=11" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -227,7 +227,6 @@
         <div class="cur-chip gem slim" id="homeGemChip" role="button" tabindex="0" title="젬"><i class="cc-ico">◆</i><b id="homeGem">50</b><em>GEM</em></div>
         <button class="hubb slim" id="homeMute" type="button" title="소리 (M)" aria-label="소리">SND</button>
         <button class="hubb slim hubb-pad" id="padBtn" type="button" title="스마트폰 패드 (APEX PAD)" aria-label="스마트폰 패드">📱 PAD</button>
-        <button class="hubb slim admin-btn hidden" id="adminBtn" type="button" title="관리자 콘솔">ADMIN</button>
         <button class="hubb slim hubb-icon" id="homeSettings" type="button" title="설정" aria-label="설정">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.2" /><circle cx="12" cy="12" r="2.4" /><path class="teeth" d="M12 5.8 V2.4 M12 21.6 v-3.4 M5.8 12 H2.4 M21.6 12 h-3.4 M7.6 7.6 L5.2 5.2 M18.8 18.8 l-2.4 -2.4 M16.4 7.6 l2.4 -2.4 M5.2 18.8 l2.4 -2.4" /></svg>
         </button>
@@ -235,6 +234,21 @@
     </header>
 
     <div class="home-ticker hidden" id="homeTicker" aria-live="polite"><i class="htk-dot"></i><span class="htk-tag">NOTICE</span><div class="htk-track"><span id="homeTickerText"></span></div></div>
+
+    <!-- right-side LIVE RANKING mini board (kept visible on home) -->
+    <aside class="home-rank" id="homeRankCard" aria-label="실시간 LIVE 랭킹">
+      <div class="hr-head">
+        <span class="hr-live"><i></i>LIVE RANK</span>
+        <button class="hr-more" id="hrMore" type="button">전체 보기 ▶</button>
+      </div>
+      <div class="hr-tabs" id="hrTabs">
+        <button class="hr-tab on" data-rmode="drift" type="button">DRIFT</button>
+        <button class="hr-tab" data-rmode="street" type="button">STREET</button>
+        <button class="hr-tab" data-rmode="f1" type="button">F1</button>
+      </div>
+      <div class="hr-rows" id="hrRows"><p class="hr-empty">불러오는 중…</p></div>
+      <div class="hr-me" id="hrMe"></div>
+    </aside>
 
     <div class="home-plate" id="carPlate">
       <div class="hp-arrows">
@@ -244,10 +258,10 @@
       <div class="hp-info">
         <span class="hp-brand" id="cpBrand">APEX</span>
         <span class="hp-class cls-badge c-D" id="cpClass" style="--cc:#9fb0c6"><b>D</b>CLASS D</span>
-        <span class="hp-cat" id="cpCat">DRIFT</span>
+        <span class="hp-cat" id="cpCat">STREET</span>
       </div>
-      <h1 class="hp-name" id="cpName">APEX BLUEHOUR</h1>
-      <div class="hp-lower"><span class="hp-pr"><label>PR</label><b id="cpPr">352</b></span><span class="hp-max">MAX <b id="cpMax">400</b></span></div>
+      <h1 class="hp-name" id="cpName">APEX SPORT COUPE</h1>
+      <div class="hp-lower"><span class="hp-pr"><label>PR</label><b id="cpPr">335</b></span><span class="hp-max">MAX <b id="cpMax">370</b></span></div>
     </div>
 
     <div class="hero-cta">
@@ -256,11 +270,35 @@
     </div>
 
     <nav class="home-dock" id="quickRail" aria-label="빠른 메뉴">
-      <button class="dock-btn" id="btnOpenShop" type="button"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 11 L14 4 L24 11 V24 H4 Z" /><path d="M9 24 V15 H19 V24" /><path d="M9 19 H19" /></svg><span>GARAGE</span></button>
-      <button class="dock-btn" id="btnOpenTuning" type="button"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="5" /><path d="M14 4 V7 M14 21 V24 M4 14 H7 M21 14 H24 M7 7 l2 2 M19 19 l2 2 M21 7 l-2 2 M9 19 l-2 2" /></svg><span>TUNE</span></button>
-      <button class="dock-btn" id="qrRanking" type="button"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9 5 H19 V11 A5 5 0 0 1 9 11 Z" /><path d="M9 7 H4.6 V9.5 A4 4 0 0 0 9 13 M19 7 H23.4 V9.5 A4 4 0 0 1 19 13" /><path d="M14 16 V20" /><path d="M10.5 20 H17.5 V24.5 H10.5 Z" /><path d="M8.5 24.5 H19.5" /></svg><span>RANK</span></button>
-      <button class="dock-btn" id="mailBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4" /><path d="M3.6 7.2 L12 13 L20.4 7.2" /></svg><span>MAIL</span><i class="mail-dot hidden" id="mailDot">0</i></button>
-      <button class="dock-btn" id="qrAccount" type="button"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="10" r="4.6" /><path d="M5.4 24.4 C5.6 18.8 9.2 16.4 14 16.4 C18.8 16.4 22.4 18.8 22.6 24.4" /></svg><span>DRIVER</span></button>
+      <button class="dock-btn dock-shop" id="btnOpenShop" type="button">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 10.5 L14 3.5 L24 10.5 V24.5 H4 Z" /><path d="M8.5 24.5 V15.5 H19.5 V24.5" /><path d="M10.5 10.5 h7" /></svg>
+        <span class="db-txt"><b>SHOP</b><small>차량 상점</small></span>
+      </button>
+      <button class="dock-btn dock-garage" id="btnOpenGarage" type="button">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 21 V9.5 L14 4 L24.5 9.5 V21" /><path d="M6.5 21 V21 H21.5 V21" /><path d="M7 21.5 V13.5 H21 V21.5" /><circle cx="10.2" cy="18" r="1.6" /><circle cx="17.8" cy="18" r="1.6" /></svg>
+        <span class="db-txt"><b>GARAGE</b><small>내 차고</small></span>
+      </button>
+      <button class="dock-btn" id="btnOpenTuning" type="button">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="5" /><path d="M14 4 V7 M14 21 V24 M4 14 H7 M21 14 H24 M7 7 l2 2 M19 19 l2 2 M21 7 l-2 2 M9 19 l-2 2" /></svg>
+        <span class="db-txt"><b>TUNE</b><small>튜닝</small></span>
+      </button>
+      <button class="dock-btn" id="qrRanking" type="button">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9 5 H19 V11 A5 5 0 0 1 9 11 Z" /><path d="M9 7 H4.6 V9.5 A4 4 0 0 0 9 13 M19 7 H23.4 V9.5 A4 4 0 0 1 19 13" /><path d="M14 16 V20" /><path d="M10.5 20 H17.5 V24.5 H10.5 Z" /><path d="M8.5 24.5 H19.5" /></svg>
+        <span class="db-txt"><b>RANK</b><small>랭킹</small></span>
+      </button>
+      <button class="dock-btn" id="mailBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4" /><path d="M3.6 7.2 L12 13 L20.4 7.2" /></svg>
+        <span class="db-txt"><b>MAIL</b><small>우편함</small></span>
+        <i class="mail-dot hidden" id="mailDot">0</i>
+      </button>
+      <button class="dock-btn" id="qrAccount" type="button">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="10" r="4.6" /><path d="M5.4 24.4 C5.6 18.8 9.2 16.4 14 16.4 C18.8 16.4 22.4 18.8 22.6 24.4" /></svg>
+        <span class="db-txt"><b>DRIVER</b><small>계정</small></span>
+      </button>
+      <button class="dock-btn dock-admin hidden" id="adminBtn" type="button" title="관리자 콘솔">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3.5 L23 7 V13.5 C23 19 19.2 22.6 14 24.5 C8.8 22.6 5 19 5 13.5 V7 Z" /><path d="M10 14 l3 3 l5.5 -6" /></svg>
+        <span class="db-txt"><b>ADMIN</b><small>관리자</small></span>
+      </button>
     </nav>
   </section>
 
@@ -278,7 +316,7 @@
         <span class="mc-desc">야간 산악 고갯길 · 점프대 에어타임<br />오버스티어 드리프트 콤보 &amp; 부스트</span>
         <span class="mc-car">
           <span class="mcc-tag">MY CAR</span>
-          <b data-car-name="drift">APEX BLUEHOUR</b>
+          <b data-car-name="drift">DELOREAN DMC-12</b>
           <em>PR <strong data-car-pr="drift">352</strong></em>
           <button class="mcc-change" data-change-car="drift" type="button">차량 변경</button>
         </span>
@@ -297,7 +335,7 @@
         <span class="mc-desc">340km/h+ · 8단 기어 · 높은 그립<br />DRS 구간 · AI 라이벌 3대 · 3랩</span>
         <span class="mc-car">
           <span class="mcc-tag">MY CAR</span>
-          <b data-car-name="f1">APX-01 ROOKIE</b>
+          <b data-car-name="f1">APEX F1 2022</b>
           <em>PR <strong data-car-pr="f1">340</strong></em>
           <button class="mcc-change" data-change-car="f1" type="button">차량 변경</button>
         </span>
@@ -316,7 +354,7 @@
         <span class="mc-desc">비 내리는 도심 서킷 · 점프대 에어타임<br />AI 라이벌 3대 · 3랩 레이스</span>
         <span class="mc-car">
           <span class="mcc-tag">MY CAR</span>
-          <b data-car-name="street">APEX 07 GT</b>
+          <b data-car-name="street">APEX SPORT COUPE</b>
           <em>PR <strong data-car-pr="street">327</strong></em>
           <button class="mcc-change" data-change-car="street" type="button">차량 변경</button>
         </span>
@@ -663,6 +701,33 @@
   </div>
 
   <!-- ===================== SHOP / GARAGE DRAWER ===================== -->
+  <!-- ===================== v10.1 GARAGE (MY CARS · SLEEK SHOWCASE) ===================== -->
+  <div id="garageView" class="overlay garage-full hidden" role="dialog" aria-label="내 차고">
+    <header class="gr-top">
+      <button class="back-btn gr-close" id="garageClose" type="button">← 홈</button>
+      <div class="gr-title"><span class="gr-kicker">MY GARAGE</span><b id="garageCount">0 / 0</b></div>
+      <div class="gr-tabs" id="garageTabs">
+        <button class="gtab on" data-gtab="drift" type="button">DRIFT</button>
+        <button class="gtab" data-gtab="street" type="button">STREET</button>
+        <button class="gtab" data-gtab="f1" type="button">F1</button>
+      </div>
+      <div class="gr-right">
+        <span class="cur-chip cr dealer-chip"><i class="cc-ico">C</i><b id="garageCr">2,500</b><em>CR</em></span>
+        <span class="cur-chip gem dealer-chip"><i class="cc-ico">◆</i><b id="garageGem">50</b><em>GEM</em></span>
+      </div>
+    </header>
+    <aside class="gr-spec" id="garageSpec"></aside>
+    <footer class="gr-dock">
+      <div class="gr-cta" id="garageCta">
+        <button class="gr-act primary" id="garageEquip" type="button">장착하기</button>
+        <button class="gr-act" id="garageTune" type="button">튜닝</button>
+        <button class="gr-act" id="garageShop" type="button">상점</button>
+        <button class="gr-act accent" id="garageRace" type="button">레이스 ▶</button>
+      </div>
+      <div class="gr-strip" id="garageStrip"></div>
+    </footer>
+  </div>
+
   <!-- ===================== FULLSCREEN DEALERSHIP (CAR SHOP) ===================== -->
   <div id="shop" class="overlay shop-full hidden" role="dialog" aria-label="차량 딜러십">
     <div class="dealer-top">
@@ -681,6 +746,7 @@
     <div class="dealer-left" id="shopInfo"></div>
     <button class="dealer-arrow prev" id="shopPrev" type="button" aria-label="이전 차량">‹</button>
     <button class="dealer-arrow next" id="shopNext" type="button" aria-label="다음 차량">›</button>
+    <div class="dealer-strip" id="shopStrip" aria-label="차량 빠른 선택"></div>
     <div class="dealer-bottom">
       <div class="dealer-count" id="shopCount"><b>1</b> / 8</div>
       <div class="dealer-buyrow">
@@ -697,7 +763,7 @@
         <button class="back-btn" id="tuneClose" type="button">← 차고</button>
         <div class="th-title">
           <p class="panel-kicker" id="tuneCat">DRIFT · TUNING</p>
-          <div class="th-name-row"><h2 id="tuneCarName">APEX BLUEHOUR</h2><span class="cls-badge" id="tuneClass" style="--cc:#9fb0c6"><b>D</b>CLASS D</span></div>
+          <div class="th-name-row"><h2 id="tuneCarName">DELOREAN DMC-12</h2><span class="cls-badge" id="tuneClass" style="--cc:#9fb0c6"><b>D</b>CLASS D</span></div>
         </div>
         <div class="th-right">
           <div class="tune-pr-live">
@@ -764,6 +830,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=10"></script>
+<script type="module" src="js/game.js?v=11"></script>
 </body>
 </html>

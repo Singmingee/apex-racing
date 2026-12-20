@@ -2,8 +2,8 @@
 // Real .glb hero car on a reflective dark pedestal, overhead softbox reflections, crisp rim lights,
 // contact shadow and a smooth sweeping orbit camera. Uses the shared WebGLRenderer (single context).
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=10';
-import { clamp, damp } from './util.js?v=10';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=11';
+import { clamp, damp } from './util.js?v=11';
 
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 
@@ -104,9 +104,10 @@ export function createShowroom(renderer) {
   voidPlane.rotation.x = -Math.PI / 2; voidPlane.position.y = -3.4; scene.add(voidPlane);
 
   // floor: dark glass/mirror slab (semi-transparent so the mirrored reflection shows through)
-  const floorMat = track(new THREE.MeshPhysicalMaterial({
-    map: track(floorTex()), color: 0x1a2230, roughness: 0.12, metalness: 0.9,
-    transparent: true, opacity: 0.52, envMap: envMap || null, envMapIntensity: 1.05,
+  // v10.1: unlit dark-glass floor (lit physical floor produced a tall blurry spotlight smear in front of the car).
+  // The mirrored car clone underneath still shows through as a glossy reflection.
+  const floorMat = track(new THREE.MeshBasicMaterial({
+    map: track(floorTex()), color: 0x2c384a, transparent: true, opacity: 0.58, depthWrite: false,
   }));
   const floor = new THREE.Mesh(track(new THREE.PlaneGeometry(36, 36)), floorMat);
   floor.rotation.x = -Math.PI / 2; floor.position.y = 0.012; floor.renderOrder = 2; scene.add(floor);
@@ -132,11 +133,7 @@ export function createShowroom(renderer) {
     const sb = new THREE.Mesh(track(new THREE.BoxGeometry(w, 0.08, d)), sbMat);
     sb.position.set(x, 6.4, z); sb.rotation.y = rot; scene.add(sb);
   }
-  // slim rim light strips near the floor back
-  const stripC = track(new THREE.MeshBasicMaterial({ color: 0x2ad8ff }));
-  const stripA = track(new THREE.MeshBasicMaterial({ color: 0xffa63c }));
-  const rs1 = new THREE.Mesh(track(new THREE.BoxGeometry(9.5, 0.07, 0.07)), stripC); rs1.position.set(-3.5, 0.16, -7.4); rs1.rotation.y = 0.5; scene.add(rs1);
-  const rs2 = new THREE.Mesh(track(new THREE.BoxGeometry(9.5, 0.07, 0.07)), stripA); rs2.position.set(3.5, 0.16, -7.4); rs2.rotation.y = -0.5; scene.add(rs2);
+  // slim rim light strips removed in v10.1 (they crossed the frame behind the car as stray lines)
 
   // glowing pedestal ring under the car
   const ringMat = track(new THREE.MeshBasicMaterial({ color: 0x6fdcff, transparent: true, opacity: 0.55 }));
@@ -146,10 +143,8 @@ export function createShowroom(renderer) {
   const ring2 = new THREE.Mesh(track(new THREE.TorusGeometry(4.1, 0.012, 8, 120)), ring2Mat);
   ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.02; ring2.renderOrder = 3; scene.add(ring2);
 
-  // soft additive sheen + contact shadow above the floor
-  const sheenMat = track(new THREE.MeshBasicMaterial({ map: track(softEllipseTex()), color: 0x7fc4ff, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending }));
-  const sheen = new THREE.Mesh(track(new THREE.PlaneGeometry(7.4, 9.4)), sheenMat);
-  sheen.rotation.x = -Math.PI / 2; sheen.position.y = 0.018; sheen.renderOrder = 3; scene.add(sheen);
+  // v10.1: removed the additive floor sheen plane (read as a blurry vertical blob in front of the car)
+  // and the two horizon light strips (stray cyan/amber lines behind the rear bumper).
   const carShadowMat = track(new THREE.MeshBasicMaterial({ map: track(softShadowTex()), transparent: true, opacity: 0.85, depthWrite: false }));
   const carShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(3.6, 6.4)), carShadowMat);
   carShadow.rotation.x = -Math.PI / 2; carShadow.position.y = 0.022; carShadow.renderOrder = 3; scene.add(carShadow);
@@ -538,5 +533,5 @@ export function createShowroom(renderer) {
   }
 
   applyCamera();
-  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, dragStart, dragMove, dragEnd, dragWheel, getState, dispose };
+  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, dragStart, dragMove, dragEnd, dragWheel, getState, getCar: () => car, dispose };
 }
