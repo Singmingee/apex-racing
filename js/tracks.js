@@ -2,7 +2,7 @@
 // Segment formats: ['S', length] | ['L', angleDeg, radius] | ['R', angleDeg, radius]
 // World convention: forward(yaw) = (sin yaw, cos yaw) in (x, z); right(yaw) = (cos yaw, -sin yaw).
 // kappa > 0 means the track turns RIGHT as you drive forward.
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=6';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=7';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)

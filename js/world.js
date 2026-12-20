@@ -1,6 +1,6 @@
 // Procedural scenery / lighting / sky for each racing mode.
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=6';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=7';
 
 const DS = 2.0;
 

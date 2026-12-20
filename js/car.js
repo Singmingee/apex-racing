@@ -205,9 +205,11 @@ function morphStations(list, C, part) {
   });
 }
 // Dark wheelhouse liner arch hugging each wheel (behind the body-colour over-fender).
+// v7: the arc is centred on the wheel hub and stops at hub height (a0..a1) so it only wraps the
+// upper/side shoulder of the tyre — it no longer dips below the hub or pokes out near the ground.
 function archGeo(radius, thickness, depth) {
   const sp = new THREE.Shape();
-  const a0 = -0.12, a1 = Math.PI + 0.12, n = 14;
+  const a0 = 0.10, a1 = Math.PI - 0.10, n = 16;
   for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * (i / n); const zz = Math.cos(a) * radius, yy = Math.sin(a) * radius; if (i === 0) sp.moveTo(zz, yy); else sp.lineTo(zz, yy); }
   for (let i = n; i >= 0; i--) { const a = a0 + (a1 - a0) * (i / n); sp.lineTo(Math.cos(a) * (radius - thickness), Math.sin(a) * (radius - thickness)); }
   sp.closePath();
@@ -1456,9 +1458,10 @@ function buildCoupe(s, drift) {
     for (const [ax, az, ar] of (drift ? archR : archS)) {
       const innerX = Math.abs(ax) - 0.075;
       const key = ar.toFixed(3);
-      if (!archGeoCache[key]) archGeoCache[key] = archGeo(ar + 0.075, 0.05, 0.06);
+      if (!archGeoCache[key]) archGeoCache[key] = archGeo(ar + 0.05, 0.045, 0.06);
       const liner = new THREE.Mesh(archGeoCache[key], dark);
-      liner.position.set(Math.sign(ax) * innerX, 0.0, az);
+      // centred on the wheel hub (wheel centre y = tyre radius), never on the ground
+      liner.position.set(Math.sign(ax) * innerX, ar + 0.005, az);
       add(liner);
     }
     // slim projector LED lens pods inside the headlight slash area

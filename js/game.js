@@ -1,15 +1,15 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=6';
-import { buildWorld } from './world.js?v=6';
-import { buildCar, disposeCarModel, initCarEnvironment } from './car.js?v=6';
-import { RaceAudio } from './audio.js?v=6';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js?v=6';
-import * as garage from './garage.js?v=6';
-import { createShowroom } from './showroom.js?v=6';
-import { BgmPlayer } from './bgm.js?v=6';
-import * as cloud from './cloud.js?v=6';
-import * as mp from './multiplayer.js?v=6';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=7';
+import { buildWorld } from './world.js?v=7';
+import { buildCar, disposeCarModel, initCarEnvironment } from './car.js?v=7';
+import { RaceAudio } from './audio.js?v=7';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep } from './util.js?v=7';
+import * as garage from './garage.js?v=7';
+import { createShowroom } from './showroom.js?v=7';
+import { BgmPlayer } from './bgm.js?v=7';
+import * as cloud from './cloud.js?v=7';
+import * as mp from './multiplayer.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -89,9 +89,10 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 6; // keep in sync with version.json (update banner compares the server's version.json against this)
+const APP_VERSION = 7; // keep in sync with version.json (update banner compares the server's version.json against this)
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
+let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
 const multiUI = { open: false, mode: 'drift', isPublic: true, inRoom: false }; // multiplayer modal state
 const state = { screen: 'home', paused: false, autoPaused: false };
 const camLookCur = new THREE.Vector3();
@@ -839,7 +840,6 @@ function refreshHomeCarPlate() {
   const catEl = $('cpCat'); if (catEl) { catEl.textContent = cat.label; catEl.style.setProperty('--catc', cat.color); }
   const n = $('cpName'); if (n) n.textContent = def.name;
   const pr = $('cpPr'); if (pr) pr.textContent = st.pr;
-  const eq = $('cpEquip'); if (eq) eq.textContent = garage.isEquipped(def.id) ? '장착 중' : '보유';
 }
 
 function refreshModeCars() {
@@ -2331,7 +2331,7 @@ function frame(now) {
   clockLast = now;
   const dt = clamp(isFinite(dtRaw) && dtRaw > 0 ? dtRaw : 0.016, 0.001, 0.05);
   if (state.screen === 'home' || state.screen === 'title') {
-    if (showroom) { showroom.update(dt); if (!qaFreezeRender) showroom.render(); }
+    if (showroom) { showroom.update(dt * qaSlowmo); if (!qaFreezeRender) showroom.render(); }
     drawFx(0);
   } else if (R) {
     if (!state.paused) {
@@ -2511,6 +2511,7 @@ function initUpdateWatcher() {
 // Account / cloud save modal + driver badge
 // ---------------------------------------------------------------------------
 let acctTab = 'login';
+let accountGate = false;   // true while the first-entry login gate is showing (no close X, ghost guest link, auto-close on login)
 function refreshDriverBadge() {
   const st = cloud.getState();
   const nameEl = $('driverName'), dot = $('cloudDot');
@@ -2523,11 +2524,27 @@ function refreshDriverBadge() {
   }
 }
 function openAccountModal() {
+  accountGate = false;
+  $('account').classList.remove('gate');
   $('account').classList.remove('hidden');
   $('acctErr').textContent = '';
   renderAccountView();
 }
-function closeAccountModal() { $('account').classList.add('hidden'); }
+// First-entry gate: login / signup first over the dimmed 3D showroom (guest can still skip).
+function openLoginGate() {
+  if (cloud.getState().loggedIn) return;
+  accountGate = true;
+  acctTab = 'login';
+  $('account').classList.add('gate');
+  $('account').classList.remove('hidden');
+  $('acctErr').textContent = '';
+  renderAccountView();
+}
+function closeAccountModal() {
+  $('account').classList.add('hidden');
+  $('account').classList.remove('gate');
+  accountGate = false;
+}
 function setAcctTab(tab) {
   acctTab = tab === 'signup' ? 'signup' : 'login';
   $('acctTabLogin').classList.toggle('on', acctTab === 'login');
@@ -2557,6 +2574,10 @@ function renderAccountView() {
   } else {
     setAcctTab(acctTab);
   }
+  // gate look: clean login/signup card with only a small ghost "게스트로 둘러보기" link underneath
+  const guestBtn = $('acctGuest'); if (guestBtn) guestBtn.classList.toggle('hidden', !(accountGate && !logged));
+  const noteEl = $('acctNote'); if (noteEl) noteEl.classList.toggle('hidden', !!(accountGate && !logged));
+  const xBtn = $('acctClose'); if (xBtn) xBtn.style.display = accountGate ? 'none' : '';
   refreshDriverBadge();
 }
 async function submitAccount(e) {
@@ -2584,6 +2605,7 @@ async function submitAccount(e) {
       if (audio && audio.lapBeep) audio.lapBeep();
     }
     $('acctPw').value = '';
+    if (accountGate) closeAccountModal();
     renderAccountView();
   } catch (ex) {
     err.textContent = String(ex && ex.message ? ex.message : ex);
@@ -2676,8 +2698,13 @@ function renderLobby(room) {
 }
 function bindAccountUI() {
   $('driverBadge').addEventListener('click', () => { audio && audio.unlock(); openAccountModal(); });
+  $('qrAccount') && $('qrAccount').addEventListener('click', () => { audio && audio.unlock(); openAccountModal(); });
   $('acctClose').addEventListener('click', () => closeAccountModal());
-  $('account').addEventListener('click', (e) => { if (e.target === $('account')) closeAccountModal(); });
+  $('account').addEventListener('click', (e) => { if (e.target === $('account') && !accountGate) closeAccountModal(); });
+  $('acctGuest') && $('acctGuest').addEventListener('click', () => {
+    closeAccountModal();
+    showHomeToast('게스트로 둘러보는 중 · 로그인하면 기록이 클라우드에 저장돼요.');
+  });
   $('acctTabLogin').addEventListener('click', () => setAcctTab('login'));
   $('acctTabSignup').addEventListener('click', () => setAcctTab('signup'));
   $('acctForm').addEventListener('submit', submitAccount);
@@ -2825,10 +2852,9 @@ function bindUI() {
   bindClick('btnOpenShop', () => { unlockAudio(); openShop(); });
   bindClick('btnOpenTuning', () => { unlockAudio(); openTuning(); });
   bindClick('homeGarage', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat); });
-  bindClick('qrGarage', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat); });
-  bindClick('qrShop', () => { unlockAudio(); openShop(); });
-  bindClick('qrTuning', () => { unlockAudio(); openTuning(); });
   bindClick('qrRanking', () => { unlockAudio(); openRankingModal(); });
+  bindClick('qrSettings', () => { unlockAudio(); openSettings(); });
+  bindClick('qrTuning', () => { unlockAudio(); openTuning(); });
   bindClick('carPrev', () => stepShowcase(-1));
   bindClick('carNext', () => stepShowcase(1));
   bindClick('homeMute', () => { unlockAudio(); toggleMute(); });
@@ -3028,7 +3054,15 @@ function boot() {
   onResize();
   setupHome();
   refreshDriverBadge();
-  cloud.autoLogin();
+  // First entry: if no saved account session is logged in, show the login / signup gate over the dimmed showroom.
+  // A session restored by autoLogin goes straight to the showroom (gate skipped).
+  cloud.autoLogin().then((st) => {
+    const c = st || cloud.getState();
+    if (c.loggedIn || c.hasSession) return;
+    setTimeout(() => {
+      if (!cloud.getState().loggedIn && state.screen === 'home' && $('account').classList.contains('hidden')) openLoginGate();
+    }, 420);
+  }).catch(() => {});
   initUpdateWatcher();
   refreshHomeRank(false);
   clockLast = performance.now();
@@ -3081,7 +3115,7 @@ function boot() {
         showroom: showroom ? showroom.getState() : null,
         garage: { cr: garage.getCR(), gem: garage.getGEM(), showcase: garage.getShowcaseId(), equipped: { ...garage.getState().equipped }, owned: garage.ownedIds() },
         shopOpen: !$('shop').classList.contains('hidden'), tuningOpen: !$('tuning').classList.contains('hidden'),
-        accountOpen: !$('account').classList.contains('hidden'), multiOpen: !$('multi').classList.contains('hidden'),
+        accountOpen: !$('account').classList.contains('hidden'), loginGate: accountGate, multiOpen: !$('multi').classList.contains('hidden'),
         resultsOpen: !$('results').classList.contains('hidden'), resultsTitle: $('resTitle') ? $('resTitle').textContent : null,
       };
     },
@@ -3103,7 +3137,10 @@ function boot() {
     showroomState: () => (showroom ? showroom.getState() : null),
     qa: {
       freeze(on) { qaFreezeRender = !!on; return qaFreezeRender; },
+      slowmo(k) { qaSlowmo = Math.max(0.01, Number(k) || 1); return qaSlowmo; },
       bgmAdvance() { return bgm ? bgm.qaAdvance() : null; },
+      bgmEnded() { return bgm ? bgm.qaEnded() : null; },
+      bgmSeekEnd(s) { return bgm ? bgm.qaSeekEnd(s === undefined ? 1.0 : Number(s)) : null; },
       bgmUnlock() { if (bgm) bgm.unlock(); return bgm ? bgm.getDebug() : null; },
       cloudPush() { return cloud.isLoggedIn() ? cloud.pushNow(true).then(() => cloud.getState()) : cloud.getState(); },
       finishNow() {

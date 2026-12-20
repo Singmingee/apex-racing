@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=6" />
+<link rel="stylesheet" href="css/style.css?v=7" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -222,34 +222,29 @@
         <div class="hr-me" id="hrMe"></div>
       </aside>
       <div class="car-plate" id="carPlate">
-        <div class="cp-top"><span class="cp-cat" id="cpCat">DRIFT</span><span class="cp-equip" id="cpEquip">장착 중</span></div>
-        <div class="cp-name" id="cpName">APEX 86 S</div>
-        <div class="cp-bottom">
-          <span class="cp-pr"><label>PR</label><b id="cpPr">386</b></span>
-          <span class="cp-hint">드래그로 회전</span>
+        <button class="cp-arrow cp-prev" id="carPrev" type="button" aria-label="이전 차량">‹</button>
+        <div class="cp-mid">
+          <div class="cp-meta">
+            <span class="cp-cat" id="cpCat">DRIFT</span>
+            <span class="cp-pr"><label>PR</label><b id="cpPr">386</b></span>
+          </div>
+          <div class="cp-name" id="cpName">APEX 86 S</div>
         </div>
-        <div class="cp-arrows">
-          <button class="cp-arrow" id="carPrev" type="button" aria-label="이전 차량">◀</button>
-          <button class="cp-arrow" id="carNext" type="button" aria-label="다음 차량">▶</button>
-        </div>
+        <button class="cp-arrow cp-next" id="carNext" type="button" aria-label="다음 차량">›</button>
       </div>
 
       <nav class="quick-rail" id="quickRail" aria-label="빠른 메뉴">
-        <button class="qr-btn" id="qrGarage" data-open="garage" type="button" aria-label="차고">
-          <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 12.5 L14 5 L24 12.5" /><path d="M6.5 11.5 V22.5 H21.5 V11.5" /><path d="M9.5 22.5 V16 H18.5 V22.5" /><path d="M9.5 19.2 H18.5" /></svg>
-          <span>GARAGE</span>
-        </button>
-        <button class="qr-btn" id="qrTuning" data-open="tuning" type="button" aria-label="튜닝">
-          <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M20.5 6.2 a5.2 5.2 0 0 0 -6.6 6.6 L5.4 21.3 a1.9 1.9 0 0 0 2.7 2.7 l8.5 -8.5 a5.2 5.2 0 0 0 6.6 -6.6 l-3 3 l-2.4 -0.6 -0.6 -2.4 Z" /></svg>
-          <span>TUNING</span>
-        </button>
-        <button class="qr-btn" id="qrShop" data-open="shop" type="button" aria-label="상점">
-          <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 10 H23 L21.4 23 A1.8 1.8 0 0 1 19.6 24.6 H8.4 A1.8 1.8 0 0 1 6.6 23 Z" /><path d="M9.5 10 V8 A4.5 4.5 0 0 1 18.5 8 V10" /><path d="M10.5 14.5 h7" /></svg>
-          <span>SHOP</span>
-        </button>
         <button class="qr-btn" id="qrRanking" type="button" aria-label="랭킹">
           <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9 5 H19 V11 A5 5 0 0 1 9 11 Z" /><path d="M9 7 H4.6 V9.5 A4 4 0 0 0 9 13 M19 7 H23.4 V9.5 A4 4 0 0 1 19 13" /><path d="M14 16 V20" /><path d="M10.5 20 H17.5 V24.5 H10.5 Z" /><path d="M8.5 24.5 H19.5" /></svg>
           <span>RANKING</span>
+        </button>
+        <button class="qr-btn" id="qrAccount" type="button" aria-label="계정">
+          <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="10" r="4.6" /><path d="M5.4 24.4 C5.6 18.8 9.2 16.4 14 16.4 C18.8 16.4 22.4 18.8 22.6 24.4" /></svg>
+          <span>ACCOUNT</span>
+        </button>
+        <button class="qr-btn" id="qrSettings" type="button" aria-label="설정">
+          <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="4.2" /><path d="M14 4.6 V7.4 M14 20.6 V23.4 M4.6 14 H7.4 M20.6 14 H23.4 M7.4 7.4 L9.4 9.4 M18.6 18.6 L20.6 20.6 M20.6 7.4 L18.6 9.4 M9.4 18.6 L7.4 20.6" /></svg>
+          <span>SETTINGS</span>
         </button>
       </nav>
     </div>
@@ -442,7 +437,8 @@
         <button class="btn" id="acctSyncNow" type="button">지금 동기화</button>
         <button class="btn" id="acctLogout" type="button">로그아웃</button>
       </div>
-      <p class="acct-note">CR·GEM·차량·튜닝·랩타임 기록이 내 계정에 자동 저장돼요. 비밀번호는 SHA-256 해시로만 보관됩니다.</p>
+      <p class="acct-note" id="acctNote">CR·GEM·차량·튜닝·랩타임 기록이 내 계정에 자동 저장돼요. 비밀번호는 SHA-256 해시로만 보관됩니다.</p>
+      <button class="acct-guest hidden" id="acctGuest" type="button">게스트로 둘러보기</button>
     </div>
   </div>
 
@@ -571,6 +567,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=6"></script>
+<script type="module" src="js/game.js?v=7"></script>
 </body>
 </html>

@@ -1646,3 +1646,120 @@ body.dealer-open .home-screen { visibility: hidden; }
 /* dealership: keep toasts clear of the price / buy row */
 body.dealer-open .home-toast { bottom: auto; top: calc(74px + env(safe-area-inset-top)); }
 @media (max-height: 480px) { body.dealer-open .home-toast { top: calc(46px + env(safe-area-inset-top)); } }
+
+
+/* ============================================================================
+   v7 · HOME UI CLEAN-UP + LOGIN GATE
+   · horizontal car nameplate  ‹ [DRIFT · PR] NAME ›  (no 장착 중 badge / hint / stacked arrows)
+   · slim 3-button quick rail (RANKING · ACCOUNT · SETTINGS) — shop / tuning / garage stay on the bottom bar & top bar
+   · compact LIVE RANKING card
+   · first-entry login gate (glass modal over the dimmed showroom, ghost "게스트로 둘러보기" link)
+   ============================================================================ */
+
+/* ---------------- CAR NAMEPLATE (single horizontal row) ---------------- */
+.car-plate {
+  position: absolute; left: 2px; bottom: 6px; right: auto;
+  display: flex; align-items: center; gap: 9px;
+  min-width: 0; max-width: min(56vw, 430px);
+  padding: 7px 8px 7px 14px; border-radius: 16px; overflow: hidden;
+}
+.cp-mid { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.cp-meta { display: flex; align-items: center; gap: 8px; min-width: 0; line-height: 1; }
+.car-plate .cp-cat { font-size: 9.5px; padding: 2px 7px; border-radius: 6px; letter-spacing: 0.12em; }
+.car-plate .cp-pr { display: inline-flex; align-items: baseline; gap: 4px; }
+.car-plate .cp-pr label { font-size: 8.5px; letter-spacing: 0.16em; color: #8fd8f2; }
+.car-plate .cp-pr b { font-size: 14px; line-height: 1; color: #ffd166; }
+.car-plate .cp-name { margin-top: 1px; font-size: clamp(19px, 2vw, 26px); line-height: 1.04; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-arrow {
+  position: relative; z-index: 1; flex: none; width: 38px; height: 38px; padding: 0 0 4px; border-radius: 12px;
+  font-family: var(--font-d); font-weight: 700; font-size: 26px; line-height: 1;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid var(--hair); color: #e9f1fb;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.1s;
+}
+.cp-arrow:hover { background: rgba(42, 216, 255, 0.18); border-color: rgba(42, 216, 255, 0.7); color: #9ff0ff; }
+.cp-arrow:active { transform: scale(0.94); }
+
+/* ---------------- SLIM QUICK RAIL ---------------- */
+.quick-rail { gap: 6px; }
+.qr-btn {
+  width: 48px; height: 48px; border-radius: 13px; gap: 2px;
+  background: rgba(10, 14, 22, 0.62); border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.qr-btn svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.qr-btn span { font-size: 6.5px; letter-spacing: 0.09em; color: #a9b9cf; }
+
+/* ---------------- COMPACT LIVE RANKING CARD ---------------- */
+.home-rank { width: 206px; padding: 7px 8px 6px; border-radius: 13px; top: 4px; }
+.hr-head { margin-bottom: 4px; }
+.hr-live { font-size: 9.5px; letter-spacing: 0.16em; gap: 5px; }
+.hr-more { font-size: 8.5px; padding: 1px 7px; }
+.hr-tabs { margin-bottom: 4px; padding: 2px; border-radius: 8px; }
+.hr-tab { font-size: 9px; padding: 2px 0; letter-spacing: 0.08em; }
+.hr-rows { min-height: 0; gap: 2px; }
+.hr-row { padding: 2px 5px; gap: 5px; border-radius: 7px; font-size: 10px; }
+.hr-pos { width: 15px; height: 15px; font-size: 9.5px; border-radius: 4px; }
+.hr-nick { font-size: 10px; }
+.hr-val { font-size: 10.5px; }
+.hr-empty { margin: 4px 0 2px; font-size: 9.5px; }
+.hr-me { margin-top: 4px; padding-top: 4px; font-size: 8.5px; }
+
+/* ---------------- FIRST-ENTRY LOGIN GATE ---------------- */
+#account { z-index: 60; }
+#account.gate {
+  background: rgba(4, 7, 12, 0.44);
+  backdrop-filter: blur(4px) saturate(1.06); -webkit-backdrop-filter: blur(4px) saturate(1.06);
+}
+#account.gate .modal-x { display: none; }
+#account .account-panel {
+  background: linear-gradient(170deg, rgba(14, 20, 34, 0.9), rgba(7, 10, 18, 0.94));
+  border: 1px solid rgba(42, 216, 255, 0.24);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 70px rgba(42, 216, 255, 0.08);
+}
+#account .panel-kicker { color: #8fd8f2; }
+#account .atab.on { border-color: #2ad8ff; background: rgba(42, 216, 255, 0.16); color: #b9f4ff; box-shadow: 0 0 0 1px rgba(42, 216, 255, 0.28) inset; }
+#account .af-row { color: #a9bad0; }
+#account .af-row input:focus { border-color: #2ad8ff; box-shadow: 0 0 0 2px rgba(42, 216, 255, 0.2); }
+#account .auth-err { min-height: 18px; font-size: 12px; font-weight: 800; color: #ff8f8f; }
+#account .auth-err:not(:empty) { background: rgba(255, 60, 70, 0.12); border: 1px solid rgba(255, 90, 90, 0.4); border-radius: 9px; padding: 5px 8px; }
+.acct-guest {
+  display: block; margin: 10px auto 0; padding: 4px 10px; background: transparent; border: none; cursor: pointer;
+  color: #6f7f98; font-family: var(--font-k); font-weight: 600; font-size: 11px; letter-spacing: 0.03em;
+  text-decoration: underline; text-decoration-color: rgba(140, 160, 190, 0.4); text-underline-offset: 3px;
+  transition: color 0.12s;
+}
+.acct-guest:hover { color: #b7c6dc; }
+.acct-guest:active { transform: scale(0.97); }
+
+/* ---------------- v7 COMPACT HOME (short landscape / phones) ---------------- */
+@media (max-height: 480px) {
+  .car-plate { padding: 4px 5px 4px 10px; border-radius: 12px; gap: 5px; max-width: 62vw; bottom: 4px; }
+  .car-plate .cp-cat { font-size: 7.5px; padding: 1px 5px; }
+  .car-plate .cp-pr label { font-size: 7px; }
+  .car-plate .cp-pr b { font-size: 11.5px; }
+  .car-plate .cp-name { font-size: 17px; }
+  .cp-arrow { width: 28px; height: 28px; border-radius: 9px; font-size: 19px; padding-bottom: 3px; }
+  .qr-btn { width: 38px; height: 38px; border-radius: 10px; }
+  .qr-btn svg { width: 15px; height: 15px; }
+  .qr-btn span { font-size: 5.5px; letter-spacing: 0.05em; }
+  .home-rank { width: 170px; padding: 5px 6px 4px; border-radius: 11px; top: 2px; }
+  .hr-head { margin-bottom: 3px; }
+  .hr-live { font-size: 8px; letter-spacing: 0.12em; gap: 4px; }
+  .hr-more { font-size: 7.5px; padding: 1px 6px; }
+  .hr-tabs { margin-bottom: 3px; }
+  .hr-tab { font-size: 8px; padding: 1px 0; }
+  .hr-row { padding: 1px 4px; font-size: 9px; gap: 4px; border-radius: 6px; }
+  .hr-pos { width: 13px; height: 13px; font-size: 8px; }
+  .hr-nick { font-size: 9px; }
+  .hr-val { font-size: 9.5px; }
+  .hr-empty { margin: 3px 0 1px; font-size: 8.5px; }
+  .hr-me { margin-top: 3px; padding-top: 3px; font-size: 7.5px; }
+  #account .account-panel { padding: 10px 12px 8px; }
+  #account .panel-title { font-size: 22px; margin: 2px 0 6px; }
+  #account .panel-kicker { font-size: 8.5px; }
+  .acct-guest { margin-top: 5px; font-size: 10px; padding: 2px 8px; }
+  #account .auth-err { min-height: 14px; font-size: 10.5px; }
+}

@@ -1,8 +1,8 @@
 // APEX RACING — bright modern architectural 3D showroom (home / garage / tuning backdrop)
 // Uses the shared WebGLRenderer created in game.js (single WebGL context for iOS Safari safety).
 import * as THREE from '../vendor/three.module.min.js';
-import { buildCar, disposeCarModel, getCarEnvMap } from './car.js?v=6';
-import { clamp, damp } from './util.js?v=6';
+import { buildCar, disposeCarModel, getCarEnvMap } from './car.js?v=7';
+import { clamp, damp } from './util.js?v=7';
 
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 
@@ -496,42 +496,53 @@ export function createShowroom(renderer) {
   let car = null;
   let carId = null;
   let carAppearance = null;
-  let swap = null;        // active slide transition: { t, dur, dir }
-  let swapOut = null;     // outgoing car group kept briefly during the slide
+  // v7 · strictly separated two-phase slide swap — the turntable never holds more than ONE car:
+  //   phase 'out' (160ms): current car accelerates off-frame + fades → disposed
+  //   phase 'in'  (260ms): next car is built, slides in from the opposite side and brakes to a stop
+  let swap = null;        // { phase: 'out' | 'in', t, dir, outDur, inDur, appearance }
+  let swapOut = null;     // outgoing car group — alive only during the 'out' phase
   let pulse = 0;          // spotlight pulse triggered by a car change (0..1)
   const CAR_Y = 0.055;
+  const SLIDE_OUT_DUR = 0.16;
+  const SLIDE_IN_DUR = 0.26;
+  const fadedMats = [];   // materials touched by the out-fade (restored before the model is disposed)
 
-  // opts.animate + opts.dir (+1 = next → new car enters from the left, old exits right)
-  function setCar(appearance, opts = {}) {
-    if (!appearance) return;
-    if (car && carId === appearance.carId && !opts.force) {
-      const prev = carAppearance || {};
-      const geomSame = prev.kind === appearance.kind && prev.spoiler === appearance.spoiler
-        && prev.wheelStyle === appearance.wheelStyle && prev.exhaust === appearance.exhaust
-        && (prev.tier || 0) === (appearance.tier || 0)
-        && String(prev.decal) === String(appearance.decal) && prev.neonId === appearance.neonId;
-      if (geomSame) { updateAppearance(appearance); return; }
-    }
-    const animate = !!opts.animate && !!car && (opts.dir || 1) !== 0;
-    if (swapOut) { scene.remove(swapOut.group); disposeCarModel(swapOut); swapOut = null; swap = null; }
-    if (car) {
-      if (animate) {
-        swapOut = car;
-        swapOut.group.userData.basePos = swapOut.group.position.clone();
-        swapOut.group.userData.baseScale = swapOut.group.scale.clone();
-        swap = { t: 0, dur: opts.dur || 0.62, dir: opts.dir || 1 };
-        car = null;
-        pulse = 1;
-      } else {
-        scene.remove(car.group);
-        disposeCarModel(car);
-        car = null;
+  function fadeCar(c, k) {
+    if (!c) return;
+    c.group.traverse((o) => {
+      if (!o.material) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) {
+        if (!m.userData.__fadeBase) m.userData.__fadeBase = { op: m.opacity, tr: m.transparent };
+        if (!m.__fadeTracked) { m.__fadeTracked = true; fadedMats.push(m); }
+        m.opacity = m.userData.__fadeBase.op * k;
+        m.transparent = true;
       }
+    });
+  }
+  function unfadeAll() {
+    for (const m of fadedMats) {
+      const b = m.userData.__fadeBase;
+      if (b) { m.opacity = b.op; m.transparent = b.tr; }
+      delete m.userData.__fadeBase;
+      m.__fadeTracked = false;
     }
+    fadedMats.length = 0;
+  }
+
+  // Remove EVERY car group currently on stage (outgoing + incoming) → clean slate, at most 1 car afterwards.
+  function disposeStage() {
+    unfadeAll();
+    if (swapOut) { scene.remove(swapOut.group); disposeCarModel(swapOut); swapOut = null; }
+    if (car) { scene.remove(car.group); disposeCarModel(car); car = null; }
+    swap = null;
+  }
+
+  function buildAndPlace(appearance, enter, dir = 1, dur = SLIDE_IN_DUR) {
     carId = appearance.carId;
     carAppearance = { ...appearance };
     carZoom = appearance.kind === 'f1' ? 1.17 : appearance.kind === 'drift' ? 1.02 : 1.0;
-    car = buildCar(appearance.kind, {
+    const built = buildCar(appearance.kind, {
       color: appearance.color,
       accent: appearance.accent,
       wheelColor: appearance.wheelColor,
@@ -547,19 +558,63 @@ export function createShowroom(renderer) {
       roadPool: false,
       night: false,
     });
-    car.group.position.set(0, CAR_Y, 0);
-    if (car.shadow) car.shadow.visible = false; // studio uses its own soft radial shadow
-    if (car.headPool) car.headPool.visible = false;
-    car.group.userData.basePos = car.group.position.clone();
-    car.group.userData.baseScale = car.group.scale.clone();
-    if (swap) {
-      // new car waits just outside the frame on the side the outgoing car came from (brakes in on ease-out)
-      car.group.position.set(swap.dir * 0.45, CAR_Y, -swap.dir * 8.4);
+    built.group.position.set(0, CAR_Y, 0);
+    if (built.shadow) built.shadow.visible = false; // studio uses its own soft radial shadow
+    if (built.headPool) built.headPool.visible = false;
+    built.group.userData.basePos = built.group.position.clone();
+    built.group.userData.baseScale = built.group.scale.clone();
+    car = built;
+    if (enter) {
+      // waits just outside the frame on the side the outgoing car came from (brakes in on ease-out)
+      car.group.position.set(dir * 0.45, CAR_Y, -dir * 8.4);
       car.group.scale.copy(car.group.userData.baseScale).multiplyScalar(0.9);
       car.group.rotation.x = 0.06;
+      swap = { phase: 'in', t: 0, dir, outDur: SLIDE_OUT_DUR, inDur: dur };
+      pulse = 1;
     }
     scene.add(car.group);
     spinAngle = 0;
+  }
+
+  // opts.animate + opts.dir (+1 = next → new car enters from the left, old exits right)
+  function setCar(appearance, opts = {}) {
+    if (!appearance) return;
+    // fast path: same car already settled on stage → only refresh paint / wheels / neon
+    if (!swap && car && carId === appearance.carId && !opts.force) {
+      const prev = carAppearance || {};
+      const geomSame = prev.kind === appearance.kind && prev.spoiler === appearance.spoiler
+        && prev.wheelStyle === appearance.wheelStyle && prev.exhaust === appearance.exhaust
+        && (prev.tier || 0) === (appearance.tier || 0)
+        && String(prev.decal) === String(appearance.decal) && prev.neonId === appearance.neonId;
+      if (geomSame) { updateAppearance(appearance); return; }
+    }
+    const dir = opts.dir || 1;
+    const wantAnimate = !!opts.animate && dir !== 0;
+
+    if (swap) {
+      // rapid ‹ / › taps mid-transition: immediately dispose every leftover group, then show only the newest car
+      disposeStage();
+      if (wantAnimate) buildAndPlace(appearance, true, dir, SLIDE_IN_DUR * 0.85);
+      else buildAndPlace(appearance, false);
+      return;
+    }
+
+    if (car && wantAnimate) {
+      // Phase 1 — the outgoing car leaves alone (slide + fade, 160ms). The next car is NOT built yet,
+      // so two cars can never share the turntable.
+      swapOut = car; car = null;
+      swapOut.group.userData.basePos = swapOut.group.position.clone();
+      swapOut.group.userData.baseScale = swapOut.group.scale.clone();
+      swapOut.group.userData.baseRotX = swapOut.group.rotation.x;
+      fadeCar(swapOut, 1);
+      swap = { phase: 'out', t: 0, dir, outDur: opts.outDur || SLIDE_OUT_DUR, inDur: opts.inDur || SLIDE_IN_DUR, appearance: { ...appearance } };
+      pulse = 1;
+      return;
+    }
+
+    // instant switch (no animation, first car, or no previous car on stage)
+    disposeStage();
+    buildAndPlace(appearance, false);
   }
 
   // fast-path updates (paint / wheel colour / neon) without rebuilding geometry
@@ -681,34 +736,58 @@ export function createShowroom(renderer) {
     theta = clamp(theta, THETA_MIN, THETA_MAX);
     camH = clamp(camH, 0.95, 2.9);
     applyCamera();
-    // car-change slide animation: outgoing accelerates out (ease-in), incoming brakes in (ease-out) + nose-dive recovery
+    // car-change slide: two strictly separated phases so the turntable never shows two cars
+    //   'out': outgoing car accelerates off-frame + fades (k² easing) → disposed at the end
+    //   'in' : new car slides in from the opposite side and brakes to a stop (cubic ease-out)
     if (swap) {
       swap.t += dt;
-      const k = Math.min(1, swap.t / swap.dur);
-      const dir = swap.dir;
-      if (swapOut) {
-        const eIn = k * k;
-        const bp = swapOut.group.userData.basePos;
-        swapOut.group.position.z = (bp ? bp.z : CAR_Y) + dir * 8.6 * eIn;
-        swapOut.group.position.x = dir * 0.5 * k;
-        if (swapOut.group.userData.baseScale) swapOut.group.scale.copy(swapOut.group.userData.baseScale).multiplyScalar(1 - 0.14 * eIn);
-      }
-      if (car) {
-        const eOut = 1 - Math.pow(1 - k, 3);
-        car.group.position.z = -dir * 8.4 * (1 - eOut);
-        car.group.position.x = dir * 0.45 * (1 - eOut);
-        if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale).multiplyScalar(0.9 + 0.1 * eOut + 0.018 * Math.sin(Math.PI * k));
-        car.group.rotation.x = 0.06 * (1 - eOut) * Math.max(0, 1 - k);
-      }
-      if (k >= 1) {
-        if (swapOut) { scene.remove(swapOut.group); disposeCarModel(swapOut); swapOut = null; }
-        if (car) {
-          const bp = car.group.userData.basePos;
-          car.group.position.set(bp ? bp.x : 0, CAR_Y, bp ? bp.z : 0);
-          if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale);
-          car.group.rotation.x = 0;
+      if (swap.phase === 'out') {
+        if (!swapOut) {
+          const app = swap.appearance, d = swap.dir, dur = swap.inDur;
+          swap = null;
+          buildAndPlace(app, true, d, dur);
+        } else {
+          const k = Math.min(1, swap.t / swap.outDur);
+          const dir = swap.dir;
+          const eIn = k * k;                       // accelerate away
+          const g = swapOut.group;
+          const bp = g.userData.basePos, bs = g.userData.baseScale;
+          g.position.z = (bp ? bp.z : 0) + dir * 9.2 * eIn;
+          g.position.x = dir * 0.55 * eIn;
+          if (bs) g.scale.copy(bs).multiplyScalar(1 - 0.14 * eIn);
+          g.rotation.x = (g.userData.baseRotX || 0) + 0.05 * eIn;
+          fadeCar(swapOut, 1 - k * k);
+          if (k >= 1) {
+            // fully off-frame + faded: dispose the outgoing car, then build & slide in the next one
+            unfadeAll();
+            scene.remove(g); disposeCarModel(swapOut); swapOut = null;
+            const app = swap.appearance, d = swap.dir, dur = swap.inDur;
+            swap = null;
+            buildAndPlace(app, true, d, dur);
+          }
         }
-        swap = null;
+      } else if (swap.phase === 'in') {
+        const k = Math.min(1, swap.t / swap.inDur);
+        if (car) {
+          const dir = swap.dir;
+          const eOut = 1 - Math.pow(1 - k, 3);     // brake to a stop
+          car.group.position.z = -dir * 8.4 * (1 - eOut);
+          car.group.position.x = dir * 0.45 * (1 - eOut);
+          if (car.group.userData.baseScale) {
+            car.group.scale.copy(car.group.userData.baseScale)
+              .multiplyScalar(0.9 + 0.1 * eOut + 0.018 * Math.sin(Math.PI * k));
+          }
+          car.group.rotation.x = 0.06 * (1 - eOut) * Math.max(0, 1 - k);
+        }
+        if (k >= 1) {
+          if (car) {
+            const bp = car.group.userData.basePos;
+            car.group.position.set(bp ? bp.x : 0, CAR_Y, bp ? bp.z : 0);
+            if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale);
+            car.group.rotation.x = 0;
+          }
+          swap = null;
+        }
       }
     }
     // spotlight pulse on car change
@@ -776,8 +855,10 @@ export function createShowroom(renderer) {
       theta: Math.round(theta * 1000) / 1000,
       autoTheta: Math.round(autoTheta(time) * 1000) / 1000,
       manual, dragging,
-      swap: swap ? Math.round(Math.min(1, swap.t / swap.dur) * 100) / 100 : null,
+      swap: swap ? Math.round(Math.min(1, swap.t / (swap.phase === 'out' ? swap.outDur : swap.inDur)) * 100) / 100 : null,
       swapDir: swap ? swap.dir : 0,
+      swapPhase: swap ? swap.phase : null,
+      stageCars: (car ? 1 : 0) + (swapOut ? 1 : 0),
       velocity: Math.round(manualVel * 1000) / 1000,
       idle: Math.round((wallNow() - lastTouch) * 100) / 100,
       height: Math.round(camH * 1000) / 1000,
@@ -798,7 +879,10 @@ export function createShowroom(renderer) {
   }
 
   function dispose() {
+    unfadeAll();
+    if (swapOut) { scene.remove(swapOut.group); disposeCarModel(swapOut); swapOut = null; }
     if (car) { scene.remove(car.group); disposeCarModel(car); car = null; }
+    swap = null;
     for (const d of disposables) { if (d && d.dispose) d.dispose(); }
     disposables.length = 0;
   }

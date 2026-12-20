@@ -1,6 +1,6 @@
 // APEX RACING — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 24 cars (DRIFT / STREET / F1 × 8), performance tuning and cosmetics.
-import { clamp } from './util.js?v=6';
+import { clamp } from './util.js?v=7';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 1;
