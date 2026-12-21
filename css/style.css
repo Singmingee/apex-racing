@@ -5042,3 +5042,17 @@ body.tc-live #pause, body.tc-live #results { display: none !important; }
   body.tc-live #touchCustom .tc-controls input[type=range] { width: 72px; }
   body.tc-live #touchCustom .tc-controls .btn { padding: 5px 9px; font-size: 10.5px; }
 }
+
+/* v18.4 — mobile shop polish: keep PR row on one tight line under the 844×390 layout */
+@media (max-height: 470px), (max-width: 900px) {
+  #shop .dealer-left { width: 214px !important; }
+  #shop .sh-prrow { white-space: nowrap; gap: 5px !important; }
+  #shop .sh-prrow label { font-size: 9px !important; letter-spacing: 0.08em; }
+  #shop .sh-prrow label em { display: none; }
+  #shop .sh-prrow > b { font-size: 21px !important; }
+  #shop .sh-max { font-size: 8.5px !important; letter-spacing: 0.04em; margin-left: auto; }
+  #shop .sh-max b { font-size: 11px !important; }
+  #shop .sh-stats li { gap: 4px; }
+  #shop .sh-stats li div { gap: 2px; }
+  #shop .dealer-arrow.prev { left: calc(272px + env(safe-area-inset-left)) !important; }
+}
