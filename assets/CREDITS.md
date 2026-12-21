@@ -1,39 +1,20 @@
-# VELOCITY ZERO v15 · Credits & Licenses
+# VELOCITY ZERO v16 · Credits & Licenses
 
 All third-party `.glb` models, recorded audio, props and track data used in APEX RACING are credited below under
 their original licenses. Models were texture-optimised (≤512px), normalised for in-game use (forward +Z, ground y=0,
 wheel rigging) and — where noted — trimmed of non-essential clutter before shipping; original licenses are preserved.
 
-## Vehicles (45 curated real `.glb` cars)
+## Vehicles (39 curated real `.glb` cars)
 
 | Model file | Size | Car in game | Class | Original title | Author | Source | License |
 |---|---|---|---|---|---|---|---|
 | `assets/models/bmw_m4.glb` | 3.89 MB | BMW M4 COMPETITION | CLASS B | BMW M4 Competition (M Package) | Vidheendu / AutoVerse | github.com/Vidheendu/AutoVerse | CC BY 4.0 |
 | `assets/models/camaro_19.glb` | 1.16 MB | CHEVROLET CAMARO SS 2019 | CLASS C | 2019 Chevrolet Camaro | neon1llc | github.com/neon1llc/neon1-site | CC BY 4.0 |
 | `assets/models/dg_macan.glb` | 1.12 MB | PORSCHE MACAN 2022 | CLASS B | Porsche Macan | Chen931222 / dream-car-garage | github.com/Chen931222/dream-car-garage | CC BY 4.0 |
-| `assets/models/cc_endurance.glb` | 0.39 MB | CONCEPT ENDURANCE | CLASS S | Concept Endurance Prototype | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
-| `assets/models/cc_hypercar.glb` | 0.32 MB | CONCEPT HYPERCAR | CLASS S | Concept Hypercar | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
-| `assets/models/cc_rally.glb` | 0.73 MB | CONCEPT RALLY-RAID | CLASS B | Concept Rally-Raid | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
-| `assets/models/cc_wedge.glb` | 0.19 MB | CONCEPT WEDGE '80s | CLASS A | Concept 80s Wedge | drcollect | github.com/drcollect/collect-cars | CC BY 4.0 |
 | `assets/models/dg_gt43.glb` | 1.70 MB | MERCEDES-AMG GT 43 4-DOOR | CLASS B | AMG GT 4-Door Coupe (X290) | ZapupaNekra | sketchfab.com | CC BY 4.0 |
 | `assets/models/ferrari_laferrari.glb` | 10.1 MB | FERRARI LAFERRARI | CLASS S | Ferrari LaFerrari | wwwvecarzcom | sketchfab.com (via TencentYoutuResearch/Palm-Applications) | CC BY 4.0 |
 | `assets/models/fr_458.glb` | 1.60 MB | FERRARI 458 ITALIA | CLASS A | Ferrari 458 Italia | three.js examples contributors | github.com/mrdoob/three.js | MIT |
-| `assets/models/rh_boxer.glb` | 0.22 MB | SUBARU IMPREZA WRX STI | CLASS D | 2006 Impreza WRX STI (low-poly) | iammoney45 (via game-rhyflitzer) | sketchfab.com/iammoney45 | CC BY 4.0 |
-| `assets/models/rh_beetle.glb` | 0.59 MB | VOLKSWAGEN BEETLE | CLASS D | VW Beetle Florida v2 | Libau Media / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
-| `assets/models/rh_mini.glb` | 0.34 MB | MINI COOPER CLASSIC | CLASS D | Mr Bean Car (Mini Classic) | Sxi.Sai / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
-| `assets/models/rh_duck.glb` | 0.80 MB | CITROEN 2CV | CLASS D | Citroen 2CV | 3DDomino / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
-| `assets/models/rh_estate.glb` | 0.85 MB | SKODA OCTAVIA COMBI | CLASS D | 2009 Skoda Octavia Combi | tonielpro520 / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
-| `assets/models/rh_tourer.glb` | 0.32 MB | ASTON MARTIN DB5 | CLASS C | Aston Martin DB5 | AngryBearr / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
-| `assets/models/rh_pony.glb` | 0.70 MB | FORD MUSTANG 1965 | CLASS C | 1965 Ford Mustang Convertible | kristian123 / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
-| `assets/models/rh_coupe.glb` | 0.50 MB | BMW 1M COUPE | CLASS C | 2012 BMW 1M Coupe | OUTPISTON / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY-NC-SA 4.0 |
-| `assets/models/rh_bulldog.glb` | 0.44 MB | APEX CLASSIC V8 SEDAN | CLASS C | Classic Sedan (low-poly) | popit228fm (via game-rhyflitzer) | sketchfab.com/popit228fm | CC BY 4.0 |
-| `assets/models/rh_chiron.glb` | 0.82 MB | BUGATTI CHIRON | CLASS A | Bugatti Chiron (low-poly) | ALIEEEN (via game-rhyflitzer) | sketchfab.com/ALIEEEN | CC BY 4.0 |
-| `assets/models/rh_dmc.glb` | 0.18 MB | DELOREAN DMC-12 | CLASS D | DeLorean DMC-12 (low-poly) | JEX-D (via game-rhyflitzer) | sketchfab.com/JEX-D | CC BY 4.0 |
-| `assets/models/rh_p1.glb` | 0.89 MB | MCLAREN P1 | CLASS A | McLaren P1 (low-poly) | hartwelkisaka (via game-rhyflitzer) | sketchfab.com/hartwelkisaka | CC BY 4.0 |
-| `assets/models/rh_xke.glb` | 0.58 MB | JAGUAR XKE 1962 | CLASS D | 1962 Jaguar XKE Coupe (low-poly) | tonielpro520 (via game-rhyflitzer) | sketchfab.com/tonielpro520 | CC BY 4.0 |
 | `assets/models/rm_f1.glb` | 2.82 MB | APEX F1 2022 | CLASS D | F1 2022 car | Blender458 | sketchfab.com/Blender458 | CC BY 4.0 |
-| `assets/models/tr_296gt3.glb` | 2.42 MB | FERRARI 296 GT3 | CLASS A | Ferrari 296 GT3 | WillItBlender | willitblender.dev | CC0 1.0 |
-| `assets/models/tr_911gt3.glb` | 5.00 MB | PORSCHE 911 GT3 RS | CLASS A | Porsche 911 GT3 RS (992) | WillItBlender | willitblender.dev | CC0 1.0 |
 | `assets/models/tr_bmw_gt3.glb` | 2.30 MB | BMW M4 GT3 EVO | CLASS A | 2025 BMW M4 GT3 EVO G82 | Ddiaz Design (via TRAMAC / LibreCorsa car assets) | sketchfab.com/ddiaz-design | CC BY-NC-SA 4.0 |
 | `assets/models/tr_egt.glb` | 2.17 MB | APEX E-GT ELECTRIC | CLASS C | E-GT Electric Grand Tourer | tevy.dev | tevy.dev/models/electric-gt | CC0 1.0 |
 | `assets/models/tr_f1_2025.glb` | 1.70 MB | APEX F1 2025 PROTOTYPE | CLASS A | LC25 Prototype (F1 2025 MCL39) · steering wheel DeX | shunqi (via TRAMAC / LibreCorsa car assets) | sketchfab.com | CC BY 4.0 |
@@ -99,6 +80,43 @@ meshoptimizer decoder (MIT) · Basis Universal transcoder (Apache-2.0) · Zstand
 
 ---
 
+## v16 · ULTRA SHARP EDITION additions & changes
+
+### New vehicles in v16 (16 real `.glb` cars — all CC BY 4.0, Sketchfab user downloads)
+| Model file | Car in game | Class | Original title | Author | License |
+|---|---|---|---|---|---|
+| `assets/models/koenigsegg_jesko.glb` | KOENIGSEGG JESKO | S | Koenigsegg Jesko | JUSTGAME | CC BY 4.0 |
+| `assets/models/pagani_huayra.glb` | PAGANI HUAYRA | S | Pagani Huayra (improved) | WolfGames36 / VückyZ | CC BY 4.0 |
+| `assets/models/huayra_r_evo.glb` | PAGANI HUAYRA R EVO | S | 2025 Pagani Huayra R EVO Roadster | SeatedSofa12345 | CC BY 4.0 |
+| `assets/models/huracan_sto.glb` | LAMBORGHINI HURACAN STO | A | Lamborghini Huracan STO 2020 | Raakesh.Madan | CC BY 4.0 |
+| `assets/models/nissan_gtr_r35.glb` | NISSAN GT-R R35 | A | Nissan GT-R R35 | Mona x Supercars | CC BY 4.0 |
+| `assets/models/aston_vantage_gt3.glb` | ASTON MARTIN V12 VANTAGE GT3 | A | Aston Martin V12 Vantage GT3 | Sketchfab creator (see original model page) | CC BY 4.0 |
+| `assets/models/mclaren_720s_gt3.glb` | MCLAREN 720S GT3 | A | McLaren 720S GT3 Inception | Sketchfab creator (see original model page) | CC BY 4.0 |
+| `assets/models/audi_r8.glb` | AUDI R8 V10 | A | Audi R8 | Sketchfab creator (see original model page) | CC BY 4.0 |
+| `assets/models/mazda_rx7_fd.glb` | MAZDA RX-7 FD | B | 1999 Mazda RX-7 FD | Sketchfab creator (see original model page) | CC BY 4.0 |
+| `assets/models/hyundai_ioniq_5_n.glb` | HYUNDAI IONIQ 5 N | B | 2024 Hyundai Ioniq 5 N | 007 / tangwang920 | CC BY 4.0 |
+| `assets/models/kia_stinger.glb` | KIA STINGER GT | B | Kia Stinger | MattDoesBlender | CC BY 4.0 |
+| `assets/models/kia_ev6_gt_line.glb` | KIA EV6 GT-LINE | B | 2022 Kia EV6 GT-Line | Nazh Design | CC BY 4.0 |
+| `assets/models/hyundai_n_vision_74.glb` | HYUNDAI N VISION 74 | S | 2023 Hyundai N Vision 74 | Vishnushankar Sajan | CC BY 4.0 |
+| `assets/models/audi_sport_quattro.glb` | AUDI SPORT QUATTRO 1984 | B | 1984 Audi Sport Quattro | 007 / tangwang920 | CC BY 4.0 |
+| `assets/models/toyota_yaris_wrc.glb` | TOYOTA GR YARIS RALLY WRC | A | Toyota GR Yaris Rally WRC (www.vecarz.com) | vecarz | CC BY 4.0 |
+| `assets/models/toyota_gr_yaris_2021.glb` | TOYOTA GR YARIS 2021 | D | 2021 Toyota GR Yaris | 007 / tangwang920 | CC BY 4.0 |
+
+All 16 were re-baked for in-game use: nose +Z, ground y=0, wheel rig nodes (`wheel_FL/FR/RL/RR`), snapped paint/glass/tire materials, decimated to ~30k–153k tris and ≤~4MB (GR Yaris 2021 5.16MB). No texture above ~900px is shipped; textures were re-encoded/simplified.
+
+### Not shipped from the v16 candidate downloads
+- `hyundai_ioniq_6_n` — **excluded**: decimation welded spikes into the wheel arches/spokes and the windshield stayed white regardless of material overrides; source needs re-export before it can ship.
+- Showroom `car_studio.glb` (pavankumarmukkara9, CC BY 4.0) and `metallic_showroom.glb` (jimbogies, CC BY 4.0) — **not mounted**: contain baked floor/tile & giant shadow geometry unsuitable for the orbiting studio camera; only `show_gallery.glb` (SPP Animation Studio, CC BY 4.0) was mounted as **NEON GALLERY** (portal frames only, restyled amber-gold, `assets/models/showroom_neon_gallery.glb`).
+- World Tour track `.glb`s — `cherry_mountain` (Aeroux/Rumblesushi, CC BY 4.0), `race_track / forest_loop` (Nicholas-3D, CC BY 4.0), `sci-fi_highway` (nenkea, CC BY 4.0), `low_poly_desert_racing_track` (fahadbhatti7970, CC BY 4.0), `race_track` (Ryze3D, CC BY 4.0) — **not enabled**: scenery-only meshes (no spline-compatible continuous loop / collision / start line), so none ship in v16.
+- `showroom_vr.glb` (matteo.pascale, CC BY 4.0) remains mounted as the optional VR showroom theme.
+
+### v16 SFX (all CC0 1.0, converted to MP3 in `assets/audio/sfx/v16/`)
+- **Blipforge Free SFX Sampler** — Racing_UI (`boost_01`, `checkpoint_01`, `countdown_full_01`), Idle_Clicker (`upgrade_buy_01`, `prestige_01`, `coin_burst_01`), Cozy_UI (`confirm_chime_01`, `notify_chime_01`), Card_Casino (`card_flip_01`).
+- **Kenney Interface Sounds** — click / select / tick / switch / back / confirmation / drop.
+
+### Removed in v16 (low-poly / broken looks — purged from game & repository)
+`tr_911gt3`, `tr_296gt3`, `cc_wedge`, `cc_rally`, `cc_hypercar`, `cc_endurance`, `rh_boxer`, `rh_beetle`, `rh_bulldog`, `rh_chiron`, `rh_coupe`, `rh_dmc`, `rh_duck`, `rh_estate`, `rh_mini`, `rh_p1`, `rh_pony`, `rh_tourer`, `rh_xke`, `zz_quickstep`, `zz_windshift`, `zz_bluehour`, `zz_skipjack`.
+
 ## v15 · VELOCITY ZERO additions & changes
 
 ### Showroom environment
@@ -109,10 +127,6 @@ meshoptimizer decoder (MIT) · Basis Universal transcoder (Apache-2.0) · Zstand
 ### Vehicles added in v15 (4) — CC0 1.0, no attribution required (credited with thanks)
 | Model file | Size | Car in game | Class | Original title | Author | Source | License |
 |---|---|---|---|---|---|---|---|
-| `assets/models/zz_quickstep.glb` | 0.66 MB | VELOCITY ZERO RX-2 | CLASS C | Zuujis Quickstep (original rally racer) | Zuujis / Codex | github.com/zuujis-cc0/free-game-assets-cars | CC0 1.0 |
-| `assets/models/zz_windshift.glb` | 0.70 MB | VELOCITY ZERO RS-1 | CLASS B | Zuujis Windshift (original rally racer) | Zuujis / Codex | github.com/zuujis-cc0/free-game-assets-cars | CC0 1.0 |
-| `assets/models/zz_bluehour.glb` | 0.76 MB | VELOCITY ZERO GT-RALLY | CLASS A | Zuujis Blue Hour (original rally-spec prototype) | Zuujis / Codex | github.com/zuujis-cc0/free-game-assets-cars | CC0 1.0 |
-| `assets/models/zz_skipjack.glb` | 0.70 MB | VELOCITY ZERO HYPER RALLY | CLASS S | Zuujis Skipjack (original hyper rally prototype) | Zuujis / Codex | github.com/zuujis-cc0/free-game-assets-cars | CC0 1.0 |
 
 ### Removed in v15
 - `rh_duck` (Citroen 2CV) — retired: broken see-through body geometry made it unusable as the tutorial starter. The `CLASS D` starter is now the **SUBARU IMPREZA WRX STI (`rh_boxer`)** at 7,500 CR.

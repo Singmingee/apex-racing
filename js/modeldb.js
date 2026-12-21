@@ -22,16 +22,6 @@ export const MODEL_DB = {
     paint: ['EXT_PAINT_PRIMARY'], accent: ['EXT_PAINT_ACCENT'], rim: ['EXT_RIM'], head: ['EXT_clearled_security'], tail: ['indicator_lights'],
     credit: { title: 'LC25 Prototype (F1 2025 MCL39)', author: 'shunqi · steering wheel DeX', source: 'sketchfab.com (via TRAMAC)', license: 'CC BY 4.0' },
   },
-  tr_296gt3: {
-    file: 'tr_296gt3.glb', len: 4.90, tris: 98708, yaw: -90 * D2R, eng: 'v6tt',
-    paint: ['RossoCorsa'], accent: ['StripeWhite'], rim: ['Rim'], head: ['Headlight'], tail: ['Taillight'],
-    credit: { title: 'Ferrari 296 GT3', author: 'WillItBlender', source: 'willitblender.dev', license: 'CC0 1.0' },
-  },
-  tr_911gt3: {
-    file: 'tr_911gt3.glb', len: 4.75, tris: 176956, yaw: 0, eng: 'flat6',
-    paint: ['Racing yellow clearcoat'], accent: ['GT3 RS side stripe artwork'], rim: ['Forged graphite aluminum'], head: ['LED white'], tail: ['Ruby red tail LEDs'],
-    credit: { title: 'Porsche 911 GT3 RS (992)', author: 'WillItBlender', source: 'willitblender.dev', license: 'CC0 1.0' },
-  },
   tr_vxr12: {
     file: 'tr_vxr12.glb', len: 4.60, tris: 159952, yaw: 0, eng: 'v12',
     paint: ['paint'], accent: ['caliper'], rim: ['rim_paint'], head: [], tail: [],
@@ -55,7 +45,7 @@ export const MODEL_DB = {
   },
   ferrari_laferrari: {
     file: 'ferrari_laferrari.glb', len: 4.70, tris: 266331, yaw: Math.PI, eng: 'v12', yLift: 0.162,
-    matFix: { 'rim.001': { metallic: 0.92, roughness: 0.24 }, 'rim.002': { metallic: 0.92, roughness: 0.24 }, 'rim.003': { metallic: 0.92, roughness: 0.24 }, 'rim.004': { metallic: 0.92, roughness: 0.24 }, 'disc.003': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.004': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.005': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.006': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 },
+    matFix: { 'rim.001': { metallic: 0.82, roughness: 0.34, envMapIntensity: 0.72 }, 'rim.002': { metallic: 0.82, roughness: 0.34, envMapIntensity: 0.72 }, 'rim.003': { metallic: 0.82, roughness: 0.34, envMapIntensity: 0.72 }, 'rim.004': { metallic: 0.82, roughness: 0.34, envMapIntensity: 0.72 }, 'disc.003': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.004': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.005': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.006': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 },
       // v15 — IMG_0980: tire rubber ring glowed white/silver → force deep matte dark rubber (rims untouched)
       'material': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 },
       'tread.001': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 },
@@ -87,57 +77,7 @@ export const MODEL_DB = {
     credit: { title: 'Ferrari 458 Italia', author: 'three.js examples contributors', source: 'github.com/mrdoob/three.js', license: 'MIT' },
   },
   // ---------------- game-rhyflitzer (MIT code; models CC BY 4.0) ----------------
-  rh_chiron: {
-    file: 'rh_chiron.glb', len: 4.51, tris: 30182, yaw: -90 * D2R, eng: 'v12',
-    paint: ['Paint'], accent: ['DarkBlue'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: 'Bugatti Chiron (low-poly)', author: 'ALIEEEN (via game-rhyflitzer)', source: 'sketchfab.com/ALIEEEN', license: 'CC BY 4.0' },
-  },
-  rh_p1: {
-    file: 'rh_p1.glb', len: 4.58, tris: 28188, yaw: -90 * D2R, eng: 'v8cross',
-    paint: ['Paint'], accent: ['Caliper'], rim: ['Rim'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: 'McLaren P1 (low-poly)', author: 'hartwelkisaka (via game-rhyflitzer)', source: 'sketchfab.com/hartwelkisaka', license: 'CC BY 4.0' },
-  },
-  rh_dmc: {
-    file: 'rh_dmc.glb', len: 4.26, tris: 7682, yaw: -90 * D2R, eng: 'v6tt',
-    paint: ['Steel'], accent: ['Rim'], rim: ['Rim'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: 'DeLorean DMC-12 (low-poly)', author: 'JEX-D (via game-rhyflitzer)', source: 'sketchfab.com/JEX-D', license: 'CC BY 4.0' },
-  },
-  rh_xke: {
-    file: 'rh_xke.glb', len: 4.44, tris: 27216, yaw: -90 * D2R, eng: 'tti6',
-    paint: ['Paint'], accent: ['Chrome'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: '1962 Jaguar XKE Coupe (low-poly)', author: 'tonielpro520 (via game-rhyflitzer)', source: 'sketchfab.com/tonielpro520', license: 'CC BY 4.0' },
-  },
-  rh_boxer: {
-    file: 'rh_boxer.glb', len: 4.39, tris: 17119, yaw: -90 * D2R, eng: 'flat6',
-    paint: ['Body'], accent: ['Rim'], rim: ['Rim'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: '2006 Impreza WRX STI (low-poly)', author: 'iammoney45 (via game-rhyflitzer)', source: 'sketchfab.com/iammoney45', license: 'CC BY 4.0' },
-  },
-  rh_bulldog: {
-    file: 'rh_bulldog.glb', len: 5.54, tris: 16923, yaw: -90 * D2R, eng: 'v8cross',
-    paint: ['Livery'], accent: ['Chrome'], rim: [], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: 'Classic Sedan (low-poly)', author: 'popit228fm (via game-rhyflitzer)', source: 'sketchfab.com/popit228fm', license: 'CC BY 4.0' },
-  },
   // ---------------- drcollect/collect-cars (CC BY 4.0) ----------------
-  cc_hypercar: {
-    file: 'cc_hypercar.glb', len: 4.72, tris: 196500, yaw: 0, eng: 'v10',
-    paint: ['Paint_SatinGraphite'], accent: ['Trim_Black'], rim: ['Wheel_Disc'], head: ['Light_White'], tail: ['Light_Red'],
-    credit: { title: 'Concept Hypercar', author: 'drcollect', source: 'github.com/drcollect/collect-cars', license: 'CC BY 4.0' },
-  },
-  cc_endurance: {
-    file: 'cc_endurance.glb', len: 4.91, tris: 247752, yaw: 0, eng: 'v8cross',
-    paint: ['Paint_SatinGraphite'], accent: ['Trim_Black'], rim: ['Metal_Brushed'], head: ['Light_White'], tail: ['Light_Red'],
-    credit: { title: 'Concept Endurance Prototype', author: 'drcollect', source: 'github.com/drcollect/collect-cars', license: 'CC BY 4.0' },
-  },
-  cc_wedge: {
-    file: 'cc_wedge.glb', len: 4.43, tris: 71240, yaw: 0, eng: 'v12',
-    paint: ['Wedge_Paint'], accent: ['Metal_Brushed'], rim: ['Metal_Brushed'], head: ['Light_White'], tail: ['Light_Red'],
-    credit: { title: 'Concept 80s Wedge', author: 'drcollect', source: 'github.com/drcollect/collect-cars', license: 'CC BY 4.0' },
-  },
-  cc_rally: {
-    file: 'cc_rally.glb', len: 4.65, tris: 127812, yaw: 0, eng: 'v6tt',
-    paint: ['Paint_SatinGraphite'], accent: ['Metal_Brushed'], rim: ['Wheel_Disc'], head: ['Light_White'], tail: ['Light_White'],
-    credit: { title: 'Concept Rally-Raid', author: 'drcollect', source: 'github.com/drcollect/collect-cars', license: 'CC BY 4.0' },
-  },
   // ---------------- dream-car-garage (CC BY 4.0 models) ----------------
   dg_gt43: {
     file: 'dg_gt43.glb', len: 4.87, tris: 389608, yaw: 0, eng: 'tti6',
@@ -215,56 +155,88 @@ export const MODEL_DB = {
     credit: { title: 'Ferrari SF90 Spider', author: 'mos9527 / Foundation-Resources', source: 'github.com/mos9527/Foundation-Resources', license: 'CC0 1.0' },
   },
   // ---------------- v14 additions — lightweight classic D/C starter ladder (game-rhyflitzer, CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
-  rh_beetle: {
-    file: 'rh_beetle.glb', len: 4.08, tris: 38321, yaw: -90 * D2R, eng: 'flat6',
-    paint: ['Body'], accent: ['Trim', 'Black'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: 'VW Beetle Florida v2', author: 'Libau Media / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
-  },
-  rh_mini: {
-    file: 'rh_mini.glb', len: 3.25, tris: 9610, yaw: -90 * D2R, eng: 'v6tt',
-    paint: ['Body'], accent: [], rim: [], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: 'Mr Bean Car (Mini Classic)', author: 'Sxi.Sai / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
-  },
-  rh_estate: {
-    file: 'rh_estate.glb', len: 4.56, tris: 28029, yaw: -90 * D2R, eng: 'tti6',
-    paint: ['Paint'], accent: ['Black', 'Chrome'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: '2009 Skoda Octavia Combi', author: 'tonielpro520 / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
-  },
-  rh_tourer: {
-    file: 'rh_tourer.glb', len: 4.58, tris: 22012, yaw: -90 * D2R, eng: 'v12',
-    paint: ['Paint'], accent: ['Trim', 'Black'], rim: ['Rims'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: 'Aston Martin DB5', author: 'AngryBearr / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
-  },
-  rh_pony: {
-    file: 'rh_pony.glb', len: 4.65, tris: 26937, yaw: -90 * D2R, eng: 'v8cross',
-    paint: ['Paint'], accent: ['Black', 'Chrome'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: '1965 Ford Mustang Convertible', author: 'kristian123 / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
-  },
-  rh_coupe: {
-    file: 'rh_coupe.glb', len: 4.38, tris: 26079, yaw: -90 * D2R, eng: 'tti6',
-    paint: ['Paint'], accent: ['Trim', 'Black'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: '2012 BMW 1M Coupe', author: 'OUTPISTON / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY-NC-SA 4.0' },
-  },
   // ---------------- v15 RALLY additions — clean CC0 original rally-spec racers (zuujis-cc0, CC0 1.0) ----------------
-  zz_quickstep: {
-    file: 'zz_quickstep.glb', len: 4.45, tris: 21775, yaw: 0, eng: 'tti6',
-    paint: ['paint'], accent: ['trim', 'chrome'], rim: ['rim'], head: ['headlight'], tail: ['taillight'],
-    credit: { title: 'Zuujis Quickstep (original rally racer)', author: 'Zuujis / Codex', source: 'github.com/zuujis-cc0/free-game-assets-cars', license: 'CC0 1.0' },
+
+  // ---------------- v16 — 16 new real CC BY 4.0 cars (baked & wheel-rigged, nose +Z) ----------------
+  koenigsegg_jesko: {
+    file: 'koenigsegg_jesko.glb', len: 4.61, tris: 30652, yaw: 0, eng: 'v8cross',
+    paint: ['Material.002'], accent: ['chassis_pivot_carpaint_custom_A__0'], rim: ['Material.001'], head: [], tail: [],
+    credit: { title: 'Koenigsegg Jesko', author: 'JUSTGAME', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
-  zz_windshift: {
-    file: 'zz_windshift.glb', len: 4.52, tris: 23595, yaw: 0, eng: 'v8cross',
-    paint: ['paint'], accent: ['trim', 'chrome'], rim: ['rim'], head: ['headlight'], tail: ['taillight'],
-    credit: { title: 'Zuujis Windshift (original rally racer)', author: 'Zuujis / Codex', source: 'github.com/zuujis-cc0/free-game-assets-cars', license: 'CC0 1.0' },
+  pagani_huayra: {
+    file: 'pagani_huayra.glb', len: 4.60, tris: 28632, yaw: 0, eng: 'v12',
+    paint: ['BODY'], accent: ['CARBON'], rim: ['material'], head: ['LIGHTS_POD'], tail: ['LIGHTS_GLASS'],
+    credit: { title: 'Pagani Huayra (improved)', author: 'WolfGames36 / VuckyZ', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
-  zz_bluehour: {
-    file: 'zz_bluehour.glb', len: 4.58, tris: 24355, yaw: 0, eng: 'v10',
-    paint: ['paint'], accent: ['trim', 'chrome'], rim: ['rim'], head: ['headlight'], tail: ['taillight'],
-    credit: { title: 'Zuujis Blue Hour (original rally-spec prototype)', author: 'Zuujis / Codex', source: 'github.com/zuujis-cc0/free-game-assets-cars', license: 'CC0 1.0' },
+  huayra_r_evo: {
+    file: 'pagani_huayra_r_evo.glb', len: 4.79, tris: 110745, yaw: 0, eng: 'v12',
+    paint: ['pagPagani_HuayraREvo_2024PaintA_Material1'], accent: ['pagPagani_HuayraREvo_2024Coloured_Material1'], rim: [], head: ['pagPagani_HuayraREvo_2024LightA_Material1'], tail: ['light_glass'],
+    credit: { title: '2025 Pagani Huayra R Evo Roadster', author: 'SeatedSofa12345', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
-  zz_skipjack: {
-    file: 'zz_skipjack.glb', len: 4.62, tris: 23849, yaw: 0, eng: 'v12',
-    paint: ['paint'], accent: ['trim', 'chrome'], rim: ['rim'], head: ['headlight'], tail: ['taillight'],
-    credit: { title: 'Zuujis Skipjack (original hyper rally prototype)', author: 'Zuujis / Codex', source: 'github.com/zuujis-cc0/free-game-assets-cars', license: 'CC0 1.0' },
+  huracan_sto: {
+    file: 'lamborghini_huracan_sto.glb', len: 4.52, tris: 110454, yaw: 0, eng: 'v10',
+    paint: ['mat_carrozzeria'], accent: ['mat_carbonio'], rim: [], head: ['mat_fanali_light'], tail: ['mat_fanali_light'],
+    credit: { title: 'Lamborghini Huracan STO 2020', author: 'Raakesh.Madan', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  nissan_gtr_r35: {
+    file: 'nissan_gtr_r35.glb', len: 4.65, tris: 16867, yaw: 0, eng: 'v6tt',
+    paint: ['Meshpart5Mtl'], accent: ['Meshpart4Mtl'], rim: [], head: ['L5Mtl'], tail: ['L3Mtl', 'L4Mtl'],
+    credit: { title: '2009 Nissan GT-R R35', author: 'Mona x Supercars', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  hyundai_ioniq_5_n: {
+    file: 'hyundai_ioniq_5_n.glb', len: 4.71, tris: 112007, yaw: 0, eng: 'ev',
+    paint: ['hHyundai_Ioniq5NRewardRecycled_2023Paint_Material1'], accent: ['red_paint'], rim: [], head: ['hHyundai_Ioniq5NRewardRecycled_2023LightA_Material1'], tail: ['red_glass'],
+    credit: { title: '2024 Hyundai Ioniq 5 N', author: '007 / tangwang920', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  kia_stinger: {
+    file: 'kia_stinger.glb', len: 4.83, tris: 99444, yaw: 0, eng: 'v6tt',
+    paint: ['BODY'], accent: ['black_gloss'], rim: ['material', 'rim_blur'], head: ['flight_daylight', 'light_glass'], tail: ['tlight_glass_red', 'tlight_tex_bulk', 'tglass_line'],
+    credit: { title: 'Kia Stinger (2018)', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  kia_ev6_gt_line: {
+    file: 'kia_ev6_gt_line.glb', len: 4.68, tris: 88776, yaw: 0, eng: 'ev',
+    paint: ['ev6_paint'], accent: ['ev6_trim'], rim: ['wheel_alloy'], head: [], tail: ['ev6_tail'],
+    credit: { title: '2022 Kia EV6 GT-Line', author: 'Nazh Design', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  hyundai_n_vision_74: {
+    file: 'hyundai_n_vision_74.glb', len: 4.79, tris: 136951, yaw: 0, eng: 'ev',
+    paint: ['Car_Paint'], accent: ['Carbon_Fiber_04'], rim: [], head: ['material'], tail: ['Red_LED'],
+    credit: { title: '2023 Hyundai N Vision 74', author: 'Vishnushankar Sajan', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  aston_vantage_gt3: {
+    file: 'aston_vantage_gt3.glb', len: 4.46, tris: 110228, yaw: 0, eng: 'v12',
+    paint: [], accent: ['mat_211'], rim: [], head: ['AR3DMat_PBR_Light_Cool_White'], tail: ['Glowing_red'],
+    credit: { title: 'Aston Martin V12 Vantage GT3', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  mclaren_720s_gt3: {
+    file: 'mclaren_720s_gt3.glb', len: 4.53, tris: 111841, yaw: 0, eng: 'v8cross',
+    paint: ['Body'], accent: ['Chassis'], rim: ['Wheel'], head: [], tail: [],
+    credit: { title: 'McLaren 720S GT3 (Inception)', author: 'toddeppe / MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  audi_r8: {
+    file: 'audi_r8.glb', len: 4.43, tris: 108087, yaw: 0, eng: 'v10',
+    paint: ['body'], accent: ['secondary', 'carbon_fiber'], rim: [], head: ['white_lights'], tail: ['red_lights'],
+    credit: { title: 'Audi R8', author: 'wallon', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  mazda_rx7_fd: {
+    file: 'mazda_rx7_fd.glb', len: 4.29, tris: 108245, yaw: 0, eng: 'rotary',
+    paint: ['carpaint'], accent: ['black'], rim: ['chrome'], head: ['chrome'], tail: ['redglass'],
+    credit: { title: '1999 Mazda RX-7 FD', author: 'Res1n', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  toyota_yaris_wrc: {
+    file: 'toyota_yaris_wrc.glb', len: 4.20, tris: 107019, yaw: 0, eng: 'tti6',
+    paint: ['yaris_rally1_23_external_car_paint'], accent: ['yaris_rally1_23_mat_carbon'], rim: [], head: [], tail: [],
+    credit: { title: 'Toyota GR Yaris Rally WRC', author: 'vecarz (www.vecarz.com)', source: 'vecarz.com', license: 'CC BY 4.0' },
+  },
+  audi_sport_quattro: {
+    file: 'audi_sport_quattro.glb', len: 4.22, tris: 79494, yaw: 0, eng: 'tti6',
+    paint: ['AudiMAT_Audi_S1_Red_Base1'], accent: ['AudiMAT_Details_EXT1'], rim: ['llanta'], head: ['AudiMAT_Lights1'], tail: ['AudiMAT_Lights1'],
+    credit: { title: '1984 Audi Sport Quattro', author: '007 / tangwang920', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  toyota_gr_yaris_2021: {
+    file: 'toyota_gr_yaris_2021.glb', len: 3.99, tris: 153432, yaw: 0, eng: 'tti6',
+    paint: ['YarisToyota_GRYarisRewardRecycled_2021Paint_Material1'], accent: ['YarisToyota_GRYarisRewardRecycled_2021Carbon1_Material1', 'YarisToyota_GRYarisRewardRecycled_2021Coloured_Material1'], rim: [], head: ['YarisToyota_GRYarisRewardRecycled_2021LightA_Material1'], tail: ['red_glass3'],
+    credit: { title: '2021 Toyota GR Yaris', author: '007 / tangwang920', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
 };
 

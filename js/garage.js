@@ -1,7 +1,7 @@
 // VELOCITY ZERO — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
-import { clamp } from './util.js?v=16';
-import { MODEL_DB } from './modeldb.js?v=16';
+import { clamp } from './util.js?v=17';
+import { MODEL_DB } from './modeldb.js?v=17';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 5;
@@ -16,7 +16,7 @@ export const TUNE_PART_NEEDS = [1, 2, 3, 4, 5];
 // SUBARU IMPREZA WRX STI costs 7,500 CR → ~2,500 CR leftover for first tuning parts.
 export const START_CR = 0;
 export const START_GEM = 50;
-export const STARTER_ID = 'rh_boxer';
+export const STARTER_ID = 'toyota_gr_yaris_2021';   // v16: real GR Yaris replaces the old low-poly starter
 export const STARTER_PRICE = 7500;
 export const TUTORIAL_LOANER_ID = 'tr_bmw_gt3';
 
@@ -247,29 +247,9 @@ export const CARS = [
   // v10.1 — curated real .glb line-up (21 vehicles after quality audit), CLASS D -> S with strict PR bands.
   // ids/modelKeys unchanged so existing saves & cloud data keep working.
   {
-    id: 'rh_dmc', cat: 'drift', cls: 'D', modelKey: 'rh_dmc', name: 'DELOREAN DMC-12', brand: 'DELOREAN', model: 'DMC-12', price: 9800, tier: 0, bodyKit: 'stock',
-    tagline: '브러시드 스틸 · 80s 클래식 쿠페 랠리 스타일', stats: { topSpeed: 50, accel: 48, grip: 54, boost: 50 }, accent: 0x11141c, decal: null,
-    defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
-  },
-  {
     id: 'rm_f1', cat: 'f1', cls: 'D', modelKey: 'rm_f1', name: 'VZ F1 2022', brand: 'VZ', model: 'F1 2022', price: 15000, tier: 0, bodyKit: 'stock',
     tagline: '스칼렛 레드 · 입문 오픈휠 그랑프리', stats: { topSpeed: 53, accel: 52, grip: 57, boost: 52 }, accent: 0xf2f4f8, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
-  },
-  {
-    id: 'rh_xke', cat: 'drift', cls: 'D', modelKey: 'rh_xke', name: 'JAGUAR XKE 1962', brand: 'JAGUAR', model: 'XKE 1962', price: 14000, tier: 1, bodyKit: 'stock',
-    tagline: '펄 화이트 · 60년대 클래식 GT 랠리', stats: { topSpeed: 55, accel: 53, grip: 59, boost: 54 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
-  },
-  {
-    id: 'rh_boxer', cat: 'street', cls: 'D', modelKey: 'rh_boxer', name: 'SUBARU IMPREZA WRX STI', brand: 'SUBARU', model: 'WRX STI', price: 7500, tier: 0, bodyKit: 'stock',
-    tagline: '월드 랠리 블루 · 매일 타는 스트리트 입문 스타터 (7,500 CR)', stats: { topSpeed: 51, accel: 49, grip: 55, boost: 51 }, accent: 0xc6a030, decal: null,
-    defaults: { body: 'blue', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
-  },
-  {
-    id: 'rh_bulldog', cat: 'drift', cls: 'C', modelKey: 'rh_bulldog', name: 'VZ CLASSIC V8 SEDAN', brand: 'VZ', model: 'CLASSIC V8 SEDAN', price: 44000, tier: 1, bodyKit: 'stock',
-    tagline: '플레임 리버리 · 롱휠베이스 V8 랠리 세단', stats: { topSpeed: 62, accel: 60, grip: 66, boost: 62 }, accent: 0xe79527, decal: null,
-    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
     id: 'tr_v8_69', cat: 'street', cls: 'C', modelKey: 'tr_v8_69', name: "VZ V8 '69 MUSCLE", brand: 'VZ', model: "V8 '69 MUSCLE", price: 56000, tier: 1, bodyKit: 'stock',
@@ -285,11 +265,6 @@ export const CARS = [
     id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'VZ E-GT ELECTRIC', brand: 'VZ', model: 'E-GT ELECTRIC', price: 78000, tier: 2, bodyKit: 'stock',
     tagline: '딥 틸 · 일렉트릭 그랜드 투어러', stats: { topSpeed: 67, accel: 66, grip: 72, boost: 67 }, accent: 0x2ad8ff, decal: null,
     defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
-  },
-  {
-    id: 'cc_rally', cat: 'drift', cls: 'B', modelKey: 'cc_rally', name: 'CONCEPT RALLY-RAID', brand: 'CONCEPT', model: 'RALLY-RAID', price: 150000, tier: 2, bodyKit: 'stock',
-    tagline: '그래파이트 · 올터레인 랠리 레이드', stats: { topSpeed: 75, accel: 73, grip: 79, boost: 75 }, accent: 0xffb020, decal: null,
-    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
     id: 'bmw_m4', cat: 'street', cls: 'B', modelKey: 'bmw_m4', name: 'BMW M4 COMPETITION', brand: 'BMW', model: 'M4 COMPETITION', price: 280000, tier: 2, bodyKit: 'stock',
@@ -312,49 +287,14 @@ export const CARS = [
     defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
   {
-    id: 'cc_wedge', cat: 'street', cls: 'A', modelKey: 'cc_wedge', name: "CONCEPT WEDGE '80s", brand: 'CONCEPT', model: "WEDGE '80s", price: 520000, tier: 3, bodyKit: 'stock',
-    tagline: '그래파이트 · 80s 웨지 스타일 슈퍼카', stats: { topSpeed: 89, accel: 87, grip: 93, boost: 89 }, accent: 0xffb020, decal: null,
-    defaults: { body: 'black', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'rh_chiron', cat: 'street', cls: 'A', modelKey: 'rh_chiron', name: 'BUGATTI CHIRON', brand: 'BUGATTI', model: 'CHIRON', price: 580000, tier: 3, bodyKit: 'stock',
-    tagline: '투톤 블루 · W16 하이퍼 GT', stats: { topSpeed: 91, accel: 89, grip: 95, boost: 90 }, accent: 0x0d1d3c, decal: null,
-    defaults: { body: 'blue', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'rh_p1', cat: 'street', cls: 'A', modelKey: 'rh_p1', name: 'MCLAREN P1', brand: 'MCLAREN', model: 'P1', price: 620000, tier: 3, bodyKit: 'stock',
-    tagline: '펄 화이트 · 하이브리드 하이퍼카', stats: { topSpeed: 92, accel: 90, grip: 96, boost: 91 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
     id: 'fr_458', cat: 'street', cls: 'A', modelKey: 'fr_458', name: 'FERRARI 458 ITALIA', brand: 'FERRARI', model: '458 ITALIA', price: 680000, tier: 3, bodyKit: 'stock',
     tagline: '로쏘 코르사 · 미드십 V8 스포츠카', stats: { topSpeed: 93, accel: 92, grip: 97, boost: 92 }, accent: 0xfce700, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_296gt3', cat: 'street', cls: 'A', modelKey: 'tr_296gt3', name: 'FERRARI 296 GT3', brand: 'FERRARI', model: '296 GT3', price: 720000, tier: 3, bodyKit: 'stock',
-    tagline: '로쏘 코르사 · GT3 트랙 머신', stats: { topSpeed: 95, accel: 94, grip: 99, boost: 94 }, accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'red', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'tr_911gt3', cat: 'street', cls: 'A', modelKey: 'tr_911gt3', name: 'PORSCHE 911 GT3 RS', brand: 'PORSCHE', model: '911 GT3 RS', price: 780000, tier: 3, bodyKit: 'stock',
-    tagline: '레이싱 옐로우 · 트랙 포커스 GT3 RS', stats: { topSpeed: 97, accel: 96, grip: 101, boost: 96 }, accent: 0x1d2227, decal: null,
-    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'cc_hypercar', cat: 'street', cls: 'S', modelKey: 'cc_hypercar', name: 'CONCEPT HYPERCAR', brand: 'CONCEPT', model: 'HYPERCAR', price: 1500000, tier: 3, bodyKit: 'stock',
-    tagline: '사틴 그래파이트 · 미래형 컨셉 하이퍼카', stats: { topSpeed: 104, accel: 102, grip: 108, boost: 104 }, accent: 0x2ad8ff, decal: null,
-    defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
     id: 'tr_vxr12', cat: 'street', cls: 'S', modelKey: 'tr_vxr12', name: 'VZ VXR-12 SUPERCAR', brand: 'VZ', model: 'VXR-12 SUPERCAR', price: 1700000, tier: 3, bodyKit: 'stock',
     tagline: '선셋 오렌지 · 미드엔진 V12 슈퍼카', stats: { topSpeed: 106, accel: 104, grip: 110, boost: 106 }, accent: 0x14161b, decal: null,
     defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'cc_endurance', cat: 'f1', cls: 'S', modelKey: 'cc_endurance', name: 'CONCEPT ENDURANCE', brand: 'CONCEPT', model: 'ENDURANCE', price: 1900000, tier: 3, bodyKit: 'stock',
-    tagline: '사틴 그래파이트 · 미래형 내구 프로토타입', stats: { topSpeed: 108, accel: 107, grip: 112, boost: 108 }, accent: 0xff3a5c, decal: null,
-    defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
   {
     id: 'tr_f1_2026', cat: 'f1', cls: 'S', modelKey: 'tr_f1_2026', name: 'VZ F1 2026 CONCEPT', brand: 'VZ', model: 'F1 2026 CONCEPT', price: 2000000, tier: 3, bodyKit: 'stock',
@@ -424,56 +364,87 @@ export const CARS = [
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   // ---------------- v14 additions — rich D/C starter ladder (game-rhyflitzer, CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
-  {
-    id: 'rh_beetle', cat: 'drift', cls: 'D', modelKey: 'rh_beetle', name: 'VOLKSWAGEN BEETLE', brand: 'VOLKSWAGEN', model: 'BEETLE CLASSIC', price: 9500, tier: 0, bodyKit: 'stock',
-    tagline: '민트 클래식 · 리어엔진 아이콘 입문 랠리', stats: { topSpeed: 50, accel: 49, grip: 56, boost: 51 }, accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
-  },
-  {
-    id: 'rh_estate', cat: 'drift', cls: 'D', modelKey: 'rh_estate', name: 'SKODA OCTAVIA COMBI', brand: 'SKODA', model: 'OCTAVIA COMBI', price: 9800, tier: 0, bodyKit: 'stock',
-    tagline: '스틸 그레이 · 2009 유럽 랠리 왜건 입문', stats: { topSpeed: 52, accel: 50, grip: 57, boost: 52 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
-  },
-  {
-    id: 'rh_mini', cat: 'drift', cls: 'D', modelKey: 'rh_mini', name: 'MINI COOPER CLASSIC', brand: 'MINI', model: 'COOPER CLASSIC', price: 12800, tier: 1, bodyKit: 'stock',
-    tagline: '시트러스 그린 · 몬테카를로 랠리 아이콘', stats: { topSpeed: 54, accel: 53, grip: 61, boost: 55 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'emerald', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
-  },
-  {
-    id: 'rh_tourer', cat: 'street', cls: 'C', modelKey: 'rh_tourer', name: 'ASTON MARTIN DB5', brand: 'ASTON MARTIN', model: 'DB5', price: 49000, tier: 1, bodyKit: 'stock',
-    tagline: '브리티시 레이싱 그린 · 007 클래식 GT', stats: { topSpeed: 63, accel: 61, grip: 68, boost: 63 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'emerald', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'rh_coupe', cat: 'drift', cls: 'C', modelKey: 'rh_coupe', name: 'BMW 1M COUPE', brand: 'BMW', model: '1M COUPE', price: 58000, tier: 1, bodyKit: 'stock',
-    tagline: '발렌시아 오렌지 · 트윈터보 6기통 랠리 쿠페', stats: { topSpeed: 65, accel: 64, grip: 70, boost: 65 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
-    id: 'rh_pony', cat: 'drift', cls: 'C', modelKey: 'rh_pony', name: 'FORD MUSTANG 1965', brand: 'FORD', model: 'MUSTANG 1965', price: 64000, tier: 1, bodyKit: 'stock',
-    tagline: '레이스 레드 · 65년식 V8 랠리 컨버터블', stats: { topSpeed: 66, accel: 65, grip: 68, boost: 66 }, accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
   // ---------------- v15 RALLY additions — clean CC0 original rally-spec racers (zuujis-cc0 / free-game-assets-cars, CC0 1.0) ----------------
+  // ---------------- v16 additions — 16 real CC BY 4.0 cars (hyper / GT3 / JDM / Korean legends / RALLY) ----------------
   {
-    id: 'zz_quickstep', cat: 'drift', cls: 'C', modelKey: 'zz_quickstep', name: 'VELOCITY ZERO RX-2', brand: 'VELOCITY ZERO', model: 'RX-2 RALLY', price: 72000, tier: 1, bodyKit: 'stock',
-    tagline: '시안 틸 · 랠리 스테이지 2 컴팩트 RX', stats: { topSpeed: 67, accel: 66, grip: 72, boost: 67 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'teal', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+    id: 'koenigsegg_jesko', cat: 'street', cls: 'S', modelKey: 'koenigsegg_jesko', name: 'KOENIGSEGG JESKO', brand: 'KOENIGSEGG', model: 'JESKO', price: 2050000, tier: 3, bodyKit: 'stock',
+    tagline: '펄 화이트 · 트윈터보 V8 하이퍼카의 정점', stats: { topSpeed: 108, accel: 107, grip: 106, boost: 108 }, accent: 0x7cff2e, decal: null,
+    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'zz_windshift', cat: 'drift', cls: 'B', modelKey: 'zz_windshift', name: 'VELOCITY ZERO RS-1', brand: 'VELOCITY ZERO', model: 'RS-1 RALLY', price: 198000, tier: 2, bodyKit: 'stock',
-    tagline: '선셋 오렌지 · 랠리 스펙 그룹 B 쿠페', stats: { topSpeed: 82, accel: 80, grip: 86, boost: 82 }, accent: 0x2ad8ff, decal: null,
-    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+    id: 'pagani_huayra', cat: 'street', cls: 'S', modelKey: 'pagani_huayra', name: 'PAGANI HUAYRA', brand: 'PAGANI', model: 'HUAYRA', price: 1520000, tier: 3, bodyKit: 'stock',
+    tagline: '세이지 그린 · 트윈터보 V12 아트 하이퍼카', stats: { topSpeed: 101, accel: 100, grip: 100, boost: 101 }, accent: 0x1b1d22, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'zz_bluehour', cat: 'drift', cls: 'A', modelKey: 'zz_bluehour', name: 'VELOCITY ZERO GT-RALLY', brand: 'VELOCITY ZERO', model: 'GT-RALLY EVO', price: 690000, tier: 3, bodyKit: 'stock',
-    tagline: '네온 시안 · 랠리크로스 프로토타입 EVO', stats: { topSpeed: 95, accel: 94, grip: 100, boost: 95 }, accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+    id: 'huayra_r_evo', cat: 'street', cls: 'S', modelKey: 'huayra_r_evo', name: 'PAGANI HUAYRA R EVO', brand: 'PAGANI', model: 'HUAYRA R EVO', price: 2100000, tier: 3, bodyKit: 'stock',
+    tagline: '화이트 골드 리버리 · 트랙 전용 V12 R EVO', stats: { topSpeed: 110, accel: 109, grip: 110, boost: 110 }, accent: 0xb08a3c, decal: null,
+    defaults: { body: 'white', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'zz_skipjack', cat: 'drift', cls: 'S', modelKey: 'zz_skipjack', name: 'VELOCITY ZERO HYPER RALLY', brand: 'VELOCITY ZERO', model: 'HYPER RALLY', price: 1680000, tier: 3, bodyKit: 'stock',
-    tagline: '레이싱 바이올렛 · 하이퍼 랠리 프로토타입', stats: { topSpeed: 104, accel: 103, grip: 108, boost: 104 }, accent: 0x2ad8ff, decal: null,
-    defaults: { body: 'violet', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+    id: 'huracan_sto', cat: 'street', cls: 'A', modelKey: 'huracan_sto', name: 'LAMBORGHINI HURACAN STO', brand: 'LAMBORGHINI', model: 'HURACAN STO', price: 795000, tier: 3, bodyKit: 'stock',
+    tagline: '블루 아란치오 · 트랙 포커스 V10 슈퍼카', stats: { topSpeed: 96, accel: 96, grip: 100, boost: 96 }, accent: 0xff8a1e, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'nissan_gtr_r35', cat: 'street', cls: 'A', modelKey: 'nissan_gtr_r35', name: 'NISSAN GT-R R35', brand: 'NISSAN', model: 'GT-R R35', price: 640000, tier: 3, bodyKit: 'stock',
+    tagline: '펄 화이트 · 고질라 트윈터보 V6 JDM 아이콘', stats: { topSpeed: 94, accel: 95, grip: 96, boost: 94 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'aston_vantage_gt3', cat: 'street', cls: 'A', modelKey: 'aston_vantage_gt3', name: 'ASTON MARTIN V12 VANTAGE GT3', brand: 'ASTON MARTIN', model: 'V12 VANTAGE GT3', price: 770000, tier: 3, bodyKit: 'stock',
+    tagline: '브리티시 레이싱 그린 · V12 GT3 머신', stats: { topSpeed: 96, accel: 95, grip: 100, boost: 95 }, accent: 0x7dff6a, decal: null,
+    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'mclaren_720s_gt3', cat: 'street', cls: 'A', modelKey: 'mclaren_720s_gt3', name: 'MCLAREN 720S GT3', brand: 'MCLAREN', model: '720S GT3', price: 790000, tier: 3, bodyKit: 'stock',
+    tagline: '파파야 레드 리버리 · GT3 트윈터보 V8', stats: { topSpeed: 96, accel: 96, grip: 100, boost: 96 }, accent: 0xd81f2a, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'audi_r8', cat: 'street', cls: 'A', modelKey: 'audi_r8', name: 'AUDI R8 V10', brand: 'AUDI', model: 'R8 V10', price: 680000, tier: 3, bodyKit: 'stock',
+    tagline: '코퍼 브론즈 · NA V10 미드십 슈퍼카', stats: { topSpeed: 95, accel: 94, grip: 96, boost: 95 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'hyundai_ioniq_5_n', cat: 'street', cls: 'B', modelKey: 'hyundai_ioniq_5_n', name: 'HYUNDAI IONIQ 5 N', brand: 'HYUNDAI', model: 'IONIQ 5 N', price: 265000, tier: 2, bodyKit: 'stock',
+    tagline: '퍼포먼스 블루 · 641ps 고성능 EV', stats: { topSpeed: 86, accel: 89, grip: 86, boost: 88 }, accent: 0xd81f2a, decal: null,
+    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'kia_stinger', cat: 'street', cls: 'B', modelKey: 'kia_stinger', name: 'KIA STINGER GT', brand: 'KIA', model: 'STINGER GT', price: 165000, tier: 2, bodyKit: 'stock',
+    tagline: '스칼렛 레드 · 트윈터보 V6 그란 투리스모', stats: { topSpeed: 84, accel: 86, grip: 82, boost: 84 }, accent: 0x111318, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'kia_ev6_gt_line', cat: 'street', cls: 'B', modelKey: 'kia_ev6_gt_line', name: 'KIA EV6 GT-LINE', brand: 'KIA', model: 'EV6 GT-LINE', price: 185000, tier: 2, bodyKit: 'stock',
+    tagline: '문 화이트 · 크로스오버 EV 크루저', stats: { topSpeed: 83, accel: 85, grip: 85, boost: 85 }, accent: 0x111318, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'hyundai_n_vision_74', cat: 'street', cls: 'S', modelKey: 'hyundai_n_vision_74', name: 'HYUNDAI N VISION 74', brand: 'HYUNDAI', model: 'N VISION 74', price: 1560000, tier: 3, bodyKit: 'stock',
+    tagline: '레트로 퓨처 · 수소 하이브리드 콘셉트', stats: { topSpeed: 101, accel: 102, grip: 100, boost: 102 }, accent: 0xd81f2a, decal: null,
+    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'mazda_rx7_fd', cat: 'drift', cls: 'B', modelKey: 'mazda_rx7_fd', name: 'MAZDA RX-7 FD', brand: 'MAZDA', model: 'RX-7 FD', price: 330000, tier: 2, bodyKit: 'stock',
+    tagline: '선셋 옐로 · 13B 로터리 JDM 드리프트 레전드', stats: { topSpeed: 85, accel: 85, grip: 89, boost: 86 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'amber', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'toyota_yaris_wrc', cat: 'drift', cls: 'A', modelKey: 'toyota_yaris_wrc', name: 'TOYOTA GR YARIS RALLY WRC', brand: 'TOYOTA', model: 'GR YARIS WRC', price: 800000, tier: 3, bodyKit: 'stock',
+    tagline: 'WRC 리버리 · 랠리 월드 챔피언 머신', stats: { topSpeed: 95, accel: 97, grip: 101, boost: 98 }, accent: 0xd81f2a, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'audi_sport_quattro', cat: 'drift', cls: 'B', modelKey: 'audi_sport_quattro', name: 'AUDI SPORT QUATTRO 1984', brand: 'AUDI', model: 'SPORT QUATTRO', price: 240000, tier: 2, bodyKit: 'stock',
+    tagline: '그룹 B 전설 · 5기통 터보 콰트로', stats: { topSpeed: 82, accel: 84, grip: 87, boost: 85 }, accent: 0x111318, decal: null,
+    defaults: { body: 'red', wheelColor: 'white', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'toyota_gr_yaris_2021', cat: 'drift', cls: 'D', modelKey: 'toyota_gr_yaris_2021', name: 'TOYOTA GR YARIS 2021', brand: 'TOYOTA', model: 'GR YARIS 2021', price: 19800, tier: 1, bodyKit: 'stock',
+    tagline: '플래티넘 화이트 · 3기통 터보 GR-FOUR (입문 스타터)', stats: { topSpeed: 69, accel: 68, grip: 73, boost: 69 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
 ];
 
@@ -622,7 +593,7 @@ function sanitize(raw) {
     }
   }
   // v11: tr_gt / v15: rh_duck (broken 2CV geometry) retired — any saved/equipped reference is dropped
-  for (const dead of ['tr_gt', 'rh_duck']) if (out.owned && out.owned[dead]) delete out.owned[dead];
+  for (const dead of ['tr_gt', 'rh_duck', 'tr_911gt3', 'zz_quickstep', 'zz_windshift', 'zz_bluehour', 'zz_skipjack', 'cc_wedge', 'cc_rally', 'cc_hypercar', 'cc_endurance', 'tr_296gt3', 'rh_bulldog', 'rh_coupe', 'rh_pony', 'rh_beetle', 'rh_dmc', 'rh_estate', 'rh_mini', 'rh_xke', 'rh_tourer', 'rh_boxer', 'rh_chiron', 'rh_p1']) if (out.owned && out.owned[dead]) delete out.owned[dead];
   if (raw.owned && typeof raw.owned === 'object') {
     for (const def of CARS) {
       const src = raw.owned[def.id];
@@ -722,6 +693,14 @@ export function isEquipped(id) {
 }
 
 export function formatCR(n) { return Math.round(n).toLocaleString('en-US'); }
+// v16 — compact wallet chips so 13-digit balances (1,290,3xx,xxx,xxx CR) never blow out the top bars / hide the × button
+export function formatCRCompact(n) {
+  n = Math.round(Number(n) || 0);
+  if (n >= 1e12) return (n / 1e12).toFixed(2).replace(/\.?0+$/, '') + 'T';
+  if (n >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
+  return n.toLocaleString('en-US');
+}
 
 // ---------------------------------------------------------------------------
 // Admin / mail / cloud-config helpers
@@ -1173,6 +1152,10 @@ export const BRAND_MONOGRAMS = {
   DELOREAN: { bg: '#8e99a8', fg: '#12151c', mark: 'D' }, VOLKSWAGEN: { bg: '#2c5aa0', fg: '#ffffff', mark: 'VW' },
   MINI: { bg: '#e8e8e8', fg: '#111318', mark: 'MINI' }, SKODA: { bg: '#2c6f4f', fg: '#ffffff', mark: 'S' },
   CITROEN: { bg: '#b8a04a', fg: '#17130a', mark: 'C' }, 'ASTON MARTIN': { bg: '#1d5c45', fg: '#e8f2ec', mark: 'AM' },
+  KOENIGSEGG: { bg: '#0d1118', fg: '#7cff2e', mark: 'K' }, PAGANI: { bg: '#1c1f26', fg: '#e6c273', mark: 'P' },
+  LAMBORGHINI: { bg: '#1a1305', fg: '#f5c542', mark: 'L' }, NISSAN: { bg: '#c8102e', fg: '#ffffff', mark: 'N' },
+  HYUNDAI: { bg: '#002c5f', fg: '#ffffff', mark: 'H' }, KIA: { bg: '#05141f', fg: '#e8eef5', mark: 'KIA' },
+  AUDI: { bg: '#1b1e24', fg: '#e6e9ee', mark: 'A' }, TOYOTA: { bg: '#c8102e', fg: '#ffffff', mark: 'T' },
 };
 export function brandBadgeHTML(brand, size = 22) {
   const key = String(brand || 'VZ').toUpperCase();

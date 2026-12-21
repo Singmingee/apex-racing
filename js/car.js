@@ -4,8 +4,8 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel } from './models.js?v=16';
-import { MODEL_DB } from './modeldb.js?v=16';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=17';
+import { MODEL_DB } from './modeldb.js?v=17';
 
 let shared = null;
 let savedRenderer = null;
@@ -2319,7 +2319,9 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   count = Math.max(1, count | 0);
   const slots = Array.isArray(opts.slots) ? opts.slots.slice(0, count) : null;   // slots[local] = global car index
   const slotMap = slots ? new Map(slots.map((g, l) => [g, l])) : null;
-  const gltf = await loadGLTFModel(modelKey);
+  pinGLTF(modelKey);   // v16: keep the AI pack's source GLB pinned so the LRU cache never disposes geometry our rival clones still draw
+  let gltf;
+  try { gltf = await loadGLTFModel(modelKey); } catch (e) { unpinGLTF(modelKey); throw e; }
   const sh = getShared(); if (savedRenderer && !sh.envMap) buildEnvMap(savedRenderer, sh);
   const night = opts.night !== false;
   const root = gltf.scene.clone(true);
@@ -2332,72 +2334,62 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   box = new THREE.Box3().setFromObject(norm); const ctr = box.getCenter(new THREE.Vector3());
   norm.position.x -= ctr.x; norm.position.z -= ctr.z; norm.position.y -= box.min.y;
   norm.updateMatrixWorld(true);
-  const paintSet = new Set(def.paint || []), accentSet = new Set((def.accent || []).concat(def.rim || []));
-  // interior-only meshes (huge steering-wheel / dial bakes on rm_f1) never appear on a moving rival → skip them
-  // for the AI pack (saves ~55% of F1 AI triangles in low-RAM/saver mode).
-  const SKIP_INTERIOR = /^(steering_wheel_body|spin_dial|dial_|screen|cockpit|leg_area)/i;
-  const buckets = { paint: [], accent: [], dark: [] };
-  root.traverse((o) => {
-    if (!o.isMesh || !o.geometry) return;
-    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-    const nmRaw = String(mat && mat.name || ''); const nm = nmRaw.toLowerCase();
-    if (SKIP_INTERIOR.test(nmRaw)) return;   // interior-only meshes (huge steering wheel / dial bakes) never show on rivals
-    const src = o.geometry; const g = src.index ? src.toNonIndexed() : src.clone();
-    g.applyMatrix4(o.matrixWorld);
-    const pos = g.getAttribute('position'); if (!pos) { g.dispose(); return; }
-    const nor = g.getAttribute('normal');
-    const ng = new THREE.BufferGeometry();
-    ng.setAttribute('position', pos.clone());
-    if (nor) ng.setAttribute('normal', nor.clone()); else ng.computeVertexNormals();
-    g.dispose();
-    let bucket = 'dark';
-    if (paintSet.has(nmRaw)) bucket = 'paint';
-    else if (accentSet.has(nmRaw)) bucket = 'accent';
-    else if (/tyre|tire|rubber/.test(nm)) bucket = 'dark';
-    buckets[bucket].push(ng);
-  });
-  const merged = {};
-  for (const k of ['paint', 'accent', 'dark']) {
-    if (!buckets[k].length) { merged[k] = null; continue; }
-    const mg = mergeGeometries(buckets[k], false);
-    for (const g of buckets[k]) g.dispose();
-    mg.computeBoundingSphere(); merged[k] = mg;
-  }
+  // v16 — CLEAN REAL-CAR RIVALS: clone the real GLB scene per rival (shared geometry, zero extra VRAM) and swap in a tiny set of
+  // lightweight MeshStandardMaterials (team paint / accent / dark trim+tyres / smoked glass / lights). No merged blobs, no clearcoat,
+  // no weird melty geometry — every rival now reads as a real, crisp car with correct silhouette & livery colour.
+  const paintSet = new Set((def.paint || []).map((x) => String(x).toLowerCase()));
+  const accentSet = new Set((def.accent || []).concat(def.rim || []).map((x) => String(x).toLowerCase()));
   const group = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.58, roughness: 0.28, envMap: sh.envMap || null, envMapIntensity: night ? 1.2 : 1.0 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0x394150, metalness: 0.72, roughness: 0.28, envMap: sh.envMap || null, envMapIntensity: 1.1 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x15181f, metalness: 0.32, roughness: 0.62, envMap: sh.envMap || null, envMapIntensity: 0.55 });
-  const auraMat = new THREE.MeshBasicMaterial({ map: sh.glowTex, color: 0x6dff7a, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
-  const mk = (geo, mat) => { if (!geo) return null; const m = new THREE.InstancedMesh(geo, mat, count); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; group.add(m); return m; };
-  const paintI = mk(merged.paint, bodyMat), accentI = mk(merged.accent, accentMat), darkI = mk(merged.dark, darkMat);
-  const shadowI = mk(sh.shadowGeo, sh.shadowMat), auraI = mk(sh.glowGeo, auraMat);
-  const col = new THREE.Color(); const dummy = new THREE.Object3D(); const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (let i = 0; i < count; i++) {
-    const gi = slots ? slots[i] : i;
-    col.setHex(colors[gi % Math.max(1, colors.length)] || 0xd81f2a); if (paintI) paintI.setColorAt(i, col);
-    for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.setMatrixAt(i, zero);
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x14171e, metalness: 0.3, roughness: 0.62, envMap: sh.envMap || null, envMapIntensity: 0.55 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0x7d8697, metalness: 0.68, roughness: 0.3, envMap: sh.envMap || null, envMapIntensity: 1.0 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0a0f17, metalness: 0.62, roughness: 0.08, transparent: true, opacity: 0.84, depthWrite: false, envMap: sh.envMap || null, envMapIntensity: 1.05 });
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff2d8, toneMapped: false });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d, toneMapped: false });
+  const paintMats = [];
+  const cars = [];
+  for (let li = 0; li < count; li++) {
+    const gi = slots ? slots[li] : li;
+    const cg = norm.clone(true);
+    const paintMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHex(colors[gi % Math.max(1, colors.length)] || 0xd81f2a), metalness: 0.55, roughness: 0.3, envMap: sh.envMap || null, envMapIntensity: night ? 1.15 : 1.0 });
+    paintMats.push(paintMat);
+    cg.traverse((o) => {
+      if (o.isSprite) { o.visible = false; return; }
+      if (!o.isMesh) return;
+      const nmRaw = String(o.material && o.material.name || ''); const nm = nmRaw.toLowerCase();
+      let m = darkMat;
+      if (paintSet.has(nm)) m = paintMat;
+      else if (accentSet.has(nm)) m = accentMat;
+      else if (/tire|tyre|rubber|tread/.test(nm)) m = darkMat;
+      else if (/window|glass|windshield/.test(nm)) m = glassMat;
+      else if (/lamp|light|led|tail|head/.test(nm)) m = /tail|red|brake|rear/.test(nm) ? tailMat : lightMat;
+      o.material = m; o.castShadow = false; o.receiveShadow = false; o.frustumCulled = true;
+    });
+    if (sh.shadowGeo && sh.shadowMat) {
+      const disc = new THREE.Mesh(sh.shadowGeo, sh.shadowMat);
+      disc.position.y = 0.02; disc.scale.set(2.45, 1, 5.0); disc.renderOrder = 1; cg.add(disc);
+    }
+    cg.visible = false; group.add(cg); cars.push(cg);
   }
-  if (paintI && paintI.instanceColor) paintI.instanceColor.needsUpdate = true;
   const proxy = {
     group, isLodPack: true, isRealPack: true, realF1: modelKey === 'rm_f1', modelKey, variants: 1, variantCounts: [count], tris: def.tris || 0,
     setCar(i, c) {
       const li = slotMap ? slotMap.get(i) : i;
       if (li == null || li < 0 || li >= count) { proxy._lastSet = -1; return; }
       proxy._lastSet = i;
-      if (!c.visible) { for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.setMatrixAt(li, zero); return; }
-      const { x, y, z, yaw, roll = 0, pitch = 0, infected = false, t = 0 } = c;
-      dummy.position.set(x, y, z); dummy.rotation.set(pitch, yaw, roll); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
-      if (paintI) paintI.setMatrixAt(li, dummy.matrix); if (accentI) accentI.setMatrixAt(li, dummy.matrix); if (darkI) darkI.setMatrixAt(li, dummy.matrix);
-      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(2.7, 1, 5.2); dummy.updateMatrix(); if (shadowI) shadowI.setMatrixAt(li, dummy.matrix);
-      if (auraI) {
-        if (infected) { const pulse = 0.9 + Math.sin(t * 9 + i) * 0.16; dummy.position.set(x, y + 0.08, z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(5.8 * pulse, 3.4 * pulse, 1); dummy.updateMatrix(); auraI.setMatrixAt(li, dummy.matrix); }
-        else auraI.setMatrixAt(li, zero);
-      }
+      const cg = cars[li];
+      if (!c.visible) { cg.visible = false; return; }
+      cg.visible = true;
+      cg.position.set(c.x, c.y || 0, c.z);
+      cg.rotation.set(c.pitch || 0, c.yaw || 0, c.roll || 0);
     },
-    finish() { for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.instanceMatrix.needsUpdate = true; },
-    dispose() { for (const g of Object.values(merged)) if (g) g.dispose(); for (const m of [bodyMat, accentMat, darkMat, auraMat]) m.dispose(); if (group.parent) group.parent.remove(group); },
+    finish() {},
+    dispose() {
+      for (const m of paintMats) { try { m.dispose(); } catch (e) {} }
+      for (const m of [darkMat, accentMat, glassMat, lightMat, tailMat]) { try { m.dispose(); } catch (e) {} }
+      if (group.parent) group.parent.remove(group);
+      try { unpinGLTF(modelKey); } catch (e) {}
+    },
   };
-  proxy.finish();
   return proxy;
 }
 // backwards-compatible alias (v14 call sites / QA hooks)

@@ -2442,9 +2442,11 @@ body.cine #hud { opacity: 0 !important; pointer-events: none !important; transit
 }
 .hero-play:hover { transform: translateY(-2px); filter: drop-shadow(0 14px 30px rgba(255, 140, 30, 0.5)) brightness(1.06); }
 .hero-play:active { transform: scale(0.98); }
-.hero-play .hpl-k { font-weight: 900; font-style: italic; font-size: 24px; letter-spacing: 0.06em; }
-.hero-play b { font-size: 20px; margin-left: -2px; }
-.hero-play em { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 0.2em; opacity: 0.72; margin-left: 4px; }
+.hero-play { flex-direction: row; }
+.hero-play .hpl-k { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-family: var(--font-k, 'Noto Sans KR', 'Pretendard', sans-serif); font-weight: 900; font-style: normal; font-size: 23px; letter-spacing: -0.02em; line-height: 1; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+.hero-play .hpl-ko { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.hero-play .hpl-k b { display: inline; font-size: 0.78em; margin-left: 0; }
+.hero-play .hpl-en { display: block; font-style: normal; font-weight: 800; font-size: 10px; letter-spacing: 0.42em; opacity: 0.86; margin-top: 1px; text-transform: uppercase; padding-left: 2px; }
 .hero-multi {
   display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; height: 58px; padding: 0 14px;
   border-radius: 10px; background: var(--glass2); border: 1px solid var(--glassln); color: #eef3fb; cursor: pointer;
@@ -2888,8 +2890,8 @@ body.cine .cine-bar.top ~ #results .res-badge-wrap { top: calc(clamp(26px, 7vh, 
   .hp-pr b { font-size: 20px; }
   .hero-cta { right: calc(14px + env(safe-area-inset-right)); bottom: calc(58px + env(safe-area-inset-bottom)); }
   .hero-play { height: 46px; padding: 0 18px 0 14px; gap: 8px; }
-  .hero-play .hpl-k { font-size: 19px; }
-  .hero-play em { display: none; }
+  .hero-play .hpl-k { font-size: 18px; }
+  .hero-play .hpl-en { font-size: 8px; letter-spacing: 0.32em; }
   .hero-multi { height: 46px; padding: 0 10px; font-size: 11px; }
   .home-dock { left: calc(14px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); gap: 5px; }
   .dock-btn { height: 36px; padding: 0 10px; font-size: 10px; gap: 5px; }
@@ -3188,7 +3190,7 @@ body.garage-open .home-screen { visibility: hidden; }
   .home-plate { bottom: calc(58px + env(safe-area-inset-bottom)); left: calc(10px + env(safe-area-inset-left)); max-width: 40%; }
   .hero-cta { bottom: calc(58px + env(safe-area-inset-bottom)); right: calc(10px + env(safe-area-inset-right)); }
   .hero-play { height: 46px; padding: 0 18px 0 14px; }
-  .hero-play .hpl-k { font-size: 19px; }
+  .hero-play .hpl-k { font-size: 18px; }
   .hero-multi { height: 46px; padding: 0 10px; font-size: 11px; }
   .hp-name { font-size: 21px; }
   .home-rank { top: calc(42px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: 178px; padding: 6px 7px 5px; border-radius: 12px; }
@@ -3286,7 +3288,8 @@ body.garage-open .home-screen { visibility: hidden; }
   box-shadow: 0 14px 34px rgba(255, 120, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   border: 2px solid rgba(255, 230, 180, 0.65);
 }
-.home-actions .hero-play .hpl-k, #btnPlayRace.hero-play .hpl-k { font-size: 30px; }
+.home-actions .hero-play .hpl-k, #btnPlayRace.hero-play .hpl-k { font-size: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+#btnPlayRace.hero-play .hpl-en { font-size: 11px; letter-spacing: 0.46em; opacity: 0.86; }
 .home-actions .hero-multi, .hero-cta .hero-multi, #btnMultiPlay {
   min-width: 148px; height: 60px; padding: 0 16px; border-radius: 16px; border-width: 2px; font-size: 13px;
   background: rgba(10, 16, 28, 0.72); border-color: rgba(120, 200, 255, 0.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
@@ -3550,7 +3553,8 @@ body.garage-open .home-screen { visibility: hidden; }
   .home-bar .online-badge { padding: 4px 8px !important; font-size: 10px !important; }
   .hero-cta { bottom: calc(46px + env(safe-area-inset-bottom)) !important; }
   .hero-play { height: 46px !important; min-width: 150px !important; padding: 0 18px !important; }
-  .hero-play .hpl-k { font-size: 22px !important; }
+  .hero-play .hpl-k { font-size: 19px !important; }
+  .hero-play .hpl-en { font-size: 8.5px !important; letter-spacing: 0.34em !important; }
   .hero-multi { height: 46px !important; min-width: 110px !important; font-size: 11px !important; }
   .home-rank { display: none !important; }
   #showroomLoader .srl-box { padding: 10px 16px 9px !important; gap: 4px !important; }
@@ -4424,28 +4428,53 @@ body[data-garage-theme="white_gallery"] .home-hint, body[data-garage-theme="whit
   .home-wordmark { font-size: 12.5px; }
   .online-badge { padding: 0 7px; font-size: 10px; }
 }
-.dealer-top { left: calc(14px + env(safe-area-inset-left)); transform: none; max-width: calc(100vw - 360px); }
+.dealer-top { left: calc(14px + env(safe-area-inset-left)); transform: none; max-width: calc(100vw - 300px); }
 .dealer-tabs { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
 .dealer-tabs::-webkit-scrollbar { display: none; }
-.dealer-topr { max-width: 330px; }
-.dealer-topr .dealer-chip b { max-width: 96px; }
+/* v16 — IMG_0985 fix: right cluster never shrinks/clips the × & HOME buttons even with 13-digit balances */
+.dealer-topr { max-width: none; overflow: visible; flex-shrink: 0; gap: 6px; }
+.dealer-topr > * { flex-shrink: 0; }
+.dealer-topr .dealer-close, .dealer-topr .dealer-home { flex-shrink: 0; }
+.dealer-topr .dealer-chip b { max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dealer-cls { flex-wrap: nowrap !important; white-space: nowrap; overflow-x: auto; scrollbar-width: none; max-width: calc(100vw - 40px); }
+.dealer-cls::-webkit-scrollbar { display: none; }
+.dealer-cls .clsf, .dealer-cls .cls-pill, .dealer-cls > * { flex-shrink: 0; }
 @media (max-width: 1100px) {
-  .dealer-top { max-width: calc(100vw - 320px); }
-  .dealer-topr { max-width: 300px; gap: 4px; }
-  .dealer-topr .dealer-chip b { max-width: 74px; font-size: 13px; }
+  .dealer-top { max-width: calc(100vw - 300px); }
+  .dealer-topr { max-width: none; gap: 4px; }
+  .dealer-topr .dealer-chip b { max-width: 66px; font-size: 13px; }
   .dtab { padding: 6px 8px; font-size: 12px; }
 }
-@media (max-width: 760px) { .dealer-top { max-width: calc(100vw - 20px); right: 10px; } .dealer-topr { top: auto; bottom: 8px; right: 8px; max-width: 240px; } }
+@media (max-width: 760px) { .dealer-top { max-width: calc(100vw - 20px); right: 10px; } .dealer-topr { top: auto; bottom: 8px; right: 8px; max-width: none; } }
 
 /* v15 mobile home dock: compact icon+short label (never clipped) on phones / short landscape */
 @media (max-height: 470px), (max-width: 900px) {
-  .home-dock { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); gap: 4px; max-width: calc(100vw - 16px); }
-  .dock-btn { height: 38px; padding: 0 8px; gap: 4px; border-radius: 10px; min-width: 0; flex: 0 1 auto; }
-  .dock-btn svg { width: 14px; height: 14px; }
-  .dock-btn .db-txt { flex-direction: row; align-items: center; gap: 3px; }
-  .dock-btn .db-txt b { font-size: 10.5px; letter-spacing: 0.02em; }
-  .dock-btn .db-txt small { display: none; }
-  .home-toast { bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
+  /* v16 — 844×390 wide-phone fix: clean non-overlapping icon-only chips (labels live in tooltips/aria) */
+  .home-dock { left: 50%; right: auto; transform: translateX(-50%); justify-content: center; gap: 4px; max-width: calc(100vw - 16px); }
+  .dock-btn { width: 38px; height: 36px; padding: 0; gap: 0; border-radius: 11px; flex: 0 0 auto; justify-content: center; position: relative; }
+  .dock-btn svg { width: 17px; height: 17px; }
+  .dock-btn .db-txt { display: none; }
+  .dock-btn .dock-badge, .dock-btn .mail-dot { top: -4px; right: -4px; font-size: 7px; padding: 1px 4px; }
+  .home-toast { bottom: calc(64px + env(safe-area-inset-bottom)) !important; }
   .home-bar .online-badge span { font-size: 9.5px; }
   .ht-driver.slim .hd-title { display: none; }
+  .hb-left .driver-btn b { max-width: 84px; font-size: 10.5px; }
+  .home-bar .driver-btn .hd-top label { display: none; }
+  .hero-play .hpl-k { font-size: 18px; }
+  .hero-play .hpl-en { font-size: 8px; letter-spacing: 0.3em; }
 }
+
+
+/* v16 — PURCHASE REVEAL (IMG_0986): fully hide the home UI layer while the reveal stage is open so no HUD bleeds through */
+body.reveal-open #home, body.reveal-open #title, body.reveal-open .home-screen,
+body.reveal-open #hud, body.reveal-open #touch, body.reveal-open #fx,
+body.reveal-open #homeRankCard, body.reveal-open .home-dock, body.reveal-open .home-bar,
+body.reveal-open .hero-cta, body.reveal-open .home-plate, body.reveal-open .home-toast,
+body.reveal-open #camDip { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+
+/* v16 — CINEMA DIP-TO-BLACK overlay (home reels + finish cinematic) */
+#camDip { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 150; will-change: opacity; }
+
+/* v16 — slick diagonal accent on the home play CTA (Korean hero type + PLAY sub-label) */
+#btnPlayRace.hero-play { position: relative; overflow: hidden; }
+#btnPlayRace.hero-play::after { content: ''; position: absolute; top: -30%; right: 14%; width: 26px; height: 160%; background: linear-gradient(180deg, rgba(255,255,255,0.0), rgba(255,255,255,0.22), rgba(255,255,255,0.0)); transform: rotate(22deg) skewX(-8deg); pointer-events: none; }

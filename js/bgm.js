@@ -8,7 +8,7 @@
 // * Playlist switches (home ⇄ race) reuse the SAME already user-activated element, so iOS never rejects play().
 // * Every mode change resets duck/mute flags and the watchdog immediately revives a paused channel.
 const TRACK_COUNT = { home: 7, race: 20 };
-const BASE_VOL = { home: 0.60, race: 0.62, finish: 0.86 };   // v15 mix: race ~0.54 (intro ~0.62) · finish swells to ~0.86 · engine leads
+const BASE_VOL = { home: 0.62, race: 0.80, finish: 0.92 };   // v16 mix: racing BGM boosted to 0.80 (user feedback: "브금 너무 안들려") · finish 0.92 · home 0.62
 const FADE_IN = 1.8;
 const FADE_OUT = 1.4;
 const XFADE = 2.0;

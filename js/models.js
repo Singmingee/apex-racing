@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=16';
-import { IS_IOS } from './util.js?v=16';
+import { MODEL_DB } from './modeldb.js?v=17';
+import { IS_IOS } from './util.js?v=17';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -127,6 +127,8 @@ function disposeGLTFScene(gltf) {
   } catch (e) {}
 }
 
+export function pinGLTF(modelKey) { pins.set(modelKey, (pins.get(modelKey) || 0) + 1); lastUsed.set(modelKey, ++useTick); }
+export function unpinGLTF(modelKey) { const n = Math.max(0, (pins.get(modelKey) || 1) - 1); if (n <= 0) pins.delete(modelKey); else pins.set(modelKey, n); try { evictCache(null); } catch (e) {} }
 export function preloadModel(modelKey) { return loadGLTF(modelKey).catch(() => null); }
 export function loadGLTFModel(modelKey) { return loadGLTF(modelKey); }
 

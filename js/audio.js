@@ -64,6 +64,13 @@ const SFX_FILES = {
   hit: 'sfx_hit', pickup: 'sfx_pickup', finish: 'sfx_finish', lap: 'sfx_lap', finallap: 'sfx_finallap',
   select: 'sfx_select', cancel: 'sfx_cancel', tick: 'sfx_tick', pop: 'sfx_pop', gotitem: 'sfx_gotitem',
 };
+// v16 — CC0 high-quality SFX pack (Blipforge sampler + Kenney Interface Sounds, converted to MP3 for 100% iOS Safari compat)
+const V16_SFX = {
+  click: 'click', select: 'select', switch: 'switch', tick: 'tick', back: 'back', confirm: 'confirm', pop: 'pop',
+  boost: 'boost', checkpoint: 'checkpoint', countdown: 'countdown', buy: 'buy', prestige: 'prestige', coin: 'coin',
+  confirm_chime: 'confirm_chime', notify: 'notify', flip: 'flip',
+};
+export const V16_SFX_CREDITS = 'Sound: Blipforge Free SFX Sampler (CC0) · Kenney Interface Sounds (CC0)';
 
 export class RaceAudio {
   constructor() {
@@ -346,6 +353,8 @@ export class RaceAudio {
         for (const [k, f] of Object.entries(SFX_FILES)) {
           jobs.push(this._decodeUrl('assets/audio/sfx/' + f + '.ogg').then((b) => { if (b) this._sfxBuf[k] = b; }));
         }
+        this._v16Buf = this._v16Buf || {};
+        for (const [k, f] of Object.entries(V16_SFX)) jobs.push(this._decodeUrl('assets/audio/sfx/v16/' + f + '.mp3').then((b) => { if (b) this._v16Buf[k] = b; }));
         jobs.push(this._decodeUrl('assets/audio/engines/exhaust_backfire_pop.ogg').then((b) => { this._popBuf = b; }));
         jobs.push(this._decodeUrl('assets/audio/engines/turbo_flutter_bov.ogg').then((b) => { this._bovBuf = b; }));
         await Promise.all(jobs);
@@ -443,7 +452,7 @@ export class RaceAudio {
       turbo: base.turbo ? { ...base.turbo, vol: base.turbo.vol * cp.turboMul } : base.turbo };
     if (this.carClass === 'S' && mode !== 'f1') { out.gSub = base.gSub * cp.subMul * 1.08; out.drive = (base.drive || 2.4) * 1.08; }
     // v15 AUDIO MIX: engine/exhaust clearly audible over the trimmed BGM (phone/iPad speakers)
-    out.vol = out.vol * 1.55;
+    out.vol = out.vol * 1.20;   // v16: engine drone dialled back so racing BGM + engine both cut through
     out.gMid = (out.gMid || 0) * 1.35;
     out.gPunch = (out.gPunch || 0) * 1.3;
     out.noise = (out.noise || 0) * 1.3;
@@ -662,6 +671,13 @@ export class RaceAudio {
 
   // v10 crisp Web Audio UI sound effects (respects mute + master)
   // v11: real CC0 TurboCircuit SFX samples first (low-latency decoded AudioBuffers), synth fallback when absent
+  // v16 — play a named CC0 v16 SFX buffer (MP3 decoded via WebAudio → works on iOS Safari). Returns true when played.
+  vz(name, vol = 1, rate = 1, delay = 0) {
+    if (!this.ctx || this.muted) return false;
+    const b = (this._v16Buf || {})[name];
+    if (!b) return false;
+    try { this._playBuf(b, vol, rate, delay); return true; } catch (e) { return false; }
+  }
   ui(kind = 'tap') {
     if (!this.ctx) return;
     this._uiSfx++;
@@ -686,6 +702,15 @@ export class RaceAudio {
       };
       const crisp = ['tap', 'switch', 'back', 'confirm', 'start', 'buy', 'tune'].includes(kind);
       if (crisp) {
+        // v16 — crisp CC0 MP3 interface sounds (Blipforge / Kenney) with synth click fallback
+        const V16MAP = { tap: 'click', switch: 'switch', back: 'back', confirm: 'confirm', start: 'confirm', buy: 'buy', tune: 'buy' };
+        const vb = (this._v16Buf || {})[V16MAP[kind]];
+        if (vb) {
+          const isBuy = kind === 'buy' || kind === 'tune';
+          this._playBuf(vb, isBuy ? 0.95 : 0.8);
+          if (isBuy) { const cb = this._v16Buf['coin']; if (cb) this._playBuf(cb, 0.5, 1.06, 0.07); }
+          return;
+        }
         clickNoise(0.22, kind === 'back' ? 2200 : 3200, 0.024);
         clickTone(kind === 'switch' ? 1950 : kind === 'back' ? 1180 : 1680, 0.16, 0.032);
         if (kind === 'confirm' || kind === 'buy' || kind === 'tune') clickTone(2480, 0.12, 0.05, 'triangle');
@@ -921,7 +946,7 @@ export class RaceAudio {
     } catch (e) {}
   }
 
-  countBeep() { if (this._sfxBuf.beep) { this._playBuf(this._sfxBuf.beep, 0.9); return; } this.tone(680, 0.17, 0.36, 'square'); this.tone(340, 0.17, 0.18, 'sawtooth'); }
+  countBeep() { if (this.vz('tick', 0.95, 0.92)) return; if (this._sfxBuf.beep) { this._playBuf(this._sfxBuf.beep, 0.9); return; } this.tone(680, 0.17, 0.36, 'square'); this.tone(340, 0.17, 0.18, 'sawtooth'); }
   goBeep() {
     if (this._sfxBuf.go) { this._playBuf(this._sfxBuf.go, 1.0); return; }
     this.tone(1320, 0.65, 0.40, 'square'); this.tone(660, 0.65, 0.24, 'sawtooth');

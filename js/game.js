@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=16';
-import { buildWorld } from './world.js?v=16';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=16';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=16';
-import { getModelStats, preloadModel, RIG_REPORT, auditCarGeometry } from './models.js?v=16';
-import { RaceAudio } from './audio.js?v=16';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=16';
-import * as garage from './garage.js?v=16';
-import { createShowroom } from './showroom.js?v=16';
-import { BgmPlayer } from './bgm.js?v=16';
-import * as cloud from './cloud.js?v=16';
-import * as mp from './multiplayer.js?v=16';
-import * as admin from './admin.js?v=16';
-import * as mail from './mail.js?v=16';
-import * as career from './career.js?v=16';
-import * as pad from './pad.js?v=16';
-import * as presence from './presence.js?v=16';
-import { buildProps } from './props.js?v=16';
-import { initIconSweep } from './icons.js?v=16';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=17';
+import { buildWorld } from './world.js?v=17';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=17';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=17';
+import { getModelStats, preloadModel, RIG_REPORT, auditCarGeometry } from './models.js?v=17';
+import { RaceAudio } from './audio.js?v=17';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=17';
+import * as garage from './garage.js?v=17';
+import { createShowroom } from './showroom.js?v=17';
+import { BgmPlayer } from './bgm.js?v=17';
+import * as cloud from './cloud.js?v=17';
+import * as mp from './multiplayer.js?v=17';
+import * as admin from './admin.js?v=17';
+import * as mail from './mail.js?v=17';
+import * as career from './career.js?v=17';
+import * as pad from './pad.js?v=17';
+import * as presence from './presence.js?v=17';
+import { buildProps } from './props.js?v=17';
+import { initIconSweep } from './icons.js?v=17';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 16; // v15 VELOCITY ZERO MEGA RELEASE // keep in sync with version.json (update banner compares the server's version.json against this)
+const APP_VERSION = 17; // v16 VELOCITY ZERO — ULTRA SHARP EDITION
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -800,9 +800,12 @@ function showToast(big, small, cls, dur) {
 function initGL() {
   const glCanvas = $('gl');
   // v11 iOS/iPadOS Jetsam (OOM) guard: default power profile, no MSAA, capped DPR (set in detectEnv/onResize), single renderer
-  renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !IS_IOS && (window.devicePixelRatio || 1) < 1.6, powerPreference: IS_IOS ? 'default' : 'high-performance', alpha: false, stencil: false });
+  renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !IS_IOS && !IS_LOW_MEM, powerPreference: 'high-performance', alpha: false, stencil: false });   // v16: MSAA on desktop GPUs only — iPhone/iPad rely on the razor-sharp 1.75x DPR instead (Jetsam/OOM safe)
   renderer.setClearColor(0x060810, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // v16 sharpness: filmic tone mapping + calibrated exposure so racing/cars look crisp & punchy (no milky wash)
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   initCarEnvironment(renderer);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1500);
@@ -908,12 +911,13 @@ function setGfxMode(m, silent) {
 function applyGfxTier() {
   const tier = gfxMode === 'saver' ? 'low' : gfxMode === 'high' ? 'high' : gfxAutoTier;
   gfxTier = tier;
-  // v15 ADAPTIVE CLARITY TIER: desktop / capable devices render crisper (DPR up to 1.5),
-  // while iOS / low-RAM / old iPads stay strictly capped at <= 1.25 (Jetsam-OOM safe).
-  const lowCapable = IS_IOS || IS_LOW_MEM || touchCapable || isPhoneSized();
-  const cap = tier === 'low' ? 0.72 : tier === 'mid' ? 1.0 : (lowCapable ? 1.25 : 1.5);
-  maxDpr = Math.min(IS_IOS ? 1.25 : (IS_LOW_MEM ? 1.25 : 1.5), cap);
-  dpr = Math.min(window.devicePixelRatio || 1, maxDpr, tier === 'low' ? 0.75 : 99);
+  // v16 RAZOR-SHARP 3D CANVAS: WebGL now renders at Retina-class DPR like the DOM buttons.
+  // high → 1.75 on iPad/mobile, 2.0 on desktop/laptop · mid → 1.25 · saver(low) → 0.9 (explicit choice / OOM guard).
+  const desktop = !(IS_IOS || touchCapable || isPhoneSized() || IS_LOW_MEM);
+  const hiCap = desktop ? 2.0 : 1.75;
+  const cap = tier === 'low' ? 0.9 : tier === 'mid' ? 1.25 : hiCap;
+  maxDpr = cap;
+  dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   if (renderer) {
     renderer.setPixelRatio(dpr);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -937,8 +941,8 @@ function detectEnv() {
       if (b && b.addEventListener) b.addEventListener('levelchange', () => { lowBatteryFlag = !b.charging && b.level <= 0.22; });
     }).catch(() => {});
   } catch (e) {}
-  maxDpr = touchCapable || isPhoneSized() ? 1.25 : 1.5;
-  if (IS_IOS) maxDpr = Math.min(maxDpr, 1.25);   // v11 iOS Safari guard: Retina 2x/3x quadruples WebGL VRAM → cap at 1.25
+  const desktopInit = !(IS_IOS || touchCapable || isPhoneSized() || IS_LOW_MEM);
+  maxDpr = desktopInit ? 2.0 : 1.75;   // v16 razor-sharp Retina rendering (saver/OOM tiers still lower via applyGfxTier)
   dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   if (gfxMode === 'saver') gfxTier = 'low';
 }
@@ -1039,11 +1043,11 @@ function buildMode(mode, opts = {}) {
       gridDefs = [{ key: 'rm_f1', slots: allIdx }];
     } else if (cfg.carKind === 'drift') {
       const s = split3();
-      const keys = lowMem ? ['rh_mini', 'zz_quickstep', 'rh_estate'] : ['rh_estate', 'zz_windshift', 'rh_mini'];
+      const keys = lowMem ? ['toyota_gr_yaris_2021', 'audi_sport_quattro', 'mazda_rx7_fd'] : ['toyota_yaris_wrc', 'audi_sport_quattro', 'toyota_gr_yaris_2021'];
       gridDefs = keys.map((key, k) => ({ key, slots: s[k].slots })).filter((g) => g.slots.length);
     } else {
       const s = split3();
-      const keys = lowMem ? ['rh_boxer', 'rh_dmc', 'rh_mini'] : ['rh_boxer', 'rh_chiron', 'rh_coupe'];
+      const keys = lowMem ? ['nissan_gtr_r35', 'kia_stinger', 'toyota_gr_yaris_2021'] : ['audi_r8', 'mazda_rx7_fd', 'kia_stinger'];
       gridDefs = keys.map((key, k) => ({ key, slots: s[k].slots })).filter((g) => g.slots.length);
     }
     Promise.all(gridDefs.map((g) => buildRealAIPack(g.key, g.slots.length, cfg.ai.colors, { night, light: lowMem || g.key === 'rm_f1', slots: g.slots })))
@@ -1787,8 +1791,9 @@ function initAttract() {
 const ui = { shopTab: 'drift', tuneTab: 'perf', shopIndex: 0, shopCls: 'ALL', firstCarMode: false };
 
 function refreshCreditsUI() {
-  const cr = garage.formatCR(garage.getCR());
-  const gem = garage.formatCR(garage.getGEM());
+  const fmtC = garage.formatCRCompact || garage.formatCR;
+  const cr = fmtC(garage.getCR());
+  const gem = fmtC(garage.getGEM());
   for (const [id, v] of [['homeCr', cr], ['homeGem', gem], ['shopCr', cr], ['shopGem', gem], ['garageCr', cr], ['garageGem', gem], ['tuneCr', cr], ['stageCr', cr], ['stageGem', gem]]) {
     const el = $(id); if (el) el.textContent = v;
   }
@@ -2073,10 +2078,12 @@ function showPurchaseReveal(def, opts = {}) {
   }
   // 0.0–0.4s blackout/lights warming · 0.4s lights on · 1.8s brand slam · 2.4–4.0 orbit hero hold · 4.0s buttons ready
   revealState.timers.push(setTimeout(() => { el.classList.add('lights-on'); try { if (audio) audio.gridRev(0); } catch (e) {} }, 420));
-  revealState.timers.push(setTimeout(() => { el.classList.add('phase-slam'); try { if (audio) audio.gridRev(1); } catch (e) {} }, 1850));
+  revealState.timers.push(setTimeout(() => { el.classList.add('phase-slam'); try { if (audio) { audio.gridRev(1); if (audio.vz && !audio.vz('prestige', 0.95)) audio.ui('buy'); } } catch (e) {} }, 1850));
+  revealState.timers.push(setTimeout(() => { try { if (audio && audio.vz) audio.vz('coin', 0.7, 1.04); } catch (e) {} }, 2400));
   revealState.timers.push(setTimeout(() => { el.classList.add('phase-hold'); }, 2450));
   revealState.timers.push(setTimeout(() => { el.classList.add('ready'); }, 4000));
   if (audio && audio.ui) audio.ui('buy');
+  try { if (audio && audio.vz) audio.vz('coin', 0.65); } catch (e) {}
 }
 function openFirstCarShop() {
   ui.firstCarMode = true; ui.shopTab = 'street'; ui.shopCls = 'D'; ui.shopIndex = 0;
@@ -2536,6 +2543,7 @@ garage.subscribe(() => {
 
 // shared background screen: 'home' (3D showroom) or 'title' (mode select)
 function setupAttractScreen(screen) {
+  { const cd = document.getElementById('camDip'); if (cd) cd.style.opacity = '0'; }
   state.screen = screen === 'home' ? 'home' : 'title';
   state.paused = false;
   state.autoPaused = false;
@@ -2755,6 +2763,8 @@ function stepPlayer(race, h, inp) {
   else if (race.phase === 'race') p.gauge = Math.min(1, p.gauge + ph.gaugeRegen * st.gaugeRegen * h);
   if (p.gauge <= 0.0001) p.boostLatch = false;
   const boosting = canBoost && p.gauge >= 0;
+  if (boosting && !p._wasBoosting && audio && audio.vz) audio.vz('boost', 0.95);
+  p._wasBoosting = boosting;
   p.boosting = boosting;
   // F1: ERS overtake boost fires anywhere; inside a DRS zone the rear wing opens too for extra punch.
   p.drsActive = boosting && inDrsZone;
@@ -3141,6 +3151,7 @@ function onLapComplete(race, lapsDone) {
     const isBest = lapTime <= sessionBest + 1e-6;
     showToast(`LAP ${lapsDone} · ${fmtTime(lapTime)}`, isBest ? '★ BEST LAP' : `LAP ${lapsDone + 1}/${race.totalLaps}`, '', 2.0);
     audio.lapBeep();
+    if (audio.vz) audio.vz('checkpoint', 0.9);
   }
 }
 
@@ -3324,6 +3335,12 @@ function updateAI(race, dt) {
     ai.lat = damp(ai.lat, targetLat, rampSeek ? 2.8 : 1.8, dt);
     const pt = tr.pointAt(ai.s, ai.lat, tmpP);
     ai.x = pt.x; ai.z = pt.z; ai.yaw = pt.yaw; ai.idx = idx;
+    // v16 — exponential render-pose damping: rivals glide smoothly along the spline (no per-frame snapping/jitter)
+    if (ai.rx == null) { ai.rx = ai.x; ai.rz = ai.z; ai.ryaw = ai.yaw; ai.ry = 0; ai.rpitch = 0; }
+    { const sm = 1 - Math.exp(-18 * Math.min(0.05, Math.max(0.001, dt)));
+      ai.rx += (ai.x - ai.rx) * sm; ai.rz += (ai.z - ai.rz) * sm;
+      let dy = ai.yaw - ai.ryaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+      ai.ryaw += dy * sm; }
 
     // v14.2 — AI ramp physics: follow wedge height, launch at the ramp lip, fly with real y arc & landing sparks
     if (racing && !ai.finished) {
@@ -3365,9 +3382,12 @@ function updateAI(race, dt) {
       const eyA = tr.elevAt ? tr.elevAt(ai.s) : 0;
       const cdRev = race.phase === 'countdown';
       const revBeat = cdRev && (((Math.floor(performance.now() / 95) + ai.id) % 4) !== 0);
-      const revShake = cdRev ? Math.abs(Math.sin(performance.now() * 0.035 + ai.id)) * 0.035 : 0;
-      car.group.position.set(ai.x, eyA + (ai.y || 0) + revShake, ai.z);
-      car.group.rotation.set(ai.pitch || 0, ai.yaw, ai.barrelRoll > 0 ? (ai.rollAnim || 0) * Math.PI * 2 : 0);
+      const revShake = cdRev ? Math.abs(Math.sin(performance.now() * 0.022 + ai.id * 1.7)) * 0.012 : 0;
+      const ryA = (ai.ry || 0) + ((eyA + (ai.y || 0)) - (ai.ry || 0)) * (1 - Math.exp(-16 * Math.min(0.05, Math.max(0.001, dt))));
+      ai.ry = ryA;
+      const rxA = ai.rx == null ? ai.x : ai.rx, rzA = ai.rz == null ? ai.z : ai.rz, ryawA = ai.ryaw == null ? ai.yaw : ai.ryaw;
+      car.group.position.set(rxA, ryA + revShake, rzA);
+      car.group.rotation.set(ai.pitch || 0, ryawA, ai.barrelRoll > 0 ? (ai.rollAnim || 0) * Math.PI * 2 : 0);
       if (car.setHead) car.setHead(true);
       car.setSteer(-clamp(tr.kappa[aheadIdx] * 22, -1, 1));
       car.updateWheels(dt, ai.speed);
@@ -3488,7 +3508,7 @@ function updateRaceFlow(race, dt) {
       }
       const num = String(3 - stepIdx);
       if (race._cdShown !== num) {
-        race._cdShown = num; setCountdownBig(num, 'num'); audio.countBeep(); audio.gridRev(stepIdx); if (bgm) bgm.setDuck(0.86);
+        race._cdShown = num; setCountdownBig(num, 'num'); audio.countBeep(); if (stepIdx === 0 && audio.vz) audio.vz('countdown', 0.95); audio.gridRev(stepIdx); if (bgm) bgm.setDuck(0.94);
         // v14.10 — brief mode rule explanation appears with the "3" countdown and fades before GO! (never collides with GO!)
         if (stepIdx === 0) { const md = raceModeDesc(race); if (md && md.desc) showToast(md.title, md.desc, ((md.cls || '') + ' cdmode').trim(), 2.65); }
       }
@@ -3504,6 +3524,7 @@ function updateRaceFlow(race, dt) {
       const icGO = $('introCap'); if (icGO) icGO.classList.remove('show');
       audio.goBeep();
       audio.ui('start');
+      if (audio.vz) audio.vz('confirm_chime', 0.85);
       if (bgm) bgm.setDuck(1);
       // v14.10 — dismiss any countdown toast so GO! is clean and never overlaps a mode banner
       { const ht = $('hudToast'); if (ht) ht.classList.remove('show'); clearTimeout(toastTimeout); }
@@ -3948,6 +3969,7 @@ function finishRace(race) {
     setCineLights(true);
     // v10/v14 multi-cut cinematic finish: hero lights on, car cruises on the centre line
     race.cine = { t: 0, cut: -1 };
+    { const cd = document.getElementById('camDip'); if (cd) cd.style.opacity = '0'; }
     document.body.classList.add('cine');
   }
   const total = race.raceTime;
@@ -4924,68 +4946,59 @@ function updateCinematic(race, dt) {
   }
 }
 
-// v15 — THREE randomized multi-cut broadcast highlight reels (never the same reel back-to-back, loops until 계속하기)
-// Each cut: dur (s) + fn(e, k) → { offF, offR, h, lookF, lookR, lookH, fov, roll } (car-local: +F forward, +R right, h = metres).
-const FINISH_REELS = [
-  {
-    name: 'wheel_sparks',
-    cuts: [
-      { dur: 2.0, fn: (e) => { const ang = -0.7 + e * 1.25; return { offF: 1.55 + Math.cos(ang) * 1.05, offR: 1.45 + Math.sin(ang) * 0.55, h: 0.46 + 0.06 * Math.sin(e * Math.PI), lookF: 1.32, lookR: 0.78, lookH: 0.34, fov: 35, roll: -0.025 }; } },
-      { dur: 1.8, fn: (e) => ({ offF: -1.9 - e * 0.7, offR: 1.05, h: 0.42 + 0.08 * Math.sin(e * Math.PI), lookF: -1.25, lookR: 0.72, lookH: 0.36, fov: 34, roll: 0.03 * Math.cos(e * Math.PI) }) },
-      { dur: 1.8, fn: (e) => ({ offF: 2.3 - e * 0.5, offR: 1.35 - e * 0.2, h: 0.55, lookF: 1.1, lookR: 0.55, lookH: 0.42, fov: 33, roll: -0.02 }) },
-      { dur: 1.7, fn: (e) => ({ offF: 4.4 - e * 1.2, offR: 1.35 - e * 0.95, h: 0.5 + 0.06 * Math.sin(e * Math.PI), lookF: 0.3, lookR: 0.05, lookH: 0.55, fov: 42, roll: 0.012 }) },
-      { dur: 2.4, fn: (e) => ({ offF: -(4.6 + e * 5.2), offR: 1.6 + e * 1.2, h: 2.3 + e * 2.8, lookF: 0.1, lookR: 0, lookH: 0.7, fov: 41 - e * 4, roll: 0 }) },
-    ],
-  },
-  {
-    name: 'drone_orbit',
-    cuts: [
-      { dur: 2.2, fn: (e) => ({ offF: 5.2 - e * 2.4, offR: 2.6 - e * 1.1, h: 3.4 + e * 2.6, lookF: 0.15, lookR: 0, lookH: 0.7, fov: 44 - e * 5, roll: -0.02 * e }) },
-      { dur: 2.0, fn: (e) => ({ offF: lerp(-5.8, 6.4, e), offR: 2.75 - e * 0.35, h: 0.72 + 0.12 * Math.sin(e * Math.PI), lookF: lerp(-0.8, 0.9, e), lookR: 0, lookH: 0.62, fov: 40 + 6 * e, roll: 0.04 * (0.5 - e) }) },
-      { dur: 1.8, fn: (e) => ({ offF: -0.4 - e * 0.8, offR: 1.9 - e * 0.4, h: 1.72 - e * 0.12, lookF: 0.4 + e * 0.5, lookR: 0, lookH: 0.98, fov: 38, roll: 0.02 }) },
-      { dur: 2.4, fn: (e) => { const a = -0.9 + e * 2.2; return { offF: Math.cos(a) * 3.4, offR: Math.sin(a) * 3.0, h: 1.15 + 0.45 * Math.sin(e * Math.PI), lookF: 0, lookR: 0, lookH: 0.62, fov: 40, roll: 0.05 * Math.sin(e * Math.PI) }; } },
-      { dur: 2.3, fn: (e) => ({ offF: -(4.8 + e * 5.6), offR: 1.7 + e * 1.5, h: 2.5 + e * 3.0, lookF: 0.1, lookR: 0, lookH: 0.72, fov: 40 - e * 3, roll: 0 }) },
-    ],
-  },
-  {
-    name: 'victory_cruise',
-    cuts: [
-      { dur: 2.1, fn: (e) => ({ offF: -(4.3 - e * 1.0), offR: 0.85 - e * 0.35, h: 0.48 + 0.04 * Math.sin(e * Math.PI), lookF: -0.55, lookR: 0, lookH: 0.56, fov: 38, roll: -0.018 }) },
-      { dur: 1.9, fn: (e) => ({ offF: 2.55 - e * 0.55, offR: 1.15 - e * 0.25, h: 0.58, lookF: 1.45, lookR: 0.45, lookH: 0.52, fov: 32.5, roll: 0.015 }) },
-      { dur: 2.2, fn: (e) => ({ offF: 1.6 - e * 3.2, offR: 2.75 - e * 0.4, h: 0.95 + 0.2 * e, lookF: 0.1, lookR: 0, lookH: 0.62, fov: 39 + e * 2, roll: -0.02 * (0.5 - e) }) },
-      { dur: 1.8, fn: (e) => ({ offF: 3.9 - e * 0.9, offR: -2.1 + e * 0.6, h: 0.66 + 0.08 * Math.sin(e * Math.PI), lookF: 0.4, lookR: 0.05, lookH: 0.6, fov: 43 - e * 4, roll: -0.016 }) },
-      { dur: 2.5, fn: (e) => ({ offF: -(4.4 + e * 4.8), offR: -1.5 - e * 1.1, h: 2.4 + e * 2.6, lookF: 0.12, lookR: 0, lookH: 0.72, fov: 40 - e * 3, roll: 0 }) },
-    ],
-  },
+// v16 — CINEMA DIP-TO-BLACK FINISH CINEMATIC: 8 varied hero shots (shuffled per race, hold ~3.6–4.3 s with tiny drift,
+// 0.28s fade-to-black → clean cut → 0.32s fade-in). car-local: offF forward, offR right, h = metres.
+const FINISH_SHOTS = [
+  { name: 'overhead', dur: 4.2, fn: (e) => ({ offF: 0.15, offR: 0.15, h: 8.6, lookF: 0.0, lookR: 0, lookH: 0.22, fov: 41, roll: 0 }) },
+  { name: 'low-rear-3q', dur: 4.0, fn: (e) => ({ offF: -5.3 + e * 0.5, offR: 2.15 - e * 0.25, h: 0.56 + 0.05 * Math.sin(e * Math.PI), lookF: 0.35, lookR: 0, lookH: 0.58, fov: 34, roll: -0.012 }) },
+  { name: 'front-wheel-macro', dur: 3.8, fn: (e) => { const a = -0.55 + e * 0.65; return { offF: 1.85 + Math.cos(a) * 0.35, offR: 1.55 + Math.sin(a) * 0.35, h: 0.43 + 0.03 * Math.sin(e * Math.PI), lookF: 1.32, lookR: 0.78, lookH: 0.34, fov: 35, roll: -0.02 }; } },
+  { name: 'low-front-3q-push', dur: 4.3, fn: (e) => ({ offF: 5.5 - e * 1.5, offR: 2.5 - e * 0.8, h: 0.86 - e * 0.16, lookF: 0.15, lookR: 0.05, lookH: 0.56, fov: 36, roll: 0.01 }) },
+  { name: 'side-profile', dur: 4.0, fn: (e) => ({ offF: 0.3 - e * 0.6, offR: 4.4 - e * 0.4, h: 1.05, lookF: 0.2, lookR: 0, lookH: 0.58, fov: 30, roll: 0 }) },
+  { name: 'grille-headlight', dur: 3.6, fn: (e) => ({ offF: 3.5 - e * 0.35, offR: 0.95 - e * 0.3, h: 0.64, lookF: 2.0, lookR: 0.28, lookH: 0.56, fov: 32, roll: 0.012 }) },
+  { name: 'rear-wheel-exhaust', dur: 3.8, fn: (e) => ({ offF: -2.05 - e * 0.3, offR: 1.55, h: 0.43 + 0.03 * Math.sin(e * Math.PI), lookF: -1.4, lookR: 0.72, lookH: 0.36, fov: 35, roll: 0.02 }) },
+  { name: 'high-rear-quarter', dur: 4.2, fn: (e) => ({ offF: -5.0 - e * 1.6, offR: 3.0 + e * 0.5, h: 3.0 + e * 0.7, lookF: 0.1, lookR: 0, lookH: 0.55, fov: 34, roll: 0 }) },
 ];
-let lastFinishReel = -1;
-function pickFinishReel() {
-  let i = Math.floor(Math.random() * FINISH_REELS.length);
-  if (i === lastFinishReel) i = (i + 1 + Math.floor(Math.random() * (FINISH_REELS.length - 1))) % FINISH_REELS.length;
-  lastFinishReel = i;
-  return i;
+let lastFinishOrder = null;
+function makeFinishOrder() {
+  const a = FINISH_SHOTS.map((_, i) => i);
+  for (let i = 0; i < 4; i++) {
+    for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [a[j], a[k]] = [a[k], a[j]]; }
+    if (a[0] !== 0) break;   // start with a different shot than last time
+  }
+  if (lastFinishOrder && a[0] === lastFinishOrder[0]) { const t = a[0]; a[0] = a[1]; a[1] = t; }
+  lastFinishOrder = a.slice();
+  return a;
+}
+function finishDip(el, op) {
+  if (!el) return;
+  el.style.opacity = op <= 0.001 ? '0' : String(Math.min(1, op).toFixed(3));
 }
 
 function updateCineCamera(race, dt) {
   const p = race.player, tr = race.track, t = race.cine.t;
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
-  // v15 — 3 randomized broadcast highlight reels, each multi-cut, looping continuously until 계속하기
-  if (race.cine.reel == null) race.cine.reel = pickFinishReel();
-  const REEL = FINISH_REELS[race.cine.reel] || FINISH_REELS[0];
-  const totalDur = REEL.cuts.reduce((a, c) => a + c.dur, 0);
+  // v16 CINEMA DIP-TO-BLACK FINISH REEL — 8 hero shots shuffled per race, looping until 계속하기
+  if (!race.cine.order) race.cine.order = makeFinishOrder();
+  const order = race.cine.order;
+  const totalDur = order.reduce((a, i) => a + FINISH_SHOTS[i].dur, 0);
   const tLoop = mod(t, totalDur);
-  let cut = 0, acc = 0, u = 0;
-  for (let i = 0; i < REEL.cuts.length; i++) {
-    if (tLoop < acc + REEL.cuts[i].dur) { cut = i; u = tLoop - acc; break; }
-    acc += REEL.cuts[i].dur;
-    if (i === REEL.cuts.length - 1) { cut = i; u = tLoop - acc; }
+  let cutPos = 0, acc = 0, u = 0;
+  for (let i = 0; i < order.length; i++) {
+    const d = FINISH_SHOTS[order[i]].dur;
+    if (tLoop < acc + d) { cutPos = i; u = tLoop - acc; break; }
+    acc += d;
+    if (i === order.length - 1) { cutPos = i; u = tLoop - acc; }
   }
-  const cutDur = REEL.cuts[cut].dur;
-  const cutKey = race.cine.reel * 10 + cut + (Math.floor(t / totalDur) * 100);
+  const cut = order[cutPos];
+  const cutDur = FINISH_SHOTS[cut].dur;
+  const cycle = Math.floor(t / totalDur);
+  const cutKey = cycle * 100 + cut;
   if (race.cine.cut !== cutKey) { race.cine.cut = cutKey; race.cine.cutFlash = 0.12; }
   const k = clamp(u / cutDur, 0, 1);
-  const e = k * k * (3 - 2 * k);
-  const shape = REEL.cuts[cut].fn(e, k);
+  const e = k * 0.55 + (k * k * (3 - 2 * k)) * 0.45;   // gentle drift — never a whip pan
+  const shape = FINISH_SHOTS[cut].fn(e, k);
+  // dip-to-black opacity (0.32s in · 0.28s out) — clean hides the cut
+  finishDip(document.getElementById('camDip'), Math.max(u < 0.32 ? 1 - u / 0.32 : 0, (cutDur - u) < 0.28 ? 1 - (cutDur - u) / 0.28 : 0));
   const trackY = (tr.hasElev && tr.elevAt) ? tr.elevAt(p.s) : 0;
   const carY = trackY + (p.y || 0);
   const carLat = p.lat || 0;
@@ -5005,9 +5018,9 @@ function updateCineCamera(race, dt) {
   camera.position.set(tx, ty, tz);
   camLookCur.set(lx, ly, lz);
   camera.lookAt(camLookCur);
-  race.roll = damp(race.roll, rollT + (cut === 4 ? 0 : Math.sin(t * 3.1) * 0.006), 6, dt);
+  race.roll = rollT + Math.sin(t * 2.4) * 0.004;
   camera.rotateZ(race.roll);
-  race.fov = damp(race.fov, fovT + Math.min(5, p.speed * 0.06), 6, dt);
+  race.fov = fovT;
   if (Math.abs(camera.fov - race.fov) > 0.02) { camera.fov = race.fov; camera.updateProjectionMatrix(); }
   race.fxIntensity = damp(race.fxIntensity || 0, 0.12, 4, dt);
   race.fovPunch = damp(race.fovPunch || 0, 0, 3, dt);
@@ -5017,14 +5030,15 @@ function updateCineCamera(race, dt) {
   // hero key/rim/warm lights locked to the car's elevation → winning paint & taillights glow
   if (cineLights) {
     const C = cineLights;
-    const near = cut === 0 || cut === 1;
-    const keyA = near ? 0.5 : cut === 2 ? 0.65 : 2.6;
+    const shName = FINISH_SHOTS[cut].name;
+    const near = shName === 'front-wheel-macro' || shName === 'rear-wheel-exhaust' || shName === 'grille-headlight';
+    const keyA = near ? 0.5 : shName === 'low-front-3q-push' ? 2.6 : 1.8;
     C.key.position.set(p.x + rx * (near ? 1.5 : 2.9) + fx * keyA, carY + (near ? 1.1 : 2.9), p.z + rz * (near ? 1.5 : 2.9) + fz * keyA);
     C.key.target.position.set(p.x + fx * (near ? 1.2 : 0), carY + (near ? 0.35 : 0.55), p.z + fz * (near ? 1.2 : 0));
     C.rim.position.set(p.x - rx * 3.4 - fx * 2.4, carY + 2.0, p.z - rz * 3.4 - fz * 2.4);
     C.rim.target.position.set(p.x, carY + 0.6, p.z);
     C.warm.position.set(p.x - fx * 2.8, carY + 1.1, p.z - fz * 2.8);
-    C.warm.intensity = cut === 0 ? 26 : cut === 1 ? 12 : 8;
+    C.warm.intensity = near ? 24 : 10;
   }
   if (race.cine.cutFlash > 0 && race.cine.cutFlash > 0.115 && !IS_IOS && gfxTier === 'high') document.body.classList.add('cine-flash');
   else document.body.classList.remove('cine-flash');
@@ -5418,7 +5432,7 @@ function updateRace(dt) {
       race._nrPrev = nd;
       audio.updateRival({ active: nd < 80, rpm: nr.rpm, throttle: 1, boost: nr.boost, dist: nd, pan, doppler: 1 + clamp(closing * 0.006, -0.22, 0.22) });
     } else audio.updateRival({ active: false });
-    if (bgm) bgm.setDuck(race.phase === 'race' ? (p.boosting ? 0.74 : 0.87) : 1);   // v15: race BGM ≈0.54, car roar takes the lead
+    if (bgm) bgm.setDuck(race.phase === 'race' ? (p.boosting ? 0.84 : 0.94) : 1);   // v16: race BGM louder (0.80 base), gentle duck so engine + BGM both cut through
   } else audio.updateRival({ active: false });
 }
 

@@ -7,6 +7,53 @@ Three.js WebGL 기반의 3모드 3D 아케이드 레이싱 **VELOCITY ZERO**입�
 - **라이브**: https://singmingee.github.io/apex-racing/
 - **저장소**: https://github.com/Singmingee/apex-racing
 
+## v16 — ULTRA SHARP EDITION · 레티나 화질 · 신차 16대(CC BY 4.0) · 시네마 딥-투-블랙 카메라 · 뉴 갤러리 쇼룸 · CC0 사운드 팩 · 차량 대청소
+
+### 화질 · 렌더링
+- **3D 캔버스 레티나 화질**: WebGL DPR 상향 — iPad/모바일 **1.75×**, 데스크톱 **2.0×** (GPU 가속 환경, MSAA는 데스크톱만 · iOS는 고해상도 DPR로 대체해 메모리 안전). DOM 버튼과 3D 캔버스의 선명도가 이제 같습니다.
+- **ACES 필시믹 톤매핑** + 노출 보정(1.02~1.10)으로 흰 차도 뭉개지지 않고 입체감 있게 표현.
+- **안개 헤이즈 대폭 감소** — 레이싱 월드 fog 시작/끝 거리 ~2배 확장, 쇼룸 fog 34~36m부터 → 원경·스카이라인·랜드마크가 또렷하게 보입니다.
+- 쇼룸 바닥 반사 글레어(세로 빛줄기) 제거 + 차체 하부 접지 그림자 유지.
+
+### 차고 · 쇼룸
+- **NEON GALLERY 신규 기본 쇼룸**: 유저가 받아온 CC BY 4.0 `show_gallery.glb`의 발광 포털 프레임만 추출해 앰버-골드 라이트 게이트로 재구성, 다크 슬레이트 콘크리트 바닥 + 얇은 앰버·화이트 턴테이블 링 + 은은한 지평선 글로우.
+- **벽면 브랜드 빌보드(VZ VELOCITY ZERO 간판) 전면 제거** — vr_showroom 포함 전 테마의 벽면 플라크·스크린을 무로고 건축 패널로 교체.
+- 기존 4개 테마(vr_showroom · white_gallery · warm_garage · neon_bunker)는 유지, 조명·안개·노출 재조정.
+- 쇼룸 조명: 키 라이트 다운(화이트 차 하이라이트 보존), 림 라이트 앰버 강조.
+
+### 카메라 — 시네마 딥-투-블랙 리일 (홈 + 피니시)
+- **홈 쇼룸**: 8개 구도(오버헤드 턴테이블 · 로우 리어 3/4 테일 · 프론트 휠/캘리퍼 매크로 · 로우 프론트 3/4 히어로 · 사이드 프로필 · 그릴/헤드라이트 · 리어 휠/배기 · 하이 리어 쿼터)를 세션마다 셔플(연속 중복 없음)로 순환. 각 컷 5초 안팎 유지 + 미세 드리프트 → **0.28초 페이드 아웃 → 컷 → 0.32초 페이드 인**.
+- **피니시 시네마틱**: 같은 8개 히어로 샷을 레이스마다 셔플 순환(3.6~4.3초 홀드 + 딥-투-블랙 컷). 상점/차고/튜닝은 기존처럼 수동 드래그 전용.
+- 휠 매크로 샷 거리·각도 조정으로 과도한 클로즈업 완화.
+
+### 차량 — 16대 실사 CC BY 4.0 신차 + 대청소
+- **신차**: KOENIGSEGG JESKO · PAGANI HUAYRA · PAGANI HUAYRA R EVO · LAMBORGHINI HURACAN STO · NISSAN GT-R R35 · ASTON MARTIN V12 VANTAGE GT3 · MCLAREN 720S GT3 · AUDI R8 V10 · MAZDA RX-7 FD · TOYOTA GR YARIS RALLY WRC · AUDI SPORT QUATTRO 1984 · TOYOTA GR YARIS 2021 · HYUNDAI IONIQ 5 N · KIA STINGER GT · KIA EV6 GT-LINE · HYUNDAI N VISION 74.
+- **스타터 차량 변경**: 저해상도 스타터 대신 실사 **TOYOTA GR YARIS 2021** (CLASS D · 무료 첫 차량).
+- **퇴출**: 이상한 저폴리/깨진 차량 전면 정리 — `tr_911gt3` · `tr_296gt3` · `zz_quickstep` · `zz_windshift` · `zz_bluehour` · `zz_skipjack` · `cc_*` 4종(컨셉 시리즈) · `rh_*` 12종(저폴리) 삭제, 모델 파일도 저장소에서 제거. 장착 중이던 저장 데이터는 자동으로 보유 차량으로 대체됩니다.
+- 신차 16대 모두 노즈 +Z · 지면 y=0 · 타이어/유리 재질 보정 · 3.5MB 내외로 경량 압축(iPad 메모리 예산).
+- 브랜드 엠블럼 8종 추가(KOENIGSEGG · PAGANI · LAMBORGHINI · NISSAN · HYUNDAI · KIA · AUDI · TOYOTA).
+
+### AI 라이벌
+- 경쟁자 차량을 **실제 GLB 원본 차체 클론 + 경량 스탠다드 재질**로 렌더 — 뭉개진 병합 메시/깨진 지오메트리 제거, 팀 컬러 페인트·스모크 글래스·라이트 표현.
+- **지터 제거**: 위치·요(carve) 렌더 포즈에 지수 감쇠 스무딩 적용, 카운트다운 리브 셰이크 완화.
+- 경쟁자 모델은 LRU 캐시에 고정(pin)되어 레이스 중 지오메트리 해제를 방지.
+- 스트리트 AI: AUDI R8 · MAZDA RX-7 FD · KIA STINGER (저사양: GT-R · STINGER · GR YARIS), 랠리 AI: GR YARIS WRC · AUDI SPORT QUATTRO · GR YARIS.
+
+### 사운드
+- **BGM 밸런스**: race 0.62 → **0.80**, finish **0.92**, home 0.62. 레이스 덕킹 0.87 → 0.94 / 부스트 0.74 → 0.84. 엔진 드론 게인 1.55 → 1.20.
+- **CC0 SFX 팩(MP3)**: Blipforge Free SFX Sampler + Kenney Interface Sounds → UI 클릭·전환·뒤로·확인, 상점/튜닝 구매·업그레이드(+코인 버스트), 3-2-1-GO 카운트다운, 랩/체크포인트, 부스트 버스트, 구매 리빌(프레스티지 + 코인). iOS Safari 호환을 위해 전부 MP3로 디코딩.
+
+### 상점 · 홈 UI
+- **상점 상단 바**: 13자리 재화도 `1.29T`·`2.39T`처럼 컴팩트 표기 → `×`·홈 버튼이 절대 화면 밖으로 밀리지 않음. CLASS 필터 6개가 1024px에서도 한 줄.
+- **구매 리빌**: 홈 HUD·차량 플레이트·독·랭킹 전부 숨김(`reveal-open`) → 배경 비침 제거 + 리빌 전용 사운드.
+- **홈 플레이 CTA**: 큼직한 한글 **`플레이 ▶`** + 아래 작은 `PLAY` 서브라벨(사선 액센트).
+- **모바일 844×390**: 홈 독을 겹침 없는 아이콘 전용 칩으로 정리, 상단 드라이버 배지 잘림 해소.
+
+### 맵 · 문서
+- 월드 투어 사용자 제공 `.glb` 5종(cherry_mountain · forest_loop · sci_fi_highway · desert_track · race_track)은 도로 스플라인·충돌·루프 검증 기준을 통과하지 못해 **이번 버전에서는 미탑재**(문서화만). 기존 전 트랙은 안개·노출·해상도 개선이 일괄 적용됩니다.
+- `showroom_neon_gallery.glb`만 신규 탑재(4MB), 나머지 쇼룸 원본(car_studio · metallic_showroom)은 미탑재 사유와 함께 크레딧에 기록.
+- **버전**: `index.html` `?v=17` · `sw.js` 캐시 `apex-racing-v17` · `version.json` `{"v": 17, "label": "v16"}` (모든 `js/*.js` import `?v=17`).
+
 ## v15 — VELOCITY ZERO 리브랜딩 · 실사 VR 쇼룸 · 3종 차고 테마 · 랠리 개편 & 차량 45대 · 배럴 롤 점프대 · 커리어 72스테이지 · 터치 커스텀 · 감염 네온 틴트
 
 - **APEX RACING → VELOCITY ZERO 전면 리브랜딩**: 타이틀·홈·HUD·쇼룸 VZ 월 사인·`manifest.json`·`<title>`·README·PWA 앱 아이콘(다크 하이퍼카 LED 헤드라이트 `VZ` 180/192/512)까지 통일. `Orbitron / Chakra Petch / Rajdhani + Noto Sans KR` 프리미엄 모터스포츠 타이포그래피를 타이틀·홈·HUD·차고·상점·모든 버튼/모달에 적용하고, OS 이모지 아이콘을 전부 직접 만든 인라인 SVG 벡터 아이콘으로 교체했습니다. 저장소 주소(`singmingee.github.io/apex-racing/`)는 그대로입니다.
@@ -239,7 +286,7 @@ Three.js WebGL 기반의 3모드 3D 아케이드 레이싱 **VELOCITY ZERO**입�
 index.html            3D 쇼룸 홈 · HUD · 모드 선택 · 상점/튜닝 드로어 · 오버레이
 css/style.css         쇼룸 홈 UI, 드로어, 다크 글래스 HUD, 반응형(1024×768 / 844×390)
 js/game.js            게임 루프 · 물리(튜닝 반영) · 부스트/DRS/ERS · AI · 입력 · HUD · 홈 UI
-js/garage.js          재화(CR/GEM) · 12대 차량 · 성능/외관 튜닝 · 보상 계산 · localStorage 저장
+js/garage.js          재화(CR/GEM) · 39대 차량 로스터 · 성능/외관 튜닝 · 보상 계산 · localStorage 저장
 js/showroom.js        3D 스튜디오 쇼룸(백드롭·조명·카메라 오빗·드래그) — 단일 렌더러 공유
 js/car.js             절차적 차량 모델(외관 옵션: 컬러·휠·스포일러·배기·네온)
 js/tracks.js          절차적 서킷 생성
