@@ -6450,3 +6450,204 @@ body.cd-cine #touch, body.cine #touch { opacity: 0 !important; pointer-events: n
 #shop .pack-card:hover { box-shadow: 0 10px 24px rgba(0,0,0,0.42), 0 0 0 1px rgba(255,255,255,0.10) !important; }
 /* keep the diagonal PLAY panel crisp & sharp (clip-path) */
 #btnPlayRace.hero-play { border-radius: 0 !important; }
+
+
+/* ============================================================================
+   v22 (#24121) — A→B SPRINT FINISH STAGE overlay (glossy podium + LED wall rendered in WebGL behind this layer)
+   ============================================================================ */
+#abStage.ab-stage { position: absolute; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+#abStage .ab-fade { position: absolute; inset: 0; background: #05080d; opacity: 0; will-change: opacity; }
+#abStage .ab-copy { position: absolute; left: 50%; top: 7.5%; transform: translateX(-50%); width: min(820px, 88vw); display: flex; flex-direction: column; align-items: center; text-align: center; transition: opacity 0.3s ease; }
+#abStage.out .ab-copy { opacity: 0; }
+#abStage .ab-who { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-d); font-weight: 800; font-style: italic; letter-spacing: 0.05em; font-size: clamp(13px, 2.0vw, 21px); color: #ffffff; text-shadow: 0 2px 14px rgba(4, 26, 48, 0.55); }
+#abStage .ab-who i { font-style: normal; font-size: 0.92em; color: #ffe45c; text-shadow: 0 0 12px rgba(255, 220, 80, 0.85); }
+#abStage .ab-word { font-family: var(--font-k); font-weight: 900; font-size: clamp(46px, 9.0vw, 104px); line-height: 1.02; letter-spacing: -0.02em; color: #ffffff; text-shadow: 0 7px 28px rgba(6, 40, 70, 0.45); opacity: 0; transform: translateY(14px) scale(0.82); }
+#abStage .ab-word.in { animation: abPop 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) forwards; }
+#abStage .ab-word.pop { animation: abBurst 0.52s cubic-bezier(0.2, 1.6, 0.35, 1) forwards; font-size: clamp(58px, 11.2vw, 130px); }
+@keyframes abPop { 0% { opacity: 0; transform: translateY(18px) scale(0.72); } 60% { opacity: 1; transform: translateY(-4px) scale(1.08); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes abBurst { 0% { opacity: 0; transform: scale(0.55) rotate(-4deg); } 55% { opacity: 1; transform: scale(1.16) rotate(1.5deg); } 78% { transform: scale(0.97) rotate(-0.5deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+body.ab-stage #hud, body.ab-stage #touch, body.ab-stage #fx { opacity: 0 !important; pointer-events: none !important; }
+body.ab-stage #home, body.ab-stage #title, body.ab-stage #playHub { visibility: hidden; }
+
+/* ============================================================================
+   v22 (#23942 #23958 #23961 #23992) — HOME AAA POLISH · DEALS TICKER · SMOOTH ROUNDING
+   ============================================================================ */
+
+/* 1) #camDip strictly between the WebGL canvas (z 0–3) and every UI layer (home z 20+) inside #app's stacking context */
+#camDip { position: absolute !important; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; will-change: opacity; }
+#app #home.screen, #app #playHub.screen, #app #title.screen, #app #stageSelect.screen { z-index: 20; }
+
+/* 2) gentle readability scrims: dark top edge + soft lower-left fade under the car title block */
+#home.home-screen {
+  background:
+    linear-gradient(180deg, rgba(6, 9, 15, 0.74) 0%, rgba(6, 9, 15, 0.30) 7%, rgba(6, 9, 15, 0) 15%),
+    radial-gradient(72% 62% at 0% 100%, rgba(4, 7, 12, 0.82) 0%, rgba(4, 7, 12, 0.42) 44%, rgba(4, 7, 12, 0) 74%),
+    linear-gradient(0deg, rgba(4, 7, 12, 0.52) 0%, rgba(4, 7, 12, 0.12) 16%, rgba(4, 7, 12, 0) 30%),
+    radial-gradient(120% 90% at 50% 42%, rgba(4, 6, 12, 0) 55%, rgba(4, 6, 12, 0.5) 100%) !important;
+}
+
+/* 3) cohesive obsidian-glass top bar — unified 36px height, 12px radius, hairline border */
+#home .home-bar { top: calc(12px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right)); align-items: center; }
+#home .home-bar .hp-pill,
+#home .home-bar .online-badge,
+#home .home-bar .cur-chip.slim,
+#home .home-bar .home-shop-cta,
+#home .home-bar .hubb.slim,
+#home .home-bar .shield-badge {
+  height: 36px !important; border-radius: 12px !important;
+  background: rgba(10, 14, 22, 0.68) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: #eef3fb !important;
+  display: inline-flex; align-items: center;
+}
+#home .home-bar .hp-pill { padding: 0 12px 0 8px !important; }
+#home .home-bar .online-badge { padding: 0 12px !important; }
+#home .home-bar .cur-chip.slim { padding: 0 11px !important; gap: 5px; }
+#home .home-bar .home-shop-cta { padding: 0 15px !important; gap: 6px; border-color: rgba(255, 196, 90, 0.42) !important; }
+#home .home-bar .hubb.slim { width: 36px !important; padding: 0 !important; justify-content: center; }
+#home .home-bar .shield-badge { width: 36px !important; }
+#home .home-bar .cur-chip.slim em { font-size: 8.5px; opacity: 0.72; }
+#home .home-bar .home-shop-cta b { font-size: 12px; letter-spacing: 0.12em; }
+#home .home-bar .home-shop-cta em { font-size: 8.5px; }
+#home .hb-left { gap: 8px; }
+#home .hb-right { gap: 7px; }
+#home .home-wordmark.hw-mini { margin-left: 6px; opacity: 0.92; }
+
+/* 4) DEALS rotating ticker (top-right, just below SHOP/Settings) */
+#home .deals-cta.deals-ticker {
+  position: absolute !important; top: calc(58px + env(safe-area-inset-top)) !important; right: calc(16px + env(safe-area-inset-right)) !important;
+  z-index: 18; width: 236px; height: 34px; padding: 0 10px 0 8px !important; gap: 8px; justify-content: flex-start;
+  border-radius: 12px !important; overflow: hidden;
+  background: linear-gradient(135deg, rgba(30, 22, 8, 0.82), rgba(10, 14, 22, 0.86)) !important;
+  border: 1px solid rgba(255, 200, 100, 0.38) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+#home .deals-ticker .dt-tag {
+  flex: none; font-family: var(--font-d); font-weight: 900; font-style: italic; font-size: 10.5px; letter-spacing: 0.1em;
+  color: #1a1206; background: linear-gradient(100deg, #ffd166, #ff9a3c); padding: 2px 6px; border-radius: 7px;
+}
+#home .deals-ticker .dt-view { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; overflow: hidden; text-align: left; }
+#home .deals-ticker .dt-line { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-family: var(--font-k); font-weight: 800; font-size: 11.5px; color: #fff3d6; }
+#home .deals-ticker .dt-line.in { animation: dtSlide 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+#home .deals-ticker .dt-line i { font-style: normal; font-family: var(--font-d); font-weight: 800; font-size: 9px; letter-spacing: 0.1em; color: #ffcf66; opacity: 0.9; }
+#home .deals-ticker .dt-line b { font-family: var(--font-d); font-weight: 900; font-style: italic; font-size: 13px; color: #ffd166; text-shadow: 0 0 10px rgba(255, 190, 70, 0.45); }
+#home .deals-ticker .dt-line em { font-style: normal; overflow: hidden; text-overflow: ellipsis; max-width: 104px; }
+#home .deals-ticker small { flex: none; font-size: 9px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.16); color: #c8d5e8; }
+@keyframes dtSlide { 0% { opacity: 0; transform: translateY(9px); } 100% { opacity: 1; transform: translateY(0); } }
+#home .deals-ticker:hover { border-color: #ffd166 !important; filter: brightness(1.1); }
+
+/* 5) refined lower-left car badge + title block */
+#home .home-plate { left: calc(22px + env(safe-area-inset-left)); bottom: calc(92px + env(safe-area-inset-bottom)); max-width: min(56%, 620px); }
+#home .home-plate .hp-info { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border-radius: 999px; background: rgba(8, 12, 20, 0.55); border: 1px solid rgba(255, 255, 255, 0.10); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); font-family: var(--font-d); font-weight: 700; font-size: 10px; letter-spacing: 0.16em; color: #c9d6ea; }
+#home .home-plate .hp-brand { padding-left: 8px; }
+#home .home-plate .cls-badge { border-radius: 8px !important; }
+#home .home-plate .hp-name { margin: 9px 0 7px; line-height: 1.16; padding-bottom: 4px; text-shadow: 0 3px 18px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.9); font-size: clamp(25px, 3.2vw, 42px); }
+#home .home-plate .hp-lower { align-items: center; gap: 12px; }
+#home .home-plate .hp-arrows { display: inline-flex; flex-direction: row; gap: 5px; margin-left: 6px; position: static; }
+#home .home-plate .cp-arrow {
+  width: 30px; height: 30px; border-radius: 10px !important; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(10, 14, 22, 0.68) !important; border: 1px solid rgba(255, 255, 255, 0.14) !important; color: #eef3fb !important;
+  font-size: 18px; line-height: 1; padding-bottom: 2px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+#home .home-plate .cp-arrow:hover { border-color: #2ad8ff !important; color: #9ff0ff !important; }
+#home .home-plate .hp-pr label { font-size: 10px; letter-spacing: 0.16em; }
+#home .home-plate .hp-max { font-size: 10.5px; padding: 3px 8px; border-radius: 8px; background: rgba(8, 12, 20, 0.5); border: 1px solid rgba(255, 255, 255, 0.09); }
+
+/* 6) GARAGE / CARS / TUNE obsidian glass dock with delicate cyan active hairline */
+#home .home-dock { left: calc(22px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); gap: 8px; }
+#home .home-dock .dock-btn {
+  height: 46px; padding: 0 16px; border-radius: 14px !important; gap: 9px;
+  background: rgba(10, 14, 22, 0.78) !important; border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: #e9f1fb !important; overflow: hidden;
+}
+#home .home-dock .dock-btn::before { content: ''; position: absolute; left: 16%; right: 16%; top: 0; height: 1.5px; background: linear-gradient(90deg, rgba(42, 216, 255, 0), rgba(130, 232, 255, 0.92), rgba(42, 216, 255, 0)); opacity: 0; transition: opacity 0.16s; }
+#home .home-dock .dock-btn:hover, #home .home-dock .dock-btn.dock-garage { border-color: rgba(120, 220, 255, 0.34) !important; }
+#home .home-dock .dock-btn:hover::before, #home .home-dock .dock-btn.dock-garage::before { opacity: 1; }
+#home .home-dock .dock-btn .db-txt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+#home .home-dock .dock-btn b { font-size: 11px; letter-spacing: 0.16em; line-height: 1.05; }
+#home .home-dock .dock-btn small { font-size: 8.5px; font-family: var(--font-k); font-weight: 600; letter-spacing: 0.02em; color: #93a4bd; }
+#home .home-dock .dock-btn svg { width: 17px; height: 17px; }
+
+/* 7) PLAY diagonal panel — moody dark smoked glass · subtle carbon micro-check · icy hairline edge */
+#home .hero-cta { right: 0 !important; top: 0 !important; bottom: 0 !important; padding: 0 !important; z-index: 6; align-items: stretch; }
+#btnPlayRace.hero-play {
+  height: 100% !important; align-self: stretch !important;
+  width: clamp(210px, 22.5vw, 272px) !important; min-width: 0 !important; max-width: none !important;
+  padding: 0 22px 26px 42% !important;
+  clip-path: polygon(38% 0, 100% 0, 100% 100%, 0 100%) !important;
+  background: linear-gradient(104deg, rgba(14, 20, 30, 0.86) 0%, rgba(16, 26, 42, 0.86) 40%, rgba(17, 36, 58, 0.92) 80%, rgba(9, 18, 32, 0.96) 100%) !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
+  filter: drop-shadow(-12px 0 26px rgba(0, 0, 0, 0.45)) !important;
+  border-left: 1px solid rgba(228, 242, 255, 0.9) !important;
+}
+#btnPlayRace.hero-play .hp-check {
+  opacity: 0.5 !important;
+  background-image: conic-gradient(rgba(255, 255, 255, 0.055) 90deg, transparent 90deg 180deg, rgba(255, 255, 255, 0.055) 180deg 270deg, transparent 270deg) !important;
+  background-size: 22px 22px !important;
+  -webkit-mask-image: linear-gradient(112deg, transparent 0%, rgba(0,0,0,0.25) 48%, #000 100%) !important; mask-image: linear-gradient(112deg, transparent 0%, rgba(0,0,0,0.25) 48%, #000 100%) !important;
+}
+#btnPlayRace.hero-play::before {
+  width: 2px !important; left: 38% !important; right: auto; top: 0; bottom: 0;
+  background: linear-gradient(180deg, rgba(150, 238, 255, 0.0), rgba(170, 242, 255, 0.95) 22%, rgba(120, 226, 255, 0.95) 78%, rgba(150, 238, 255, 0)) !important;
+  box-shadow: 0 0 14px rgba(120, 226, 255, 0.75);
+  transform: skewX(-21.8deg) translateX(-1px) !important;
+}
+#btnPlayRace.hero-play .hpl-k { color: #f4fbff !important; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6) !important; font-size: clamp(26px, 3.2vw, 34px) !important; }
+#btnPlayRace.hero-play .hpl-ko { font-size: clamp(30px, 3.6vw, 40px) !important; }
+#btnPlayRace.hero-play .hpl-en { color: #a8ecff !important; opacity: 0.95 !important; }
+#btnPlayRace.hero-play:hover { filter: brightness(1.12) drop-shadow(0 10px 26px rgba(60, 170, 230, 0.25)) !important; }
+
+/* 8) smooth modern rounding (#23961) — buttons/chips 12–14px, modals 16px (no harsh boxy rectangles) */
+#home .deals-cta, #home .home-dock .dock-btn, #home .home-bar .cur-chip, #home .home-bar .home-shop-cta,
+#home .home-bar .hubb, #home .home-bar .hp-pill, #home .home-bar .online-badge,
+.ph-card .ph-enter, .ph-btn, .ph-go, .ph-tab, .ph-back, .ph-card,
+.hubb, .btn, .seg-btn, .st-tab, .dtab, .clsf, .gtab, .ttab,
+.dl-card, .dlc-cls, .dl-buy, .deal-card .dc-buy, .dc-buy,
+.prr-card, .ps-tab, .ps-sec-head, .dm-sec h4, .wn-ok, .mode-card, .cp-arrow, .hr-tab, .hr-more {
+  border-radius: 13px !important;
+}
+.ph-card .ph-enter, .dl-buy, .dc-buy, .wn-ok, .btn.primary, .btn.amber, #btnPlayRace { border-radius: 13px !important; }
+/* modals / overlays → 16px */
+.modal-panel, .panel, .results-panel, .overlay > .panel, .drawer, .shop-panel, #whatsNewModal .wn-panel, #dealsModal .dm-panel, #tuning .panel, #shop .panel, .account-card, .garage-panel, .confirm-card, .purchase-panel {
+  border-radius: 16px !important;
+}
+
+/* 9) compact 844×390 landscape — keep the ticker & title compact, never clipping the car or PLAY panel */
+@media (max-height: 430px) {
+  #home .home-bar { top: calc(6px + env(safe-area-inset-top)) !important; left: calc(8px + env(safe-area-inset-left)) !important; right: calc(8px + env(safe-area-inset-right)) !important; }
+  #home .home-bar .hp-pill b { font-size: 10.5px !important; } #home .home-bar .online-badge span { font-size: 9px !important; }
+  #home .home-bar .home-wordmark { display: none !important; }
+  #home .home-bar .online-badge { padding: 0 8px !important; }
+  #home .home-bar .hp-pill, #home .home-bar .online-badge, #home .home-bar .cur-chip.slim, #home .home-bar .home-shop-cta,
+  #home .home-bar .hubb.slim, #home .home-bar .shield-badge { height: 28px !important; border-radius: 10px !important; }
+  #home .home-bar .hubb.slim, #home .home-bar .shield-badge { width: 28px !important; }
+  #home .deals-cta.deals-ticker { width: 186px !important; height: 26px; top: calc(40px + env(safe-area-inset-top)) !important; right: calc(8px + env(safe-area-inset-right)) !important; border-radius: 10px !important; padding: 0 6px !important; gap: 5px; }
+  #home .deals-ticker .dt-tag { font-size: 8.5px; padding: 1px 4px; }
+  #home .deals-ticker .dt-line { font-size: 9.5px; gap: 4px; }
+  #home .deals-ticker .dt-line b { font-size: 10.5px; }
+  #home .deals-ticker .dt-line em { max-width: 66px; }
+  #home .deals-ticker small { font-size: 7.5px; padding-left: 4px; }
+  #home .home-plate { left: calc(10px + env(safe-area-inset-left)); bottom: calc(50px + env(safe-area-inset-bottom)); max-width: 52%; }
+  #home .home-plate .hp-name { font-size: 17px !important; margin: 4px 0 2px; }
+  #home .home-plate .hp-info { font-size: 8px; padding: 2px 7px 2px 2px; }
+  #home .home-plate .cp-arrow { width: 24px; height: 24px; font-size: 14px; border-radius: 8px !important; }
+  #home .home-plate .hp-pr b { font-size: 17px !important; }
+  #home .home-dock { left: calc(10px + env(safe-area-inset-left)) !important; bottom: calc(6px + env(safe-area-inset-bottom)) !important; gap: 5px !important; transform: none !important; }
+  #home .home-dock .dock-btn { height: 34px !important; padding: 0 10px !important; border-radius: 11px !important; gap: 6px; }
+  #home .home-dock .dock-btn b { font-size: 9px; } #home .home-dock .dock-btn small { display: none; }
+  #btnPlayRace.hero-play { height: 100% !important; width: 154px !important; padding: 0 14px 14px 40% !important; }
+  #btnPlayRace.hero-play .hpl-k { font-size: 19px !important; }
+  #btnPlayRace.hero-play .hpl-ko { font-size: 22px !important; }
+  #btnPlayRace.hero-play .hpl-en { font-size: 8px !important; letter-spacing: 0.3em !important; }
+  #home .hero-cta { padding: 0 !important; top: 0 !important; bottom: 0 !important; right: 0 !important; }
+  #home .home-bar .hp-pill .hd-top { display: none !important; }
+  #home .home-bar .hp-pill { padding: 0 10px 0 6px !important; }
+  #home .home-bar .hp-pill b { max-width: none !important; }
+  #home .home-bar .online-badge b { font-size: 11px !important; }
+}

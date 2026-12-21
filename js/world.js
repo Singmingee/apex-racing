@@ -3,9 +3,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=22';
-import { getCarEnvMap } from './car.js?v=22';
-import { setModelEnvMap } from './models.js?v=22';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=23';
+import { getCarEnvMap } from './car.js?v=23';
+import { setModelEnvMap } from './models.js?v=23';
 
 const DS = 2.0;
 
@@ -1359,6 +1359,46 @@ export function buildWorld(scene, track, mode, opts = {}) {
       sp.position.set((i - 2) * 0.82, 9.55, -0.45);
       sp.scale.setScalar(1.5);
       gantry.add(sp); gantryGlows.push(sp);
+    }
+  }
+
+  // ---------------- v22 (#23854): A→B SPRINT FINISH GATE (procedural sprints: metro · coast · coast_rocks) ----------------
+  if (track.sprint) {
+    const fs = track.finishS || track.L;
+    const fE = (s) => ((track.hasElev && track.elevAt) ? track.elevAt(s) : 0);
+    const stTexF = trackD(checkerTexture());
+    stTexF.wrapS = stTexF.wrapT = THREE.ClampToEdgeWrapping;
+    const stMatF = trackD(new THREE.MeshBasicMaterial({ map: stTexF, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, toneMapped: false }));
+    {
+      const g = new THREE.BufferGeometry();
+      const pA = track.pointAt(fs - 1.15, -half, {}), pB = track.pointAt(fs - 1.15, half, {});
+      const pC = track.pointAt(fs + 1.15, -half, {}), pD = track.pointAt(fs + 1.15, half, {});
+      const e0 = fE(fs - 1.15) + 0.035, e1 = fE(fs + 1.15) + 0.035;
+      g.setAttribute('position', new THREE.Float32BufferAttribute([
+        pA.x, e0, pA.z, pB.x, e0, pB.z, pC.x, e1, pC.z, pD.x, e1, pD.z,
+      ], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
+      g.setIndex([0, 3, 1, 0, 2, 3]);
+      g.computeVertexNormals(); trackD(g);
+      add(new THREE.Mesh(g, stMatF));
+    }
+    const fg = new THREE.Group();
+    const pf = track.pointAt(fs, 0, {});
+    fg.position.set(pf.x, fE(fs), pf.z); fg.rotation.y = pf.yaw;
+    add(fg);
+    const fPostMat = trackD(new THREE.MeshLambertMaterial({ color: 0x1c2028 }));
+    const fPostGeo = trackD(new THREE.BoxGeometry(0.42, 8.4, 0.42));
+    for (const sx of [-1, 1]) { const post = new THREE.Mesh(fPostGeo, fPostMat); post.position.set(sx * (half + 2.5), 4.2, 0); fg.add(post); }
+    const fBeam = new THREE.Mesh(trackD(new THREE.BoxGeometry((half + 2.5) * 2 + 0.6, 0.55, 0.6)), fPostMat); fBeam.position.set(0, 8.2, 0); fg.add(fBeam);
+    const fBanTex = trackD(bannerTexture(mode, 'FINISH', 'A→B SPRINT · GOAL'));
+    const fBanGeo = trackD(new THREE.PlaneGeometry(half * 2 + 0.4, 1.65));
+    const fBanMat = trackD(new THREE.MeshBasicMaterial({ map: fBanTex, side: THREE.FrontSide }));
+    const fBanF = new THREE.Mesh(fBanGeo, fBanMat); fBanF.position.set(0, 6.95, -0.06); fBanF.rotation.y = Math.PI; fg.add(fBanF);
+    const fBanB = new THREE.Mesh(fBanGeo, fBanMat); fBanB.position.set(0, 6.95, 0.06); fg.add(fBanB);
+    for (const yy of [5.98, 7.92]) {
+      const bm = trackD(new THREE.MeshBasicMaterial({ color: 0xffb020, toneMapped: false }));
+      const bar = new THREE.Mesh(trackD(new THREE.BoxGeometry(half * 2 + 1.2, 0.1, 0.12)), bm);
+      bar.position.set(0, yy, -0.2); fg.add(bar);
     }
   }
 
@@ -3416,27 +3456,27 @@ export function buildWorld(scene, track, mode, opts = {}) {
       touge: [
         // v18.5 — the tall mountain diorama fought the night-touge chase sightline (dark overhang above the road), so it moved to
         // CANYON; touge keeps only low night-city blocks tucked outside the corridor ring.
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=22', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=23', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
       ],
       canyon: [
-        { url: 'assets/models/env/bd_touge_mountain.glb?v=22', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=23', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
       ],
       rain: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=22', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=22', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=22', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=23', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=23', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=23', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
       ],
       apexgp: [
-        { url: 'assets/models/env/bd_overpass.glb?v=22', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
-        { url: 'assets/models/env/bd_city_seoul.glb?v=22', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=23', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=23', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
       ],
       monaco: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=22', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=22', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=23', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=23', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
       ],
       // v19 — A→B COAST SPRINTS: the full drone photogrammetry diorama wraps the whole sprint (gentle Draco bake, zero crushed cliffs)
-      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=22', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
-      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=22', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
+      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=23', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
+      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=23', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
     };
     const list = cfgAll[theme] || (isMetro ? cfgAll.rain : null);
     if (!list) return;

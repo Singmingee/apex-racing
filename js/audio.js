@@ -803,7 +803,7 @@ export class RaceAudio {
       this._lastGear = gear;
       const active = v.active === false ? 0.45 : 1;
       const cutting = t < this._cutUntil;
-      const mix = this.finishMix ? 0.085 : 1;     // v15 finish cinematic: engine fades to ~0.08, BGM swells to ~0.85
+      const mix = this.finishMix ? 0.0 : 1;     // v22 (#24097) finish cinematic / A→B stage: engine fully out so the music leads loud & clean
       // ---- v11 REAL RECORDED ENGINE STEMS (Open-Grid CC BY 3.0) or EV INVERTER WHINE ----
       const st = this.stem, ev = this.ev;
       if (this._evMode && ev) {
@@ -974,13 +974,22 @@ export class RaceAudio {
     this.tone(1760, 0.5, 0.18, 'triangle', 0.02);
   }
   lapBeep() { if (this._sfxBuf.lap) { this._playBuf(this._sfxBuf.lap, 0.8); return; } this.tone(990, 0.12, 0.26, 'triangle'); this.tone(1320, 0.2, 0.26, 'triangle', 0.11); }
-  finishBeep() { if (this._sfxBuf.finish) { this._playBuf(this._sfxBuf.finish, 0.95); return; } [880, 1100, 1320, 1760].forEach((f, i) => this.tone(f, 0.24, 0.28, 'triangle', i * 0.13)); }
+  finishBeep() {
+    // v22 (#23793) — celebratory CC0 finish fanfare: Blipforge prestige + confirm_chime sparkle layered over the finish sample
+    const pres = this.vz('prestige', 0.92); this.vz('confirm_chime', 0.55, 1.08, 0.12);
+    if (pres) return;
+    if (this._sfxBuf.finish) { this._playBuf(this._sfxBuf.finish, 0.95); return; }
+    [880, 1100, 1320, 1760].forEach((f, i) => this.tone(f, 0.24, 0.28, 'triangle', i * 0.13));
+  }
 
   crash(intensity = 0.5) {
     this._crashes++;
     if (!this.ctx || this.muted) return;
     try {
       // v11: crisp recorded bump / smash samples (CC0 TurboCircuit) layered under the low thud
+      // v22 (#23793) — heavy CC0 metal-impact thud layer (HoaKit impact) under every collision
+      const impB = (this._v19Buf || {})['impact'] || (this._v19Buf || {})['impact2'];
+      if (impB) this._playBuf(impB, Math.min(0.85, 0.32 + intensity * 0.46), 0.86 + Math.random() * 0.14);
       const recCrash = this._sfxBuf.crash0 && intensity > 0.55 ? this._sfxBuf['crash' + Math.floor(Math.random() * 3)] : null;
       if (recCrash) this._playBuf(recCrash, Math.min(0.95, 0.42 + intensity * 0.5), 0.92 + Math.random() * 0.18);
       else {

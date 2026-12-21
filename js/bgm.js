@@ -8,7 +8,7 @@
 // * Playlist switches (home ⇄ race) reuse the SAME already user-activated element, so iOS never rejects play().
 // * Every mode change resets duck/mute flags and the watchdog immediately revives a paused channel.
 const TRACK_COUNT = { home: 7, race: 20 };
-const BASE_VOL = { home: 0.62, race: 0.95, finish: 0.98 };   // v17 mix: racing BGM 0.95 (user: 차 소리 너무 크고 브금 너무 작아) · finish 0.98 · home 0.62
+const BASE_VOL = { home: 0.62, race: 0.95, finish: 1.0 };   // v22 (#24097): finish cinematic / A→B stage BGM at full 1.0 · v17 race 0.95 · home 0.62
 const FADE_IN = 1.8;
 const FADE_OUT = 1.4;
 const XFADE = 2.0;
@@ -193,7 +193,7 @@ export class BgmPlayer {
   }
 
   _baseVol() { return BASE_VOL[this.mode] || 0; }
-  _desired() { const sw = this.mode === 'finish' ? (0.4 + 0.6 * (this._swell == null ? 1 : this._swell)) : 1; return this.muted ? 0 : this._baseVol() * this.userVol * sw * (this._duck == null ? 1 : this._duck); }
+  _desired() { const sw = this.mode === 'finish' ? (0.82 + 0.18 * (this._swell == null ? 1 : this._swell)) : 1; return this.muted ? 0 : this._baseVol() * this.userVol * sw * (this._duck == null ? 1 : this._duck); }   // v22 (#24097) finish reel lifts fast & loud
   setDuck(level) { this._duck = Math.max(0.82, Math.min(1, Number(level) || 1)); }   // v17: gentle ducking so racing music stays loud
 
   // ---- public controls -----------------------------------------------------

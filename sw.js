@@ -1,5 +1,5 @@
 // SPRINT — lightweight network-first service worker (offline fallback)
-const CACHE = 'sprint-v22';
+const CACHE = 'sprint-v23';
 // NOTE: audio/BGM MP3 files are intentionally NOT precached (large 27-track playlists stream with preload="none").
 const CORE = [
   './', './index.html', './css/style.css', './manifest.json',

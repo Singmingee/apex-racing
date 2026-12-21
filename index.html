@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=22" />
+<link rel="stylesheet" href="css/style.css?v=23" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -41,6 +41,7 @@
   <div class="cine-bar top" id="cineBarTop" aria-hidden="true"></div>
   <div class="cine-bar bot" id="cineBarBot" aria-hidden="true"></div>
   <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="camDip" aria-hidden="true"></div>
   <div id="fxVig" aria-hidden="true"></div>
   <div id="fxChrom" aria-hidden="true"></div>
   <div id="raceGrade" aria-hidden="true"></div>
@@ -262,8 +263,8 @@
         <button class="hubb slim hubb-icon" id="homeSettings" type="button" title="설정" aria-label="설정">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.2" /><circle cx="12" cy="12" r="2.4" /><path class="teeth" d="M12 5.8 V2.4 M12 21.6 v-3.4 M5.8 12 H2.4 M21.6 12 h-3.4 M7.6 7.6 L5.2 5.2 M18.8 18.8 l-2.4 -2.4 M16.4 7.6 l2.4 -2.4 M5.2 18.8 l2.4 -2.4" /></svg>
         </button>
-        <button class="deals-cta" id="btnOpenDeals" type="button" title="주간 차량 · 일일 부품 특가" aria-label="특가">
-          <i class="dc-dot" id="dealsDot"></i><b>DEALS</b><em>특가</em><small id="dealsCd">--:--:--</small>
+        <button class="deals-cta deals-ticker" id="btnOpenDeals" type="button" title="주간 차량 · 일일 부품 특가 — 눌러서 전체 보기" aria-label="특가">
+          <i class="dc-dot" id="dealsDot"></i><span class="dt-tag">DEALS</span><span class="dt-view"><span class="dt-line" id="dealsTick">오늘의 특가</span></span><small id="dealsCd">--:--:--</small>
         </button>
       </div>
     </header>
@@ -286,17 +287,19 @@
     </aside>
 
     <div class="home-plate" id="carPlate">
-      <div class="hp-arrows">
-        <button class="cp-arrow cp-prev" id="carPrev" type="button" aria-label="이전 차량">‹</button>
-        <button class="cp-arrow cp-next" id="carNext" type="button" aria-label="다음 차량">›</button>
-      </div>
       <div class="hp-info">
         <span class="hp-brand" id="cpBrand">SPRINT</span>
         <span class="hp-class cls-badge c-D" id="cpClass" style="--cc:#9fb0c6"><em>CLASS</em><b>D</b></span>
         <span class="hp-cat" id="cpCat">STREET</span>
       </div>
       <h1 class="hp-name" id="cpName">PORSCHE 911 GT3 RS</h1>
-      <div class="hp-lower"><span class="hp-pr"><label>PR</label><b id="cpPr">335</b></span><span class="hp-max">MAX <b id="cpMax">370</b></span></div>
+      <div class="hp-lower">
+        <span class="hp-pr"><label>PR</label><b id="cpPr">335</b></span><span class="hp-max">MAX <b id="cpMax">370</b></span>
+        <span class="hp-arrows">
+          <button class="cp-arrow cp-prev" id="carPrev" type="button" aria-label="이전 차량">‹</button>
+          <button class="cp-arrow cp-next" id="carNext" type="button" aria-label="다음 차량">›</button>
+        </span>
+      </div>
     </div>
 
     <div class="hero-cta">
@@ -567,6 +570,15 @@
   </div>
 
   <!-- ===================== RESULTS (v9: 3-step continue flow) ===================== -->
+  <!-- ===================== v22 A→B SPRINT FINISH STAGE overlay (#24121) ===================== -->
+  <div id="abStage" class="ab-stage hidden" aria-hidden="true">
+    <div class="ab-copy">
+      <div class="ab-who"><span id="abName">DRIVER</span><i>♛</i></div>
+      <div class="ab-word" id="abWord">완료!</div>
+    </div>
+    <div class="ab-fade" id="abFade"></div>
+  </div>
+
   <div id="results" class="overlay results-cine res-v9 hidden" role="dialog" aria-label="레이스 결과" data-step="1">
     <!-- STEP 1: cinematic finish badge + single [계속하기 ▶] -->
     <div class="res-step res-s1 active" data-step="1">
@@ -1178,14 +1190,15 @@
   <div id="whatsNewModal" class="overlay whats-new hidden" role="dialog" aria-label="새 소식">
     <div class="wn-panel">
       <header class="wn-head">
-        <div><p class="panel-kicker">/// SPRINT v21 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
+        <div><p class="panel-kicker">/// SPRINT v22 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
         <button class="drawer-close" id="whatsNewClose" type="button" aria-label="닫기">✕</button>
       </header>
       <ul class="wn-list">
-        <li><b>REAL MAP ROADS</b><em>실사 스캔 도로 주행</em><span>TOUGE PASS SPRINT — 다운로드 맵 GLB의 실제 도로 메쉬 위에서 그대로 달립니다. 헤어핀 3개 · 790m 고저차 다운힐 코스 추가.</span></li>
-        <li><b>DEALS</b><em>주간 · 일일 특가</em><span>매주 월요일 갱신되는 주간 차량 할인(-15~25%)과 매일 자정 갱신되는 일일 부품 번들 특가, 카운트다운과 오늘의 특가 팝업.</span></li>
-        <li><b>REAL HANDLING</b><em>리얼 조작감</em><span>속도 감응형 조향 · 무게 이동(제동 다이브/가속 스쿼트) · 자연스러운 그립→슬립→드리프트 곡선과 카운터스티어 복귀, 클래스별 핸들링 개성.</span></li>
-        <li><b>UI POLISH</b><em>UI 개편</em><span>풀하이트 PLAY 패널 · PLAY HUB 카드 아트 · 부품 상점 4×2 그리드 · 차량 상점 상단 탭/클래스 레일 정리 · 스칼렛 레드 톤 보정.</span></li>
+        <li><b>AI RIVALS REBUILT</b><em>상대 차량 완성</em><span>모든 AI 상대 차의 휠·타이어를 멀리서도 매끈한 멀티스포크 휠로 다시 만들고, 상대 차 도색을 선명한 글로시 컬러(펄 화이트·크림슨·코발트 블루·레이싱 옐로·메탈릭 실버·선셋 오렌지·브리티시 그린)로 바꿨습니다.</span></li>
+        <li><b>A→B FINISH STAGE</b><em>스프린트 피니시 스테이지</em><span>A→B 스프린트는 결승선을 넘으면 곧바로 LED 페스티벌 무대 위로 전환 — "완료!" → "1위!" 와 함께 승리·보상 화면으로 이어집니다. 서킷 레이스는 새로 만든 풀카 10컷 시네마틱이 이어집니다.</span></li>
+        <li><b>NITRO VFX</b><em>니트로 연출 대폭 강화</em><span>배기구에서 뿜는 트윈 블루-화이트 플레임, 풀 부스트 앰버-바이올렛 화염, 발사 순간 충격파 링·스파크, 스피드 라인·비네트와 FOV 펀치까지.</span></li>
+        <li><b>HOME &amp; DEALS</b><em>홈 화면 · 특가 티커</em><span>옵시디언 글래스로 정리한 홈 상단 바·차량 배지·도크, 다크 스모크 PLAY 패널, 그리고 우측 상단에서 특가를 4초마다 돌려 보여 주는 DEALS 미니 티커(탭하면 전체 특가).</span></li>
+        <li><b>AUDIO</b><em>사운드 강화</em><span>결승 팡파레·니트로 발사음+제트 레이어·충돌 쿵 소리를 CC0 실녹음으로 보강하고, 피니시 시네마틱 동안 BGM을 최대로 올렸습니다.</span></li>
       </ul>
       <footer class="wn-foot"><button class="wn-ok" id="whatsNewOk" type="button">확인</button></footer>
     </div>
@@ -1204,6 +1217,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=22"></script>
+<script type="module" src="js/game.js?v=23"></script>
 </body>
 </html>

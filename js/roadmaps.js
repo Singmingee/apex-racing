@@ -5,7 +5,7 @@
 // finishS: race finish line distance along the route (samples beyond it are real-road post-finish cruise runway).
 export const ROADMAP_DATA = {
   touge_pass: {
-    name: 'TOUGE PASS', glb: 'assets/models/env/touge_pass.glb?v=22', gx: 14.77, gy: -40.36, gz: 6.87, scale: 1.0,
+    name: 'TOUGE PASS', glb: 'assets/models/env/touge_pass.glb?v=23', gx: 14.77, gy: -40.36, gz: 6.87, scale: 1.0,
     halfWidth: 6.0, wallMargin: 0.35, ds: 2.0,
     routes: {
       full: {
@@ -17,7 +17,7 @@ export const ROADMAP_DATA = {
     },
   },
   coast_cliff: {
-    name: 'COAST CLIFF', glb: 'assets/models/env/coast_cliff.glb?v=22', gx: 39.81, gy: -11.14, gz: 25.67, scale: 1.6,
+    name: 'COAST CLIFF', glb: 'assets/models/env/coast_cliff.glb?v=23', gx: 39.81, gy: -11.14, gz: 25.67, scale: 1.6,
     halfWidth: 6.4, wallMargin: 0.35, ds: 2.0,
     routes: {
       full: {

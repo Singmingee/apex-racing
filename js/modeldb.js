@@ -271,7 +271,7 @@ export const MODEL_DB = {
     credit: { title: 'Ford Fiesta WRC', author: 'kevin (ケビン)', source: 'sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3', license: 'CC BY 4.0' },
   },
   rally_vw_polo_r: {
-    file: 'rally_vw_polo_r.glb', len: 4.20, tris: 47958, yaw: 0, eng: 'tti6',
+    file: 'rally_vw_polo_r.glb', len: 4.20, tris: 47958, yaw: Math.PI, eng: 'tti6',   // v22 (#23921) — source GLB faces −Z; flip so nose = +Z (was driving backwards)
     paint: ['PAINT'], accent: ['08_-_Default'], rim: ['04_-_Default'], head: [], tail: [],
     matFix: { 'CARBON': { color: 0x0e1014, roughness: 0.4, metalness: 0.45 }, 'black': { color: 0x0b0d11, roughness: 0.55, metalness: 0.25 },
               '08_-_Default': { color: 0xa81f1a, roughness: 0.35, metalness: 0.3 } },
@@ -340,7 +340,7 @@ export const MODEL_DB = {
 
 // v17 — lightweight AI-rival LOD variants (Draco, ~48–110k tris) used ONLY for AI packs & remote multiplayer peers
 // v20 (#23042) — re-baked with 100% FULL-clean wheels (never decimated) · body-only gentler LOD
-const LOD_KEYS = [['f1_sf23',111900],['f1_rb19',103998],['f1_mcl60',104469],['audi_r8',88088],['mazda_rx7_fd',84319],['kia_stinger',66089],['toyota_gr_yaris_2021',75577],['toyota_yaris_wrc',83643],['audi_sport_quattro',53851],['lamborghini_revuelto',53911],['bugatti_bolide',69239],['lamborghini_huracan_sto',65361],['aston_vantage_gt3',79301],['mclaren_720s_gt3',76685],['f1_alpine_a523',99999],['f1_aston_amr23',99999],['f1_mercedes_2023',91083],['rally_ford_puma_rally1',39465],['rally_ford_fiesta_wrc',57208],['rally_vw_polo_r',35780]];
+const LOD_KEYS = [['f1_sf23',111900],['f1_rb19',103998],['f1_mcl60',104469],['audi_r8',88088],['mazda_rx7_fd',84319],['kia_stinger',66089],['toyota_gr_yaris_2021',75577],['toyota_yaris_wrc',83643],['audi_sport_quattro',53851],['lamborghini_revuelto',53911],['bugatti_bolide',69239],['huracan_sto',65361],['aston_vantage_gt3',79301],['mclaren_720s_gt3',76685],['f1_alpine_a523',99999],['f1_aston_amr23',99999],['f1_mercedes_2023',91083],['rally_ford_puma_rally1',39465],['rally_ford_fiesta_wrc',57208],['rally_vw_polo_r',35780]];
 for (const [k, tris] of LOD_KEYS) {
   const b = MODEL_DB[k]; if (!b) continue;
   MODEL_DB[k + '_lod'] = Object.assign({}, b, { file: 'lod/' + k + '_lod.glb', tris, paint: b.livery ? [] : ['lod_paint'], accent: [], rim: b.livery ? [] : ['lod_rim'], head: [], tail: [] });

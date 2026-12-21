@@ -4,8 +4,8 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=22';
-import { MODEL_DB } from './modeldb.js?v=22';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=23';
+import { MODEL_DB } from './modeldb.js?v=23';
 
 let shared = null;
 let savedRenderer = null;
@@ -2326,12 +2326,16 @@ function rigLodWheelTemplate(norm, templateSize) {
   norm.updateMatrixWorld(true);
   const invNorm = new THREE.Matrix4().copy(norm.matrixWorld).invert();
   const box = new THREE.Box3().setFromObject(norm);
-  const ctr = box.getCenter(new THREE.Vector3());
+  const ctr = box.clone().applyMatrix4(invNorm).getCenter(new THREE.Vector3());   // v22 — norm-local centre (matches vertex space)
   const wheelMeshes = [];
   norm.traverse((o) => {
     if (!o.isMesh) return;
-    const nm = String(o.name || '') + ' ' + String((o.material && o.material.name) || '');
-    if (/wheel|tire|tyre/i.test(nm) && !/trim|steer/i.test(nm)) wheelMeshes.push(o);
+    const mn = String(o.name || '');
+    const mat = String((o.material && o.material.name) || '');
+    // v22 (#23728/#23873) — ONLY real wheel nodes (baked `wheel_FL/FR/RL/RR` / LOD `wheel_rim`·`wheel_tire`).
+    // Never sweep body trim that merely shares a rubber-ish material name (e.g. `lod_body_tire`) into the wheel pivots.
+    const isWheelNode = /^(wheel|aiwheel)([_\-.\s]|$)/i.test(mn);
+    if (isWheelNode && !/trim|steer/i.test(mn + ' ' + mat)) wheelMeshes.push(o);
   });
   if (!wheelMeshes.length) return [];
   const buckets = { FL: [], FR: [], RL: [], RR: [] };
@@ -2369,13 +2373,20 @@ function rigLodWheelTemplate(norm, templateSize) {
       for (const t of info.tris) for (let k = 0; k < 3; k++) { const old = idx ? idx.getX(t * 3 + k) : t * 3 + k; let ni = remap.get(old); if (ni === undefined) { ni = order.length; remap.set(old, ni); order.push(old); } newIdx.push(ni); }
       const ng = new THREE.BufferGeometry();
       for (const an of Object.keys(geo.attributes)) {
-        const attr = geo.attributes[an]; const is = attr.itemSize; const arr = new Float32Array(order.length * is);
+        const attr = geo.attributes[an]; const is = attr.itemSize;
+        if (!attr || !attr.array || attr.isInterleavedBufferAttribute) continue;
+        const arr = new Float32Array(order.length * is);
         for (let i = 0; i < order.length; i++) for (let k = 0; k < is; k++) arr[i * is + k] = attr.array[order[i] * is + k];
         ng.setAttribute(an, new THREE.BufferAttribute(arr, is));
       }
-      const m = new THREE.Matrix4().makeTranslation(-cen.x, -cen.y, -cen.z).premultiply(info.rel);
+      // v22 (#23728/#23873) — THE SHREDDED-WHEEL BUG: the welded index buffer `newIdx` was built but never attached,
+      // so the GPU drew the unique vertex list as unindexed triangles → paper-thin broken slivers on every AI car.
+      ng.setIndex(newIdx);
+      // v22 — pivot-local transform: (rel · v) − cen. The old `rel · T(−cen)` subtracted a rotated centre.
+      const m = info.rel.clone();
+      m.elements[12] -= cen.x; m.elements[13] -= cen.y; m.elements[14] -= cen.z;
       ng.applyMatrix4(m);
-      ng.computeBoundingSphere();
+      ng.computeBoundingSphere(); ng.computeBoundingBox();
       const mesh = new THREE.Mesh(ng, srcO.material);
       mesh.name = String(srcO.name || 'wheel') + '_' + q;
       mesh.frustumCulled = true;
@@ -2422,6 +2433,9 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   // v21 (#23728) — AI pack materials are always solid opaque double-sided (LOD alloy wheels stay full-volume, never see-through slivers)
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x14171e, metalness: 0.3, roughness: 0.62, envMap: sh.envMap || null, envMapIntensity: 0.55, side: THREE.DoubleSide, transparent: false, opacity: 1, depthWrite: true, alphaTest: 0 });
   const accentMat = new THREE.MeshStandardMaterial({ color: 0x7d8697, metalness: 0.68, roughness: 0.3, envMap: sh.envMap || null, envMapIntensity: 1.0, side: THREE.DoubleSide, transparent: false, opacity: 1, depthWrite: true, alphaTest: 0 });
+  // v22 (#24071) — dedicated AI wheel materials: matte-black rubber (never glossy/washed) + crisp alloy rim (so rims read as spokes, not a flat silver dome)
+  const aiTireMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0f, metalness: 0.0, roughness: 0.94, envMap: sh.envMap || null, envMapIntensity: 0.2, side: THREE.DoubleSide, transparent: false, opacity: 1, depthWrite: true, alphaTest: 0 });
+  const aiRimMat = new THREE.MeshStandardMaterial({ color: 0x8b93a3, metalness: 0.86, roughness: 0.33, envMap: sh.envMap || null, envMapIntensity: 0.85, side: THREE.DoubleSide, transparent: false, opacity: 1, depthWrite: true, alphaTest: 0 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x0a0f17, metalness: 0.62, roughness: 0.08, transparent: true, opacity: 0.84, depthWrite: false, envMap: sh.envMap || null, envMapIntensity: 1.05 });
   const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff2d8, toneMapped: false });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d, toneMapped: false });
@@ -2437,10 +2451,13 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
       if (o.isSprite) { o.visible = false; return; }
       if (!o.isMesh) return;
       const nmRaw = String(o.material && o.material.name || ''); const nm = nmRaw.toLowerCase();
+      const isWheelNode = /^wheel([_\-.\s]|$)/i.test(String(o.name || ''));
       let m = darkMat;
-      if (paintSet.has(nm)) m = paintMat;
+      if (isWheelNode && /rim|alu|spoke/.test(nm)) m = aiRimMat;
+      else if (isWheelNode && /tire|tyre|rubber|tread/.test(nm)) m = aiTireMat;
+      else if (paintSet.has(nm)) m = paintMat;
       else if (accentSet.has(nm)) m = accentMat;
-      else if (/tire|tyre|rubber|tread/.test(nm)) m = darkMat;
+      else if (/tire|tyre|rubber|tread/.test(nm)) m = aiTireMat;
       else if (liveryName && nm === liveryName) { const om = o.material.clone(); om.envMap = sh.envMap || null; om.envMapIntensity = 1.0; om.flatShading = false; om.transparent = false; om.opacity = 1; om.alphaTest = 0; om.depthWrite = true; om.side = THREE.DoubleSide; om.needsUpdate = true; m = om; }
       else if (/window|glass|windshield/.test(nm)) m = glassMat;
       else if (/lamp|light|led|tail|head/.test(nm)) m = /tail|red|brake|rear/.test(nm) ? tailMat : lightMat;
@@ -2483,7 +2500,7 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
     finish() {},
     dispose() {
       for (const m of paintMats) { try { m.dispose(); } catch (e) {} }
-      for (const m of [darkMat, accentMat, glassMat, lightMat, tailMat]) { try { m.dispose(); } catch (e) {} }
+      for (const m of [darkMat, accentMat, aiTireMat, aiRimMat, glassMat, lightMat, tailMat]) { try { m.dispose(); } catch (e) {} }
       for (const f of flames) { try { f.mat.dispose(); } catch (e) {} }
       for (const b of brakes) { try { b.mat.dispose(); } catch (e) {} }
       if (group.parent) group.parent.remove(group);

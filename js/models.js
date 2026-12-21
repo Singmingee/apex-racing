@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=22';
-import { IS_IOS } from './util.js?v=22';
+import { MODEL_DB } from './modeldb.js?v=23';
+import { IS_IOS } from './util.js?v=23';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -24,7 +24,7 @@ export function prefetchModelBytes(modelKey) {
   const def = MODEL_DB[modelKey];
   if (!def || cache.has(modelKey) || byteCache.has(modelKey)) return;
   try {
-    const url = 'assets/models/' + def.file + '?v=22';
+    const url = 'assets/models/' + def.file + '?v=23';
     fetch(url, { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b || cache.has(modelKey)) return;
       byteCache.set(modelKey, b);
@@ -92,7 +92,7 @@ function loadGLTF(modelKey) {
       if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
       progressMap.set(modelKey, cur);
     };
-    const src = 'assets/models/' + def.file + '?v=22';
+    const src = 'assets/models/' + def.file + '?v=23';
     const onLoad = (gltf) => { stats.loaded++; progressMap.set(modelKey, { frac: 1, done: true, failed: false }); resolve(gltf); };
     const onErr = (err) => {
       stats.failed++; cache.delete(modelKey);
@@ -884,7 +884,7 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
   }
   car.mountWheelStyle = mountWheelStyle;
   let boostOn = false;
-  car.setBoost = (on) => { if (boostOn === on) return; boostOn = on; for (const f of car.flameSprites) f.visible = on; };
+  car.setBoost = (on) => { if (boostOn === on) return; boostOn = on; for (const f of car.flameSprites) f.visible = on; if (car.flameGroup) car.flameGroup.visible = !!on; };
   car.setDRS = () => {};
   car.steerAngle = 0;
   car.setSteer = (v) => { car.steerAngle = v; for (const w of car.wheels) if (w.isFront) w.pivot.rotation.y = w.baseYaw - v * 0.42; };
@@ -1019,6 +1019,43 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
       const fm = new THREE.SpriteMaterial({ map: sh.glowTex, color: 0x66d8ff, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending });
       const fl = new THREE.Sprite(fm); fl.position.set(fx, size.y * 0.30, rearZ - 0.22); fl.scale.setScalar(1.15); fl.visible = false;
       group.add(fl); car.flameSprites.push(fl); car.flameSpots.push([fx, size.y * 0.30, rearZ - 0.22]);
+    }
+    // v22 (#23782) — NITRO VFX: bright animated twin exhaust flame cones anchored at the tailpipes (blue-cyan outer + white-hot core,
+    // amber-violet on max boost) with dynamic length & flicker. Driven per-frame by car.updateBoostFx(now, on, gauge).
+    {
+      const flameGroup = new THREE.Group(); flameGroup.visible = false; group.add(flameGroup);
+      car.flameGroup = flameGroup; car.flameCones = [];
+      const exY = size.y * 0.30, exZ = rearZ - 0.02;
+      const exSpots = exN === 1 ? [[0, exY, exZ]] : [[-size.x * 0.16, exY, exZ], [size.x * 0.16, exY, exZ]];
+      for (const [ex, ey, ez] of exSpots) {
+        const outerMat = new THREE.MeshBasicMaterial({ color: 0x36c6ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
+        const innerMat = new THREE.MeshBasicMaterial({ color: 0xf2fdff, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
+        const outerG = new THREE.ConeGeometry(0.115, 1.0, 12, 1, true); outerG.rotateX(-Math.PI / 2); outerG.translate(0, 0, -0.5);
+        const innerG = new THREE.ConeGeometry(0.06, 0.78, 10, 1, true); innerG.rotateX(-Math.PI / 2); innerG.translate(0, 0, -0.39);
+        const outer = new THREE.Mesh(outerG, outerMat); const inner = new THREE.Mesh(innerG, innerMat);
+        outer.position.set(ex, ey, ez); inner.position.set(ex, ey, ez);
+        outer.visible = inner.visible = false;
+        flameGroup.add(outer); flameGroup.add(inner);
+        car.flameCones.push({ outer, inner, outerMat, innerMat });
+      }
+      car.updateBoostFx = (now, on, gauge) => {
+        if (!car.flameCones || !car.flameCones.length) return;
+        const g = car.flameGroup; if (!g) return;
+        g.visible = !!on; for (const c of car.flameCones) c.outer.visible = c.inner.visible = !!on;
+        if (!on) return;
+        const t = (typeof now === 'number' ? now : (typeof performance !== 'undefined' ? performance.now() : Date.now())) / 1000;
+        const lvl = Math.max(0, Math.min(1, gauge == null ? 0.5 : gauge));
+        const hot = lvl > 0.82;                       // max/perfect boost → amber-violet flame
+        for (let i = 0; i < car.flameCones.length; i++) {
+          const c = car.flameCones[i];
+          const flick = 0.5 + 0.5 * Math.sin(t * 47 + i * 2.1) * Math.sin(t * 31 + i);
+          const len = (1.25 + 0.85 * Math.abs(Math.sin(t * 26 + i * 1.7)) + 0.35 * lvl) * (hot ? 1.25 : 1.0);
+          c.outer.scale.set(1.0 + 0.28 * flick, 1.0 + 0.28 * flick, len);
+          c.inner.scale.set(0.95 + 0.22 * flick, 0.95 + 0.22 * flick, len * 0.72);
+          c.outerMat.color.setHex(hot ? 0xff7a2a : (i % 2 === 0 ? 0x36c6ff : 0x6fe8ff));
+          c.innerMat.color.setHex(hot ? 0xffe6c2 : 0xf2fdff);
+        }
+      };
     }
     // re-apply neon under the normalized footprint
     if (look.neon) buildNeon(look.neon);
