@@ -3914,16 +3914,17 @@ body:not(.in-race) .screen-aura { display: none; }
 #touch .tbtn.t-drift, #touch .tbtn.t-boost, #touch .tbtn.t-brake { background: linear-gradient(160deg, rgba(26, 38, 62, 0.78), rgba(8, 12, 22, 0.88)); border: 1.5px solid rgba(160, 210, 255, 0.24); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
 
 /* ---- tutorial HUD ---- */
-.tut-hud { position: fixed; top: max(58px, calc(env(safe-area-inset-top) + 50px)); left: 50%; transform: translateX(-50%); z-index: 46; width: min(640px, 72vw); padding: 10px 16px 12px; border-radius: 18px; background: linear-gradient(155deg, rgba(14, 22, 38, 0.86), rgba(6, 10, 20, 0.92)); border: 1px solid rgba(255, 200, 70, 0.42); box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 0 26px rgba(255, 190, 50, 0.16); color: #f2f7ff; pointer-events: auto; }
+.tut-hud { position: fixed; top: max(58px, calc(env(safe-area-inset-top) + 50px)); left: 50%; transform: translateX(-50%); z-index: 46; width: min(640px, 72vw); height: 108px; box-sizing: border-box; overflow: hidden; padding: 10px 16px 12px; border-radius: 18px; background: linear-gradient(155deg, rgba(14, 22, 38, 0.86), rgba(6, 10, 20, 0.92)); border: 1px solid rgba(255, 200, 70, 0.42); box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 0 26px rgba(255, 190, 50, 0.16); color: #f2f7ff; pointer-events: auto; }
 .tut-top { display: flex; align-items: center; gap: 10px; font-family: var(--font-d, 'Rajdhani', sans-serif); }
 .tut-badge { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; color: #ffd35a; flex: 1; }
 .tut-coin { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: #ffe9a8; }
 .tut-coin b { font-size: 16px; color: #ffd23a; }
 .tut-coin small { opacity: 0.65; font-size: 10px; }
 .tut-skip { border: 1px solid rgba(190, 210, 240, 0.28); background: rgba(255, 255, 255, 0.06); color: #cfe0f4; border-radius: 999px; padding: 4px 10px; font-size: 10.5px; font-weight: 700; cursor: pointer; }
-.tut-step { margin-top: 7px; display: flex; align-items: center; gap: 10px; font-size: 14.5px; font-weight: 800; }
-.tut-ico { display: inline-flex; align-items: center; justify-content: center; min-width: 42px; padding: 3px 8px; border-radius: 8px; background: linear-gradient(135deg, #2ad8ff, #2f7bff); color: #03131f; font-family: var(--font-d, sans-serif); font-size: 12px; font-weight: 900; font-style: italic; }
-.tut-dots { display: flex; gap: 6px; margin-top: 8px; }
+.tut-step { margin-top: 7px; display: flex; align-items: center; gap: 10px; font-size: 14.5px; font-weight: 800; height: 30px; white-space: nowrap; overflow: hidden; }
+.tut-step b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 30px; }
+.tut-ico { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 24px; line-height: 24px; overflow: hidden; padding: 0 6px; border-radius: 8px; background: linear-gradient(135deg, #2ad8ff, #2f7bff); color: #03131f; font-family: var(--font-d, sans-serif); font-size: 12px; font-weight: 900; font-style: italic; }
+.tut-dots { display: flex; gap: 6px; margin-top: 8px; height: 22px; overflow: hidden; }
 .tut-dot { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 10.5px; font-weight: 800; background: rgba(255, 255, 255, 0.07); color: #9fb4cf; border: 1px solid rgba(160, 200, 240, 0.18); }
 .tut-dot.now { border-color: #2ad8ff; color: #bff3ff; box-shadow: 0 0 12px rgba(42, 216, 255, 0.4); }
 .tut-dot.done { background: rgba(61, 255, 154, 0.18); color: #7dffb8; border-color: rgba(61, 255, 154, 0.5); }
@@ -4315,6 +4316,9 @@ body.gfx-low .screen-aura, body.gfx-low .vzi { }
 
 /* ---- v15 touch layout customizer ---- */
 .touch-custom { z-index: 250; }
+/* v17: light translucent scrim so the live 3D car behind the customizer stays visible (no opaque blank screen) */
+.touch-custom.overlay, .touch-custom { background: rgba(4, 8, 15, 0.46) !important; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+.tc-panel { background: rgba(9, 14, 24, 0.72) !important; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .tc-panel { width: min(760px, 96vw); max-height: 96%; padding: 14px 18px 12px; }
 .tc-panel .panel-title { font-size: 24px; margin: 2px 0 8px; }
 .tc-stage { position: relative; width: 100%; aspect-ratio: 844 / 300; max-height: 44vh; border-radius: 16px; overflow: hidden;
@@ -4335,6 +4339,32 @@ body.gfx-low .screen-aura, body.gfx-low .vzi { }
 .tc-h.tc-brake { width: 68px; height: 68px; font-size: 10.5px; border-color: rgba(255, 90, 90, 0.7); color: #ffb3b3; }
 .tc-h.tc-drift { width: 68px; height: 68px; font-size: 10.5px; border-color: rgba(255, 176, 32, 0.75); color: #ffd58a; }
 .tc-h.tc-boost { width: 60px; height: 60px; font-size: 9.5px; border-color: rgba(42, 216, 255, 0.75); color: #9be9ff; }
+.tc-stage { background: linear-gradient(180deg, rgba(7, 12, 22, 0.35) 0%, rgba(10, 20, 36, 0.55) 46%, rgba(16, 22, 34, 0.72) 100%) !important; }
+/* ---- v17 in-game HUD ghost preview inside the customizer stage ---- */
+.tc-ghost { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-d); color: rgba(236, 245, 255, 0.92); }
+.tc-ghost > * { position: absolute; }
+.tc-g-top { left: 14px; top: 10px; right: 14px; display: flex; align-items: center; gap: 10px; font-size: clamp(9px, 1.1vw, 12px); letter-spacing: 0.08em; }
+.tc-g-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(10, 16, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.2); font-weight: 900; }
+.tc-g-chip i { width: 7px; height: 7px; border-radius: 50%; background: #2ad8ff; box-shadow: 0 0 8px #2ad8ff; }
+.tc-g-pos { display: inline-flex; align-items: baseline; gap: 3px; padding: 3px 10px; border-radius: 10px; background: rgba(10, 16, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.18); }
+.tc-g-pos b { font-size: 1.5em; color: #ffd24a; font-style: italic; }
+.tc-g-pos em { font-style: normal; opacity: 0.7; font-size: 0.85em; }
+.tc-g-lap { margin-left: auto; padding: 3px 10px; border-radius: 10px; background: rgba(10, 16, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.18); font-weight: 800; }
+.tc-g-time { left: 50%; top: 38px; transform: translateX(-50%); font-size: clamp(14px, 2vw, 22px); font-weight: 900; font-style: italic; letter-spacing: 0.06em; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7); opacity: 0.85; }
+.tc-g-map { right: 14px; top: 40px; width: clamp(54px, 9vw, 84px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(12, 22, 38, 0.85), rgba(6, 10, 18, 0.9)); border: 1.5px solid rgba(120, 224, 255, 0.55); box-shadow: 0 0 16px rgba(42, 216, 255, 0.25); overflow: hidden; }
+.tc-g-road { position: absolute; left: 16%; top: 20%; width: 68%; height: 60%; border-radius: 46% 54% 48% 52%; border: 2.5px solid rgba(160, 232, 255, 0.8); transform: rotate(-18deg); }
+.tc-g-dot { position: absolute; left: 54%; top: 54%; width: 7px; height: 7px; border-radius: 50%; background: #ffd24a; box-shadow: 0 0 8px #ffd24a; }
+.tc-g-combo { left: 14px; top: 46%; display: flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 10px; background: linear-gradient(135deg, rgba(255, 176, 32, 0.26), rgba(60, 20, 4, 0.55)); border: 1px solid rgba(255, 176, 32, 0.55); font-style: italic; font-weight: 900; letter-spacing: 0.1em; font-size: clamp(10px, 1.2vw, 14px); color: #ffd58a; }
+.tc-g-combo b { font-size: 1.3em; color: #fff; }
+.tc-g-score { left: 16px; top: calc(46% + 30px); font-size: clamp(13px, 1.7vw, 20px); font-weight: 900; font-style: italic; color: rgba(255, 240, 200, 0.9); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
+.tc-g-speed { right: 14px; bottom: 8px; width: clamp(104px, 17vw, 156px); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.tc-g-dial { position: absolute; right: 0; bottom: 0; width: 100%; aspect-ratio: 1.55; border-radius: 50% 50% 14px 14px / 70% 70% 14px 14px; border: 3px solid rgba(160, 232, 255, 0.55); border-bottom-color: rgba(160, 232, 255, 0.25); background: radial-gradient(ellipse at 50% 80%, rgba(20, 34, 56, 0.85), rgba(6, 10, 18, 0.55)); box-shadow: 0 0 18px rgba(42, 216, 255, 0.2); }
+.tc-g-dial i { position: absolute; left: 50%; top: 46%; width: 2px; height: 36%; background: #ff5a4a; transform-origin: bottom center; transform: translate(-50%, -100%) rotate(38deg); box-shadow: 0 0 6px #ff5a4a; }
+.tc-g-num { position: relative; display: flex; align-items: baseline; gap: 4px; padding-right: 8px; margin-top: 8px; }
+.tc-g-num b { font-size: clamp(20px, 3.4vw, 34px); font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75); }
+.tc-g-num em { font-style: normal; font-size: clamp(8px, 1vw, 11px); font-weight: 800; letter-spacing: 0.08em; color: #9be9ff; }
+.tc-g-boost { position: relative; width: 88%; height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin: 2px 8px 6px 0; }
+.tc-g-boost i { position: absolute; inset: 0 auto 0 0; width: 64%; border-radius: 99px; background: linear-gradient(90deg, #1679ff, #3ee8ff, #9bf4ff); box-shadow: 0 0 10px rgba(42, 216, 255, 0.7); }
 .tc-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; }
 .tc-controls label { display: flex; align-items: center; gap: 8px; font-family: var(--font-u); font-size: 12px; font-weight: 700; color: #c9d6e8; }
 .tc-controls label b { font-family: var(--font-d); color: #7fe6ff; min-width: 44px; }
@@ -4473,8 +4503,46 @@ body.reveal-open .hero-cta, body.reveal-open .home-plate, body.reveal-open .home
 body.reveal-open #camDip { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 
 /* v16 — CINEMA DIP-TO-BLACK overlay (home reels + finish cinematic) */
-#camDip { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 150; will-change: opacity; }
+#camDip { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; will-change: opacity; }   /* v17: strictly between #gl canvas (z 0-3) and UI layers (z >= 10) — only the 3D scene dips to black */
 
 /* v16 — slick diagonal accent on the home play CTA (Korean hero type + PLAY sub-label) */
 #btnPlayRace.hero-play { position: relative; overflow: hidden; }
 #btnPlayRace.hero-play::after { content: ''; position: absolute; top: -30%; right: 14%; width: 26px; height: 160%; background: linear-gradient(180deg, rgba(255,255,255,0.0), rgba(255,255,255,0.22), rgba(255,255,255,0.0)); transform: rotate(22deg) skewX(-8deg); pointer-events: none; }
+
+
+/* ============================================================================
+   v17 — UI POLISH (shop filter clearance · long brand names · cinematic pacing)
+   ============================================================================ */
+.overlay.shop-full .dealer-cls { top: calc(104px + env(safe-area-inset-top)) !important; }
+@media (max-height: 520px) {
+  .overlay.shop-full .dealer-cls { top: calc(62px + env(safe-area-inset-top)) !important; }
+}
+/* long brand titles never split mid-word (LAMBORGHINI etc.) */
+.dl-brand, .dl-brand span, .rv-brand, .gr-brand, .gr-brand span, .prr-brand, .prr-brand span, #cpBrand span, .hp-brand, .dlc-name {
+  word-break: keep-all !important; overflow-wrap: normal !important; hyphens: none !important;
+}
+.dl-brand { max-width: 100%; flex-wrap: nowrap; white-space: nowrap; }
+.dl-brand span { font-size: clamp(15px, 1.7vw, 24px); letter-spacing: 0.03em; line-height: 1.05; }
+.rv-brand { word-break: keep-all !important; overflow-wrap: normal !important; white-space: nowrap; font-size: clamp(14px, 2.1vw, 22px) !important; letter-spacing: 0.05em; }
+.gr-brand span, #cpBrand span { white-space: nowrap; letter-spacing: 0.03em; }
+@media (max-width: 900px) { .dl-brand span { font-size: 15px; } .rv-brand { font-size: 14px !important; } }
+#gl { background: #060810; }
+
+/* v17 tutorial banner: rock-solid single-line height — icon box + ellipsis never bounce the banner */
+.tut-hud .tut-top { height: 24px; }
+@media (max-height: 460px) { .tut-hud { height: 86px; padding: 6px 12px 8px; } .tut-step { margin-top: 3px; height: 24px; font-size: 12px; } .tut-step b { line-height: 24px; } .tut-dots { margin-top: 4px; height: 20px; } }
+
+/* ---- v17 mobile landscape shop compaction (844×390 / 844×280): zero overlap between tabs, filter bar and car info ---- */
+@media (max-height: 460px) {
+  .overlay.shop-full .dealer-top { top: calc(4px + env(safe-area-inset-top)) !important; }
+  .overlay.shop-full .dealer-tabs .dtab { padding: 5px 12px !important; font-size: 13.5px !important; }
+  .overlay.shop-full .dealer-cls { top: calc(44px + env(safe-area-inset-top)) !important; padding: 2px 5px !important; }
+  .overlay.shop-full .dealer-cls .clsf { padding: 2px 7px !important; font-size: 9px !important; }
+  .overlay.shop-full .dealer-cls .clsf b { font-size: 12px !important; }
+  .overlay.shop-full .dealer-left { top: calc(72px + env(safe-area-inset-top)) !important; width: 186px !important; }
+  .overlay.shop-full .dl-badges { display: none !important; }
+  .overlay.shop-full .dl-brand span { font-size: 11px !important; }
+  .overlay.shop-full .dl-name { font-size: 16px !important; line-height: 1.02 !important; }
+  .overlay.shop-full .dl-tag { display: none !important; }
+  .overlay.shop-full .dl-spec { transform: scale(0.78); transform-origin: top left; width: 128%; }
+}

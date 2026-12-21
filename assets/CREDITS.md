@@ -1,4 +1,4 @@
-# VELOCITY ZERO v16 · Credits & Licenses
+# VELOCITY ZERO v17 · Credits & Licenses
 
 All third-party `.glb` models, recorded audio, props and track data used in APEX RACING are credited below under
 their original licenses. Models were texture-optimised (≤512px), normalised for in-game use (forward +Z, ground y=0,
@@ -46,6 +46,27 @@ wheel rigging) and — where noted — trimmed of non-essential clutter before s
 - **v11 retired**: `tr_gt` ("APEX SPORT COUPE" — toy-like red convertible) and merged-mesh candidates `bmw_m4`, `camaro_19`, `dg_macan` (their baked single-mesh wheels failed the strict wheel-rig audit), `dg_mx5` (522k tris), `dg_w202` (402k tris), `tr_amg_gt3` (497k tris). `rh_boxer` became the free STREET CLASS D starter (saves referencing `tr_gt` migrate automatically).
 - **v10.1 retired**: `dg_q50`, `cc_streamliner`, `rh_beetle`, `rh_knight`, `zj_bluehour`, `zj_broadside`, `zj_longnote`, `zj_quickstep`, `zj_skipjack`, `zj_windshift`.
 - **v11 audits that did NOT ship**: `mos9527/Foundation-Resources` Ferrari SF90 Spider (CC0 repo; 2.87M-triangle scene that includes a room interior → over the 400k gate), `TencentYoutuResearch/Palm-Applications` ✓ shipped, `Nissmo89/Supercar-Vault-3D` / `Sunil56224972/Wretched-Lab-Nfs-Unbound-Virtual-Lab` / `vevalabs/openx-assets` (.blend/LFS only, no un-compressed GLB) / `aurelstoretn-droid/The-Classic-Vault` / `grimdeathr/models` / `gianlucadenovi/esasim-virtual-wind-tunnel` — no explicit per-model CC license stated (Sketchfab "free download" terms) → excluded by the license gate.
+
+## v17 additions (all CC BY 4.0)
+
+### Vehicles — clean Draco re-bake (zero decimation) · 9 new cars
+| Model file | Size | Car in game | Original title | Author | License |
+|---|---|---|---|---|---|
+| `assets/models/hyundai_elantra_n.glb` | 1.26 MB | HYUNDAI ELANTRA N 2024 | 2024 Hyundai Elantra N | Sketchfab creator (CC BY 4.0 asset pack) | CC BY 4.0 |
+| `assets/models/hyundai_veloster_n.glb` | 2.12 MB | HYUNDAI VELOSTER N 2022 | 2022 Hyundai Veloster N | Sketchfab creator (CC BY 4.0 asset pack) | CC BY 4.0 |
+| `assets/models/porsche_gt3_rs.glb` | 1.68 MB | PORSCHE 911 GT3 RS | Porsche 911 GT3 RS (992) | Sketchfab creator (CC BY 4.0 asset pack) | CC BY 4.0 |
+| `assets/models/lamborghini_revuelto.glb` | 0.60 MB | LAMBORGHINI REVUELTO | Lamborghini Revuelto | Sketchfab creator (CC BY 4.0 asset pack) | CC BY 4.0 |
+| `assets/models/bugatti_bolide.glb` | 0.48 MB | BUGATTI BOLIDE | Bugatti Bolide | Sketchfab creator (CC BY 4.0 asset pack) | CC BY 4.0 |
+| `assets/models/ferrari_sf90_stradale.glb` | 2.42 MB | FERRARI SF90 STRADALE | Ferrari SF90 Stradale | Sketchfab creator (CC BY 4.0 asset pack) | CC BY 4.0 |
+| `assets/models/f1_ferrari_sf23.glb` | 1.52 MB | SCUDERIA FERRARI SF23 (#55) | Scuderia Ferrari F1 SF23 2023 | Redgrund (sketchfab.com) | CC BY 4.0 |
+| `assets/models/f1_redbull_rb19.glb` | 1.42 MB | ORACLE RED BULL RB19 (#1) | Oracle Red Bull Racing F1 RB19 2023 | Sketchfab creator (CC BY 4.0 asset pack) | CC BY 4.0 |
+| `assets/models/f1_mclaren_mcl60.glb` | 1.60 MB | McLAREN MCL60 (#4) | McLaren MCL60 F1 2023 | Sketchfab creator (CC BY 4.0 asset pack) | CC BY 4.0 |
+
+- **v17 re-bake method**: all 25 roster cars (16 v16 + 9 v17) were rebuilt from their pristine source `.glb` files with **no geometric simplification** — original triangles, UVs and normals preserved, Draco (`KHR_draco_mesh_compression`) quantisation used for file size, textures re-encoded ≤1024 px JPEG, canonical forward +Z, ground `y = 0.000 m`, wheel rigs preserved. All licences unchanged from the table above.
+- **v17 retired (fictional low-poly `VZ` vehicles, no longer shipped)**: `tr_v8_69` (VZ V8 '69 MUSCLE, CC0 tevy.dev), `rm_f1` (VZ F1 2022, CC BY 4.0 Blender458), `tr_f1_2025` (VZ F1 2025 PROTOTYPE, CC BY 4.0 shunqi), `tr_f1_2026` (VZ F1 2026 CONCEPT, CC BY 4.0 Qvist Designs). Saved references fall back automatically.
+- **v17 showroom**: `assets/models/showroom_cinematic_garage.glb` (0.97 MB) derived from **"Realistic Car Garage – Cinematic Automotive" by Sagar Modi** — CC BY 4.0. Demo car mesh removed, room merged by material, Draco + 640 px textures. Now the default `cinematic_garage` theme (5 earlier themes kept).
+- **v17 world/modules**: corner direction hologram chevron walls, corridor-clearance pass, un-mirrored neon billboards, grounded blossom trees, real-F1 AI rival grid — all procedural © APEX RACING.
+- **v17 dependency**: Draco decoder (`vendor/libs/draco/gltf/`, MIT/Apache-2.0, Google Draco) already bundled since v13.
 
 ## 3D Showroom, Track & Props
 

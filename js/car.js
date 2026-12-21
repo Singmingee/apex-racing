@@ -4,8 +4,8 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=17';
-import { MODEL_DB } from './modeldb.js?v=17';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=18';
+import { MODEL_DB } from './modeldb.js?v=18';
 
 let shared = null;
 let savedRenderer = null;
@@ -2338,6 +2338,7 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   // lightweight MeshStandardMaterials (team paint / accent / dark trim+tyres / smoked glass / lights). No merged blobs, no clearcoat,
   // no weird melty geometry — every rival now reads as a real, crisp car with correct silhouette & livery colour.
   const paintSet = new Set((def.paint || []).map((x) => String(x).toLowerCase()));
+  const liveryName = def.livery ? String(def.livery).toLowerCase() : null;
   const accentSet = new Set((def.accent || []).concat(def.rim || []).map((x) => String(x).toLowerCase()));
   const group = new THREE.Group();
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x14171e, metalness: 0.3, roughness: 0.62, envMap: sh.envMap || null, envMapIntensity: 0.55 });
@@ -2360,6 +2361,7 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
       if (paintSet.has(nm)) m = paintMat;
       else if (accentSet.has(nm)) m = accentMat;
       else if (/tire|tyre|rubber|tread/.test(nm)) m = darkMat;
+      else if (liveryName && nm === liveryName) { const om = o.material.clone(); om.envMap = sh.envMap || null; om.envMapIntensity = 1.0; om.flatShading = false; m = om; }
       else if (/window|glass|windshield/.test(nm)) m = glassMat;
       else if (/lamp|light|led|tail|head/.test(nm)) m = /tail|red|brake|rear/.test(nm) ? tailMat : lightMat;
       o.material = m; o.castShadow = false; o.receiveShadow = false; o.frustumCulled = true;

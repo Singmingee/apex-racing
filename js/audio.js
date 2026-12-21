@@ -658,8 +658,8 @@ export class RaceAudio {
       }
       this._rivalDist = r.dist;
       const att = Math.max(0, 1 - r.dist / 95);
-      const g = Math.pow(att, 1.15) * (0.68 + 0.42 * Math.min(1, r.throttle || 0) + (r.boost ? 0.34 : 0)) * 1.35;
-      rv.out.gain.setTargetAtTime(Math.min(1.95, g), t, 0.06);
+      const g = Math.pow(att, 1.15) * (0.68 + 0.42 * Math.min(1, r.throttle || 0) + (r.boost ? 0.34 : 0)) * 0.58;   // v17: subtle rivals (≈0.45×)
+      rv.out.gain.setTargetAtTime(Math.min(0.85, g), t, 0.06);
       const dop = Math.max(0.72, Math.min(1.35, r.doppler || 1));
       const f = 62 + (r.rpm || 0.3) * 300;
       rv.ro1.frequency.setTargetAtTime(f * dop, t, 0.05);
@@ -793,7 +793,7 @@ export class RaceAudio {
         ev.o3.frequency.setTargetAtTime(ef * 2.02 + bst * 420, t, 0.04);
         ev.bp.frequency.setTargetAtTime(700 + rpm * 2600 + bst * 1400, t, 0.05);
         ev.nbp.frequency.setTargetAtTime(1800 + rpm * 2600 + bst * 1600, t, 0.06);
-        const evVol = (0.30 * (0.42 + 0.58 * thr) * (0.5 + 0.5 * rpm) * active + (bst ? 0.09 : 0)) * mix;
+        const evVol = (0.17 * (0.42 + 0.58 * thr) * (0.5 + 0.5 * rpm) * active + (bst ? 0.05 : 0)) * mix;   // v17: -42% car audio vs BGM
         ev.out.gain.setTargetAtTime(evVol * (cutting ? 0.35 : 1), t, 0.04);
         e.out.gain.setTargetAtTime(0, t, 0.02);
         e.noiseGain.gain.setTargetAtTime(0, t, 0.02);
@@ -815,15 +815,15 @@ export class RaceAudio {
           n.src.playbackRate.setTargetAtTime(rate, t, 0.05);
           n.g.gain.setTargetAtTime(wsum[i] / tw, t, 0.05);
         }
-        const sVol = (0.88 * (0.5 + 0.5 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.11 : 0)) * mix;
+        const sVol = (0.50 * (0.5 + 0.5 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.06 : 0)) * mix;   // v17: -42% car audio vs BGM
         st.out.gain.setTargetAtTime(sVol * (cutting ? 0.22 : 1), t, cutting ? 0.01 : 0.045);
       } else if (st && !this._evMode) st.out.gain.setTargetAtTime(0, t, 0.05);
-      let vol = (p.vol * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.04 : 0)) * mix;
+      let vol = (p.vol * 0.56 * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.02 : 0)) * mix;   // v17: -44% car audio vs BGM
       if (cutting) vol *= 0.24;
       if (stemActive) vol *= 0.20;      // recorded stems carry the engine; the synth only adds low-end cohesion
       if (!this._evMode) {
         e.out.gain.setTargetAtTime(vol, t, cutting ? 0.008 : 0.045);
-        e.noiseGain.gain.setTargetAtTime(p.noise * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1) * mix * (stemActive ? 0.25 : 1), t, 0.045);
+        e.noiseGain.gain.setTargetAtTime(p.noise * 0.52 * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1) * mix * (stemActive ? 0.25 : 1), t, 0.045);
       }
       e.noiseLp.frequency.setTargetAtTime(180 + rpm * 420 + thr * 140, t, 0.06);
 

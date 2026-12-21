@@ -2,8 +2,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=17';
-import { getCarEnvMap } from './car.js?v=17';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=18';
+import { getCarEnvMap } from './car.js?v=18';
 
 const DS = 2.0;
 
@@ -854,32 +854,32 @@ export function buildWorld(scene, track, mode, opts = {}) {
   gantry.rotation.y = p0.yaw;
   add(gantry);
   const postMat = trackD(new THREE.MeshLambertMaterial({ color: theme === 'apexgp' || theme === 'monaco' ? 0x23262d : 0x1d2029 }));
-  const postGeo = trackD(new THREE.BoxGeometry(0.34, 6.6, 0.34));
+  const postGeo = trackD(new THREE.BoxGeometry(0.34, 9.0, 0.34));
   for (const sx of [-1, 1]) {
     const post = new THREE.Mesh(postGeo, postMat);
-    post.position.set(sx * (half + 1.5), 3.3, 0);
+    post.position.set(sx * (half + 2.75), 4.5, 0);   // v17 corridor clearance: legs outside half + 2.5 m
     gantry.add(post);
   }
-  const beam = new THREE.Mesh(trackD(new THREE.BoxGeometry((half + 1.5) * 2 + 0.6, 0.6, 0.44)), postMat);
-  beam.position.set(0, 6.25, 0); gantry.add(beam);
+  const beam = new THREE.Mesh(trackD(new THREE.BoxGeometry((half + 2.75) * 2 + 0.6, 0.6, 0.44)), postMat);
+  beam.position.set(0, 8.7, 0); gantry.add(beam);   // v17: overhead bottom >= roadY + 6.5 m
   // banner (faces oncoming drivers: rotate PI so its front faces -z local)
   const banMat = trackD(new THREE.MeshBasicMaterial({ map: trackD(bannerTexture(mode, track.name, theme === 'monaco' ? 'HARBOUR GP' : null)), side: THREE.DoubleSide }));
   const banner = new THREE.Mesh(trackD(new THREE.PlaneGeometry(half * 2 + 0.4, 1.55)), banMat);
-  banner.position.set(0, 5.15, -0.05); banner.rotation.y = Math.PI;
+  banner.position.set(0, 7.45, -0.05); banner.rotation.y = Math.PI;
   gantry.add(banner);
 
   const gantryMats = [];
   const gantryGlows = [];
   if (theme === 'apexgp' || theme === 'monaco') {
     const pod = new THREE.Mesh(trackD(new THREE.BoxGeometry(4.2, 1.05, 0.34)), trackD(new THREE.MeshLambertMaterial({ color: 0x0c0e12 })));
-    pod.position.set(0, 7.1, -0.05); gantry.add(pod);
+    pod.position.set(0, 9.6, -0.05); gantry.add(pod);
     const stick = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.24, 0.5, 0.24)), postMat);
-    stick.position.set(0, 6.75, 0); gantry.add(stick);
+    stick.position.set(0, 9.2, 0); gantry.add(stick);
     const circleGeo = trackD(new THREE.CircleGeometry(0.3, 14));
     for (let i = 0; i < 5; i++) {
       const m = trackD(new THREE.MeshBasicMaterial({ color: 0x1d0f0f }));
       const c = new THREE.Mesh(circleGeo, m);
-      c.position.set((i - 2) * 0.82, 7.1, -0.24);
+      c.position.set((i - 2) * 0.82, 9.55, -0.24);
       c.rotation.y = Math.PI;
       gantry.add(c);
       gantryMats.push(m);
@@ -889,7 +889,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
     for (let i = 0; i < 5; i++) {
       const gm = trackD(new THREE.SpriteMaterial({ map: gt, color: 0xff2222, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
       const sp = new THREE.Sprite(gm);
-      sp.position.set((i - 2) * 0.82, 7.1, -0.45);
+      sp.position.set((i - 2) * 0.82, 9.55, -0.45);
       sp.scale.setScalar(1.5);
       gantry.add(sp); gantryGlows.push(sp);
     }
@@ -918,7 +918,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
     for (let s = 10; s < track.L; s += spacing) {
       for (const side of [-1, 1]) {
         const ss = s + (side > 0 ? spacing * 0.5 : 0);
-        const lat = side * (half + margin);
+        const lat = side * (half + Math.max(margin, 2.8));   // v17: poles clear of the road corridor
         const p = track.pointAt(ss, lat, {});
         if (!isRoadsideClear(p.x, p.z, half + 1.6)) continue;
         spots.push({ x: p.x, z: p.z, yaw: p.yaw, side });
@@ -985,7 +985,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
       last = i;
       const placeI = (i - 8 + n) % n;
       const side = k > 0 ? -1 : 1; // outside of the corner
-      const lat = side * (half + (theme === 'apexgp' ? 5.0 : theme === 'monaco' ? 1.8 : 1.95));
+      const lat = side * (half + Math.max(theme === 'apexgp' ? 5.0 : theme === 'monaco' ? 1.8 : 1.95, 2.75));
       const p = track.at(placeI, lat, {});
       if (!isRoadsideClear(p.x, p.z, half + 1.2)) continue;
       const g = new THREE.Group();
@@ -1105,12 +1105,15 @@ export function buildWorld(scene, track, mode, opts = {}) {
 
     // v9 cherry blossom silhouettes (pink crowns) mixed in with the pines
     {
-      const crownGeo = trackD(new THREE.IcosahedronGeometry(1, 0));
-      const crownMat = trackD(new THREE.MeshLambertMaterial({ color: 0xff9ecb, emissive: 0x3a1226 }));
-      const count = 110;
+      // v17 — FIX (floating purple rocks): proper grounded blossom trees — slender trunk + rounded soft crown seated ON the trunk,
+      // always outside the road corridor (lat >= half + 4.6 m). No more icosahedron "rocks" hovering over the road.
+      const crownGeo = trackD(new THREE.SphereGeometry(1, 10, 8));
+      const crownMat = trackD(new THREE.MeshLambertMaterial({ color: 0x22463a, emissive: 0x08150f, emissiveIntensity: 0.25 }));   // v17: grounded green grove (pink crowns read as purple blobs in the night)
+      const count = 72;
       const inst = new THREE.InstancedMesh(crownGeo, crownMat, count);
-      const trunkGeo = trackD(new THREE.CylinderGeometry(0.14, 0.2, 1, 5));
-      const trunkMat = trackD(new THREE.MeshLambertMaterial({ color: 0x2a1a1a }));
+      const treeH = 2.7;
+      const trunkGeo = trackD(new THREE.CylinderGeometry(0.2, 0.38, treeH, 7));
+      const trunkMat = trackD(new THREE.MeshLambertMaterial({ color: 0x4a3029 }));
       const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
       const dummy = new THREE.Object3D();
       let placed = 0, guard = 0;
@@ -1118,15 +1121,17 @@ export function buildWorld(scene, track, mode, opts = {}) {
         guard++;
         const i = Math.floor(rnd() * track.n);
         const side = rnd() < 0.5 ? -1 : 1;
-        const lat = side * (half + 4.2 + rnd() * 18);
+        const rand = rnd();
+        const lat = side * (half + 4.8 + rand * 14);
         const p = track.at(i, lat, {});
         if (Math.hypot(p.x, p.z) > track.radius + 55) continue;
         const r = track.nearest(p.x, p.z, null);
-        if (Math.abs(r.lat) < half + 3.4) continue;
-        const h = 3.4 + rnd() * 2.6, rad = 2.0 + rnd() * 1.6;
-        dummy.position.set(p.x, h + rad * 0.45, p.z); dummy.scale.set(rad, rad * 0.8, rad); dummy.rotation.set(0, rnd() * 3, 0); dummy.updateMatrix();
+        const rad = 0.95 + rnd() * 0.5;
+        if (Math.abs(r.lat) < half + rad + 3.0) continue;
+        const h = treeH * (0.9 + rnd() * 0.2);
+        dummy.position.set(p.x, h + rad * 0.28, p.z); dummy.scale.set(rad, rad * 0.78, rad); dummy.rotation.set(0, rnd() * 3, 0); dummy.updateMatrix();
         inst.setMatrixAt(placed, dummy.matrix);
-        dummy.position.set(p.x, h * 0.5, p.z); dummy.scale.set(1, h, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+        dummy.position.set(p.x, h * 0.5, p.z); dummy.scale.set(1, h / treeH, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
         trunks.setMatrixAt(placed, dummy.matrix);
         placed++;
       }
@@ -1224,17 +1229,17 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const dz = track.drsZone;
       const dMat = trackD(new THREE.MeshBasicMaterial({ map: trackD(drsTexture()), side: THREE.DoubleSide }));
       const pMat = trackD(new THREE.MeshLambertMaterial({ color: 0x1b1e25 }));
-      const pGeo = trackD(new THREE.BoxGeometry(0.3, 5.6, 0.3));
-      const bGeo = trackD(new THREE.BoxGeometry((half + 1.46) * 2 + 0.5, 0.4, 0.36));
+      const pGeo = trackD(new THREE.BoxGeometry(0.3, 8.0, 0.3));
+      const bGeo = trackD(new THREE.BoxGeometry((half + 2.75) * 2 + 0.5, 0.4, 0.36));
       for (const s of [dz.s0 - 16, dz.s1 + 4]) {
         const pp = track.pointAt(s, 0, {});
         const g = new THREE.Group(); g.position.set(pp.x, 0, pp.z); g.rotation.y = pp.yaw;
         for (const sx of [-1, 1]) {
-          const post = new THREE.Mesh(pGeo, pMat); post.position.set(sx * (half + 1.46), 2.8, 0); g.add(post);
+          const post = new THREE.Mesh(pGeo, pMat); post.position.set(sx * (half + 2.75), 4.0, 0); g.add(post);
         }
-        const beam = new THREE.Mesh(bGeo, pMat); beam.position.set(0, 5.45, 0); g.add(beam);
-        const board = new THREE.Mesh(trackD(new THREE.PlaneGeometry(3.4, 1.1)), dMat);
-        board.position.set(0, 4.7, -0.05); board.rotation.y = Math.PI; g.add(board);
+        const beam = new THREE.Mesh(bGeo, pMat); beam.position.set(0, 7.72, 0); g.add(beam);
+        const board = new THREE.Mesh(trackD(new THREE.PlaneGeometry(3.4, 1.0)), dMat);
+        board.position.set(0, 7.06, -0.05); board.rotation.y = Math.PI; g.add(board);
         add(g);
       }
       const cyanMat = trackD(new THREE.MeshBasicMaterial({ color: 0x2ad8ff }));
@@ -1434,9 +1439,9 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const wallM = trackD(new THREE.MeshLambertMaterial({ color: 0x262b36 }));
       const roofM = trackD(new THREE.MeshLambertMaterial({ color: 0x1c2029 }));
       const lampM = trackD(new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
-      const wallG = trackD(new THREE.BoxGeometry(0.9, 5.4, 4.4));
-      const roofG = trackD(new THREE.BoxGeometry((half + 1.7) * 2 + 0.9, 0.7, 4.4));
-      const lampG = trackD(new THREE.BoxGeometry((half + 1.7) * 2 - 1.4, 0.12, 0.7));
+      const wallG = trackD(new THREE.BoxGeometry(0.9, 7.6, 4.4));
+      const roofG = trackD(new THREE.BoxGeometry((half + 2.95) * 2 + 0.9, 0.7, 4.4));
+      const lampG = trackD(new THREE.BoxGeometry((half + 2.95) * 2 - 1.4, 0.12, 0.7));
       const rLamp = trackD(new THREE.BoxGeometry(0.7, 0.12, 1.2));
       const archS = [0.22, 0.42, 0.62, 0.82, 0.94];
       for (const f of archS) {
@@ -1444,10 +1449,10 @@ export function buildWorld(scene, track, mode, opts = {}) {
         const p = track.pointAt(s, 0, {});
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw;
         for (const sx of [-1, 1]) {
-          const w = new THREE.Mesh(wallG, wallM); w.position.set(sx * (half + 1.55), 2.7, 0); g.add(w);
+          const w = new THREE.Mesh(wallG, wallM); w.position.set(sx * (half + 2.95), 3.8, 0); g.add(w);
         }
-        const roof = new THREE.Mesh(roofG, roofM); roof.position.set(0, 5.75, 0); g.add(roof);
-        const lamp = new THREE.Mesh(lampG, lampM); lamp.position.set(0, 5.36, 0); g.add(lamp);
+        const roof = new THREE.Mesh(roofG, roofM); roof.position.set(0, 7.95, 0); g.add(roof);
+        const lamp = new THREE.Mesh(lampG, lampM); lamp.position.set(0, 7.56, 0); g.add(lamp);
         for (const sx of [-1, 1]) {
           const rl = new THREE.Mesh(rLamp, lampM); rl.position.set(sx * (half - 0.6), 0.06, 0); g.add(rl);
         }
@@ -1552,9 +1557,9 @@ export function buildWorld(scene, track, mode, opts = {}) {
 
     // cyan / pink neon gates across the road
     {
-      const postG = trackD(new THREE.BoxGeometry(0.32, 6.4, 0.32));
+      const postG = trackD(new THREE.BoxGeometry(0.32, 7.6, 0.32));
       const postM = trackD(new THREE.MeshLambertMaterial({ color: 0x1b2330 }));
-      const beamA = trackD(new THREE.BoxGeometry((half + 1.6) * 2 + 0.4, 0.22, 0.22));
+      const beamA = trackD(new THREE.BoxGeometry((half + 2.75) * 2 + 0.4, 0.22, 0.22));
       const beamB = beamA.clone();
       const mCy = trackD(new THREE.MeshBasicMaterial({ color: 0x2ad8ff }));
       const mPk = trackD(new THREE.MeshBasicMaterial({ color: 0xff4fd8 }));
@@ -1563,11 +1568,11 @@ export function buildWorld(scene, track, mode, opts = {}) {
         const p = track.pointAt(s, 0, {});
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw;
         for (const sx of [-1, 1]) {
-          const post = new THREE.Mesh(postG, postM); post.position.set(sx * (half + 1.45), 3.2, 0); g.add(post);
-          const strip = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.1, 6.0, 0.36)), k % 2 ? mCy : mPk); strip.position.set(sx * (half + 1.45), 3.2, 0); g.add(strip);
+          const post = new THREE.Mesh(postG, postM); post.position.set(sx * (half + 2.75), 3.8, 0); g.add(post);
+          const strip = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.1, 7.2, 0.36)), k % 2 ? mCy : mPk); strip.position.set(sx * (half + 2.75), 3.8, 0); g.add(strip);
         }
-        const b1 = new THREE.Mesh(k % 2 ? beamA : beamB, k % 2 ? mCy : mPk); b1.position.set(0, 6.35, 0); g.add(b1);
-        const b2 = new THREE.Mesh(k % 2 ? beamB : beamA, k % 2 ? mPk : mCy); b2.position.set(0, 5.95, 0); g.add(b2);
+        const b1 = new THREE.Mesh(k % 2 ? beamA : beamB, k % 2 ? mCy : mPk); b1.position.set(0, 7.68, 0); g.add(b1);
+        const b2 = new THREE.Mesh(k % 2 ? beamB : beamA, k % 2 ? mPk : mCy); b2.position.set(0, 7.28, 0); g.add(b2);
         add(g);
       }
     }
@@ -1583,7 +1588,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const dummy = new THREE.Object3D(); let pl = 0;
       for (let s = 8; s < track.L && pl < N; s += 18) for (const side of [-1, 1]) {
         if (pl >= N) break;
-        const p = track.pointAt(s, side * (half + 1.7), {});
+        const p = track.pointAt(s, side * (half + 2.8), {});
         dummy.position.set(p.x, 0.55, p.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); bI.setMatrixAt(pl, dummy.matrix);
         dummy.position.set(p.x, 1.16, p.z); dummy.updateMatrix(); cI.setMatrixAt(pl, dummy.matrix);
         pl++;
@@ -1848,12 +1853,12 @@ export function buildWorld(scene, track, mode, opts = {}) {
       }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, aniso: 4 }));
       const cliffMat = trackD(new THREE.MeshLambertMaterial({ map: cliffTex, side: THREE.DoubleSide, color: 0x8fa0b8 }));
       // high rock walls on alternating sides — vertical ribbon rising 16m
-      add(verticalRibbon(track, half + 2.3, 0, 16, cliffMat, 14, (i) => (Math.floor(i / 34) % 2) === 0));
-      add(verticalRibbon(track, -half - 2.3, 0, 16, cliffMat, 14, (i) => (Math.floor(i / 34) % 2) === 1));
+      add(verticalRibbon(track, half + 3.1, 0, 16, cliffMat, 14, (i) => (Math.floor(i / 34) % 2) === 0));
+      add(verticalRibbon(track, -half - 3.1, 0, 16, cliffMat, 14, (i) => (Math.floor(i / 34) % 2) === 1));
       // rock cap silhouette tops
       const capMat = trackD(new THREE.MeshLambertMaterial({ color: 0x0d131c }));
-      add(segmentedRibbon(track, -half - 6, -half - 2.2, 16, capMat, 16, (i) => (Math.floor(i / 34) % 2) === 1));
-      add(segmentedRibbon(track, half + 2.2, half + 6, 16, capMat, 16, (i) => (Math.floor(i / 34) % 2) === 0));
+      add(segmentedRibbon(track, -half - 6.4, -half - 3.05, 16, capMat, 16, (i) => (Math.floor(i / 34) % 2) === 1));
+      add(segmentedRibbon(track, half + 3.05, half + 6.4, 16, capMat, 16, (i) => (Math.floor(i / 34) % 2) === 0));
       // giant mountain tunnel portals across the road (2)
       for (const frac of [0.36, 0.72]) {
         const p = track.pointAt(track.L * frac, 0, {});
@@ -1861,21 +1866,21 @@ export function buildWorld(scene, track, mode, opts = {}) {
         const wallM = trackD(new THREE.MeshLambertMaterial({ color: 0x1a212b }));
         for (const sx of [-1, 1]) {
           const w = new THREE.Mesh(trackD(new THREE.BoxGeometry(7.5, 9.6, 3.4)), wallM);
-          w.position.set(sx * (half + 4.2), 4.8, 0); g.add(w);
+          w.position.set(sx * (half + 6.4), 4.8, 0); g.add(w);
         }
-        const top = new THREE.Mesh(trackD(new THREE.BoxGeometry((half + 8) * 2, 2.4, 3.4)), wallM);
-        top.position.set(0, 8.6, 0); g.add(top);
+        const top = new THREE.Mesh(trackD(new THREE.BoxGeometry((half + 10.2) * 2, 2.4, 3.4)), wallM);
+        top.position.set(0, 9.0, 0); g.add(top);
         // inner tunnel shell (dark box tube)
-        const shell = new THREE.Mesh(trackD(new THREE.BoxGeometry(half * 2 + 0.4, 7.2, 26)), trackD(new THREE.MeshLambertMaterial({ color: 0x080b10, side: THREE.BackSide })));
-        shell.position.set(0, 3.6, 0); g.add(shell);
+        const shell = new THREE.Mesh(trackD(new THREE.BoxGeometry(half * 2 + 1.8, 7.7, 26)), trackD(new THREE.MeshLambertMaterial({ color: 0x080b10, side: THREE.BackSide })));
+        shell.position.set(0, 3.85, 0); g.add(shell);
         // glowing amber portal rim + overhead lamps inside
         const em = trackD(new THREE.MeshBasicMaterial({ color: 0xffb648 }));
-        const rim = new THREE.Mesh(trackD(new THREE.BoxGeometry(half * 2 + 0.8, 0.22, 0.22)), em);
-        rim.position.set(0, 7.15, 13.2); g.add(rim);
+        const rim = new THREE.Mesh(trackD(new THREE.BoxGeometry(half * 2 + 2.0, 0.22, 0.22)), em);
+        rim.position.set(0, 7.58, 13.2); g.add(rim);
         const rim2 = rim.clone(); rim2.position.z = -13.2; g.add(rim2);
         for (let k = -2; k <= 2; k++) {
           const lm = new THREE.Mesh(trackD(new THREE.BoxGeometry(half * 1.5, 0.1, 0.5)), em);
-          lm.position.set(0, 7.0, k * 5); g.add(lm);
+          lm.position.set(0, 7.38, k * 5); g.add(lm);
         }
         add(g);
       }
@@ -1897,9 +1902,11 @@ export function buildWorld(scene, track, mode, opts = {}) {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw + (side > 0 ? Math.PI : 0);
         const post = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.5, 11, 0.5)), trackD(new THREE.MeshLambertMaterial({ color: 0x1b212b })));
         post.position.y = 5.5; g.add(post);
-        const bm = trackD(new THREE.MeshBasicMaterial({ map: bbTex[k % bbTex.length], side: THREE.DoubleSide }));
+        const bm = trackD(new THREE.MeshBasicMaterial({ map: bbTex[k % bbTex.length] }));
         const board = new THREE.Mesh(trackD(new THREE.PlaneGeometry(13, 4.9)), bm);
-        board.position.set(0, 11.6, 0); g.add(board);
+        board.position.set(0, 11.6, 0.05); g.add(board);
+        const boardB = new THREE.Mesh(trackD(new THREE.PlaneGeometry(13, 4.9)), bm);
+        boardB.position.set(0, 11.6, -0.05); boardB.rotation.y = Math.PI; g.add(boardB);   // v17: un-mirrored back face (no more 'X3PA')
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexC, color: 0x2ad8ff, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }));
         glow.position.set(0, 11.6, 0); glow.scale.set(22, 9, 1); g.add(glow);
         add(g);
@@ -1921,26 +1928,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
       }
       city.instanceMatrix.needsUpdate = true; city.frustumCulled = false;
       add(city);
-      // extra dense cherry blossom clusters right beside the guard rail
-      const crownGeo = trackD(new THREE.SphereGeometry(1, 7, 6));
-      const crownMat = trackD(new THREE.MeshLambertMaterial({ color: 0xff8fc0, emissive: 0x4a1730, emissiveIntensity: 0.5 }));
-      const trunkMat = trackD(new THREE.MeshLambertMaterial({ color: 0x241a20 }));
-      const trunkGeo = trackD(new THREE.CylinderGeometry(0.12, 0.2, 3.4, 5));
-      const NBl = 42;
-      const bl = new THREE.InstancedMesh(crownGeo, crownMat, NBl), bt = new THREE.InstancedMesh(trunkGeo, trunkMat, NBl);
-      for (let i = 0; i < NBl; i++) {
-        const sPos = (i / NBl) * track.L + cr() * 12;
-        const side = cr() < 0.5 ? 1 : -1;
-        const p = track.pointAt(sPos, side * (half + 2.2 + cr() * 2.6), {});
-        if (!isRoadsideClear(p.x, p.z, half + 1.9)) { dummy.scale.set(0, 0, 0); dummy.position.set(0, -50, 0); } else {
-          const sc = 0.7 + cr() * 0.7;
-          dummy.position.set(p.x, 4.4 + cr() * 1.2, p.z); dummy.rotation.set(0, cr() * 3, 0); dummy.scale.set(sc * 1.5, sc * 1.05, sc * 1.5);
-        }
-        dummy.updateMatrix(); bl.setMatrixAt(i, dummy.matrix);
-        dummy.position.y -= 2.4; dummy.scale.set(1, 1, 1); dummy.updateMatrix(); bt.setMatrixAt(i, dummy.matrix);
-      }
-      bl.instanceMatrix.needsUpdate = true; bt.instanceMatrix.needsUpdate = true; bl.frustumCulled = false; bt.frustumCulled = false;
-      add(bl); add(bt);
+      // v17: removed the floating low-poly cherry-blossom clusters (they read as purple rocks in the night) —
+      // the grounded blossom grove added in the shared touge block replaces them.
       // glowing portal arches at intervals
       for (const frac of [0.18, 0.52, 0.86]) addRoadArch(track.L * frac, half * 2 + 4.5, 7.6, 0x2ad8ff, 0.5);
     }
@@ -2524,10 +2513,10 @@ export function buildWorld(scene, track, mode, opts = {}) {
         const p = track.pointAt(sPos, 0, {});
         const ey = p.y || 0;
         const g = new THREE.Group(); g.position.set(p.x, ey, p.z); g.rotation.y = p.yaw;
-        const W = (half + 1.7) * 2, H = 6.7;
+        const W = (half + 2.9) * 2, H = 7.1;
         for (const sx of [-1, 1]) {
           const pil = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.42, H, 0.42)), frameM);
-          pil.position.set(sx * (half + 1.5), H / 2, 0); g.add(pil);
+          pil.position.set(sx * (half + 2.75), H / 2, 0); g.add(pil);
         }
         const top = new THREE.Mesh(trackD(new THREE.BoxGeometry(W, 0.55, 0.5)), frameM);
         top.position.set(0, H, 0); g.add(top);
@@ -2535,8 +2524,10 @@ export function buildWorld(scene, track, mode, opts = {}) {
         led.position.set(0, H - 0.36, 0); g.add(led);
         const led2 = new THREE.Mesh(trackD(new THREE.BoxGeometry(W - 2.2, 0.10, 0.58)), barMats[(k + 1) % 3]);
         led2.position.set(0, H + 0.32, 0); g.add(led2);
-        const board = new THREE.Mesh(trackD(new THREE.PlaneGeometry(6.4, 1.6)), trackD(new THREE.MeshBasicMaterial({ map: boards[k % boards.length], side: THREE.DoubleSide })));
+        const gbMat = trackD(new THREE.MeshBasicMaterial({ map: boards[k % boards.length] }));
+        const board = new THREE.Mesh(trackD(new THREE.PlaneGeometry(6.4, 1.6)), gbMat);
         board.position.set(0, H + 1.0, -0.16); g.add(board);
+        const boardB = new THREE.Mesh(trackD(new THREE.PlaneGeometry(6.4, 1.6)), gbMat); boardB.position.set(0, H + 1.0, -0.155); boardB.rotation.y = Math.PI; g.add(boardB);   // v17 un-mirrored back
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowCan, color: [cyan, magenta, amber][k % 3], transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
         halo.position.set(0, H - 0.3, 0); halo.scale.set(W * 1.15, 2.4, 1); g.add(halo);
         add(g);
@@ -2571,9 +2562,10 @@ export function buildWorld(scene, track, mode, opts = {}) {
         if (!isRoadsideClear(pp.x, pp.z, half + 3.4)) continue;
         const ey = pp.y || 0;
         const t = signTex[placed % signTex.length];
-        const mat = trackD(new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
+        const mat = trackD(new THREE.MeshBasicMaterial({ map: t }));
         const g = new THREE.Group(); g.position.set(pp.x, ey, pp.z); g.rotation.y = p0.yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
-        const board = new THREE.Mesh(geo, mat); board.position.set(0, 7.4, 0); g.add(board);
+        const board = new THREE.Mesh(geo, mat); board.position.set(0, 7.4, 0.03); g.add(board);
+        const boardB = new THREE.Mesh(geo, mat); boardB.position.set(0, 7.4, -0.03); boardB.rotation.y = Math.PI; g.add(boardB);   // v17: back-to-back plane — 'APEX' never reads mirrored ('X3PA')
         for (const sx of [-1, 1]) {
           const post = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.22, 7.6, 0.22)), postM);
           post.position.set(sx * 1.0, 3.8, 0.02); g.add(post);
@@ -2631,9 +2623,9 @@ export function buildWorld(scene, track, mode, opts = {}) {
     const dummy = new THREE.Object3D(); const col = new THREE.Color();
     const clearAt = (px_, pz_, minLat) => { const rr = track.nearest(px_, pz_, null); return Math.abs(rr.lat) >= minLat; };
     const addTunnel = (sStart, len, opt = {}) => {
-      const h = opt.h || 6.6, step = 8, N = Math.max(1, Math.round(len / step));
+      const h = Math.max(opt.h || 6.6, 7.1), step = 8, N = Math.max(1, Math.round(len / step));
       const wallG = trackD(new THREE.BoxGeometry(0.9, h, step + 0.3));
-      const roofG = trackD(new THREE.BoxGeometry((half + 1.5) * 2 + 1.2, 0.8, step + 0.3));
+      const roofG = trackD(new THREE.BoxGeometry((half + 2.9) * 2 + 1.2, 0.8, step + 0.3));
       const stripG = trackD(new THREE.BoxGeometry(0.14, 0.18, step * 0.76));
       const wallM = trackD(new THREE.MeshLambertMaterial({ color: opt.dark || 0x1b1e26 }));
       const roofM = trackD(new THREE.MeshLambertMaterial({ color: opt.roof || 0x14171e }));
@@ -2647,8 +2639,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
         const y = yAt(s), cy = Math.cos(p.yaw), sy = -Math.sin(p.yaw);
         for (let si = 0; si < 2; si++) {
           const side = si ? 1 : -1;
-          dummy.position.set(p.x + cy * side * (half + 1.5), y + h / 2, p.z + sy * side * (half + 1.5)); dummy.rotation.set(0, p.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); wallI.setMatrixAt(k * 2 + si, dummy.matrix);
-          dummy.position.set(p.x + cy * side * (half + 0.55), y + h - 0.3, p.z + sy * side * (half + 0.55)); dummy.updateMatrix(); stripI.setMatrixAt(k * 2 + si, dummy.matrix);
+          dummy.position.set(p.x + cy * side * (half + 2.9), y + h / 2, p.z + sy * side * (half + 2.9)); dummy.rotation.set(0, p.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); wallI.setMatrixAt(k * 2 + si, dummy.matrix);
+          dummy.position.set(p.x + cy * side * (half + 2.9), y + h - 0.3, p.z + sy * side * (half + 2.9)); dummy.updateMatrix(); stripI.setMatrixAt(k * 2 + si, dummy.matrix);
         }
         dummy.position.set(p.x, y + h + 0.35, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); roofI.setMatrixAt(k, dummy.matrix);
       }
@@ -2660,14 +2652,14 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const colr = opt.color || 0xd8462e; const h = opt.h || 22;
       const steel = trackD(new THREE.MeshLambertMaterial({ color: colr }));
       const towerG = trackD(new THREE.BoxGeometry(0.9, h, 0.9));
-      const beamG = trackD(new THREE.BoxGeometry((half + 2.2) * 2, 0.55, 0.55));
+      const beamG = trackD(new THREE.BoxGeometry((half + 2.9) * 2, 0.55, 0.55));
       const cablePts = [];
       const sEnd = sStart + len;
       for (const ss of [sStart, sEnd]) {
         const p = track.pointAt(ss, 0, {}); const y = yAt(ss);
         for (const side of [-1, 1]) {
           const rx_ = Math.cos(p.yaw), rz_ = -Math.sin(p.yaw);
-          const tw = new THREE.Mesh(towerG, steel); tw.position.set(p.x + rx_ * side * (half + 1.9), y + h / 2, p.z + rz_ * side * (half + 1.9)); add(tw);
+          const tw = new THREE.Mesh(towerG, steel); tw.position.set(p.x + rx_ * side * (half + 2.9), y + h / 2, p.z + rz_ * side * (half + 2.9)); add(tw);
         }
         const bm = new THREE.Mesh(beamG, steel); bm.position.set(p.x, y + h, p.z); bm.rotation.y = p.yaw; add(bm);
       }
@@ -2676,7 +2668,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
           const f = k / 10, s = sStart + len * f; const p = track.pointAt(s, 0, {}); const y = yAt(s);
           const rx_ = Math.cos(p.yaw), rz_ = -Math.sin(p.yaw);
           const sag = Math.sin(f * Math.PI) * 3.8;
-          cablePts.push(p.x + rx_ * side * (half + 1.9), y + h - 1.2 - sag, p.z + rz_ * side * (half + 1.9));
+          cablePts.push(p.x + rx_ * side * (half + 2.9), y + h - 1.2 - sag, p.z + rz_ * side * (half + 2.9));
         }
       }
       const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cablePts, 3));
@@ -2718,7 +2710,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
 
     // ----- per-biome identity -----
     if (biome === 'touge') {
-      addCliffs([0x18251f, 0x1f2b25, 0x111a17], 70, 6, 26, 9, 24);
+      // v17: touge no longer sprouts giant flat-shaded icosahedron 'cliffs' (read as floating purple low-poly rocks on night_touge) —
+      // the ridge is formed by the terrain + pine forest + rock walls instead.
       addTunnel(track.L * 0.58, 72, { dark: 0x171b22, roof: 0x10141a, accent: 0xffb020, h: 6.4 });
       addLandmark(0.34, 1, 13, (g) => {
         box(g, 2.0, 18, 2.0, -4.5, 9, 0, 0xc22e2a); box(g, 2.0, 18, 2.0, 4.5, 9, 0, 0xc22e2a);
@@ -2803,6 +2796,73 @@ export function buildWorld(scene, track, mode, opts = {}) {
     }
   })();
 
+  // ============================================================================
+  // v17 CORNER DIRECTION HOLOGRAM CHEVRON WALLS — translucent glowing cyan >>> chevrons scrolling toward the
+  // turn direction, standing along the OUTSIDE guardrail of every sharp corner (all maps). Merged into 1 draw call.
+  // ============================================================================
+  const chevronAnims = [];
+  (function addCornerHolograms() {
+    const chTex = trackD(canvasTex(512, 128, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+      const layers = [['rgba(42,216,255,0.30)', 28, 36], ['rgba(110,236,255,0.85)', 14, 17], ['rgba(230,252,255,1)', 5, 5]];
+      for (const [col, blur, lw] of layers) {
+        ctx.strokeStyle = col; ctx.shadowColor = '#2ad8ff'; ctx.shadowBlur = blur; ctx.lineWidth = lw;
+        for (let k = 0; k < 4; k++) {
+          const cx = 64 + k * 128;
+          ctx.beginPath(); ctx.moveTo(cx - 34, 20); ctx.lineTo(cx + 36, h / 2); ctx.lineTo(cx - 34, h - 20); ctx.stroke();
+        }
+      }
+      ctx.shadowBlur = 0;
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.22, 'rgba(0,0,0,0.06)'); g.addColorStop(0.78, 'rgba(0,0,0,0.06)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+      ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'source-over';
+    }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, aniso: 4 }));
+    const mat = trackD(new THREE.MeshBasicMaterial({ map: chTex, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    chevronAnims.push(chTex);
+    const n = track.n;
+    const thr = (rawTheme === 'rain' || rawTheme === 'metro') ? 0.0062 : rawTheme === 'nord' ? 0.0075 : 0.011;
+    const runs = []; let cur = null;
+    for (let i = 0; i < n; i++) {
+      const k = track.kappa[i], ak = Math.abs(k);
+      if (ak >= thr) {
+        if (cur && Math.sign(cur.k) === Math.sign(k)) cur.end = i;
+        else { if (cur) runs.push(cur); cur = { start: i, end: i, k }; }
+      } else if (cur && i - cur.end > 6) { runs.push(cur); cur = null; }
+    }
+    if (cur) runs.push(cur);
+    const pos = [], uv = [], idx = []; let v = 0; let corners = 0;
+    const y0 = 0.42, y1 = 2.08, UVL = 4.6;
+    const hasEy = !!track.elevY;
+    for (const run of runs) {
+      if (run.end - run.start < 6) continue;
+      corners++;
+      const side = run.k > 0 ? -1 : 1;         // outside of the corner (k > 0 = left turn -> outside is the right guardrail)
+      const lat = side * (half + 1.98);
+      const a = Math.max(0, run.start - 12), b = Math.min(n - 1, run.end + 2);
+      for (let i = a; i < b; i++) {
+        const i2 = track.sprint ? i + 1 : (i + 1) % n;
+        const e0 = hasEy ? track.elevY[i] : 0, e1 = hasEy ? track.elevY[i2] : 0;
+        const p1 = track.at(i, lat, {}), p2 = track.at(i2, lat, {});
+        pos.push(p1.x, y0 + e0, p1.z, p1.x, y1 + e0, p1.z, p2.x, y0 + e1, p2.z, p2.x, y1 + e1, p2.z);
+        const u0 = (i * DS) / UVL, u1 = ((i + 1) * DS) / UVL;
+        uv.push(u0, 0, u0, 1, u1, 0, u1, 1);
+        idx.push(v, v + 2, v + 3, v, v + 3, v + 1);
+        v += 4;
+      }
+    }
+    if (idx.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = 'cornerHoloChevrons';
+      add(mesh);
+    }
+    window.__chevronDbg = { corners, tris: idx.length / 3, threshold: thr, theme: rawTheme };
+  })();
+
   // ---------------- world API ----------------
   scene.add(group);
   const world = {
@@ -2823,6 +2883,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
     },
     update(dt, elapsed, camPos) {
       if (waterTex) { waterTex.offset.x = (elapsed * 0.004) % 1; waterTex.offset.y = (elapsed * 0.006) % 1; }
+      for (const ct of chevronAnims) ct.offset.x = (-elapsed * 0.9) % 1;   // v17: cyan chevrons scroll toward the turn direction
       if (rainGroup) {
         const pos = rainGroup.pos, n = rainGroup.N;
         const dy = dt * 34, dx = dt * 6;

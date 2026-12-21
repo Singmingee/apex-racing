@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=17';
-import { IS_IOS } from './util.js?v=17';
+import { MODEL_DB } from './modeldb.js?v=18';
+import { IS_IOS } from './util.js?v=18';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -16,6 +16,24 @@ const pins = new Map();       // modelKey -> live clone count (instances sharing
 const lastUsed = new Map();   // modelKey -> counter (LRU order)
 let useTick = 0;
 const MAX_GLTF_CACHE = IS_IOS ? 1 : 2;   // v11 iOS Safari Jetsam guard: strictly ONE source GLB in RAM on iOS/iPadOS, 2 elsewhere
+// v17 — BYTE-LEVEL PREFETCH (fetch + Cache API only, NO GPU decode): neighbours in SHOP / GARAGE stream in ahead of time
+// so switching cars is near-instant without ever holding extra decoded meshes in memory on iOS/iPad.
+const byteCache = new Map();
+const BYTE_CACHE_MAX = 2;
+export function prefetchModelBytes(modelKey) {
+  const def = MODEL_DB[modelKey];
+  if (!def || cache.has(modelKey) || byteCache.has(modelKey)) return;
+  try {
+    const url = 'assets/models/' + def.file + '?v=18';
+    fetch(url, { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
+      if (!b || cache.has(modelKey)) return;
+      byteCache.set(modelKey, b);
+      while (byteCache.size > BYTE_CACHE_MAX) { const k = byteCache.keys().next().value; if (k === modelKey) break; byteCache.delete(k); }
+      try { if (typeof caches !== 'undefined' && caches.open) caches.open('apex-models-v18').then((c) => c.put(new Request(url), new Response(b.slice(0), { headers: { 'Content-Type': 'model/gltf-binary' } }))).catch(() => {}); } catch (e) {}
+    }).catch(() => {});
+  } catch (e) {}
+}
+export function clearByteCache() { byteCache.clear(); }
 let rendererRef = null;
 const stats = { requested: 0, loaded: 0, failed: 0, cacheHits: 0, evicted: 0, bytes: 0, keys: [], maxCache: IS_IOS ? 1 : 2 };
 
@@ -74,16 +92,21 @@ function loadGLTF(modelKey) {
       if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
       progressMap.set(modelKey, cur);
     };
-    loader.load('assets/models/' + def.file, (gltf) => {
-      stats.loaded++;
-      progressMap.set(modelKey, { frac: 1, done: true, failed: false });
-      resolve(gltf);
-    }, onProg, (err) => {
-      stats.failed++;
-      cache.delete(modelKey);
+    const src = 'assets/models/' + def.file + '?v=18';
+    const onLoad = (gltf) => { stats.loaded++; progressMap.set(modelKey, { frac: 1, done: true, failed: false }); resolve(gltf); };
+    const onErr = (err) => {
+      stats.failed++; cache.delete(modelKey);
       progressMap.set(modelKey, { frac: 0, done: true, failed: true });
       reject(err && err.message ? err : new Error('glb load failed: ' + modelKey));
-    });
+    };
+    const pre = byteCache.get(modelKey);
+    if (pre) {
+      byteCache.delete(modelKey);
+      progressMap.set(modelKey, { frac: 0.85, done: false, failed: false });
+      try { loader.parse(pre, 'assets/models/', onLoad, onErr); } catch (e) { onErr(e); }
+    } else {
+      loader.load(src, onLoad, onProg, onErr);
+    }
   });
   cache.set(modelKey, p);
   return p;

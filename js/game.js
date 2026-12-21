@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=17';
-import { buildWorld } from './world.js?v=17';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=17';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=17';
-import { getModelStats, preloadModel, RIG_REPORT, auditCarGeometry } from './models.js?v=17';
-import { RaceAudio } from './audio.js?v=17';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=17';
-import * as garage from './garage.js?v=17';
-import { createShowroom } from './showroom.js?v=17';
-import { BgmPlayer } from './bgm.js?v=17';
-import * as cloud from './cloud.js?v=17';
-import * as mp from './multiplayer.js?v=17';
-import * as admin from './admin.js?v=17';
-import * as mail from './mail.js?v=17';
-import * as career from './career.js?v=17';
-import * as pad from './pad.js?v=17';
-import * as presence from './presence.js?v=17';
-import { buildProps } from './props.js?v=17';
-import { initIconSweep } from './icons.js?v=17';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=18';
+import { buildWorld } from './world.js?v=18';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=18';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=18';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=18';
+import { RaceAudio } from './audio.js?v=18';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=18';
+import * as garage from './garage.js?v=18';
+import { createShowroom } from './showroom.js?v=18';
+import { BgmPlayer } from './bgm.js?v=18';
+import * as cloud from './cloud.js?v=18';
+import * as mp from './multiplayer.js?v=18';
+import * as admin from './admin.js?v=18';
+import * as mail from './mail.js?v=18';
+import * as career from './career.js?v=18';
+import * as pad from './pad.js?v=18';
+import * as presence from './presence.js?v=18';
+import { buildProps } from './props.js?v=18';
+import { initIconSweep } from './icons.js?v=18';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -44,7 +44,7 @@ const MODES = {
     // direct DRIFT mode stays solo (count 0); season stages set their own aiCount
     ai: {
       count: 7, aLat: 28, brake: 19, vmax: 58, accel: 12.5, lineAmount: 0.85, drsMul: 1.0,
-      colors: [0xffb020, 0x22c6e8, 0xa05cff, 0xf2f4f8, 0x3dff9a, 0xff4f8a, 0xffd23a], accents: [0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318],
+      colors: [0xc7ccd3, 0x1c1f26, 0xe8e9ec, 0x18294a, 0x9b1c24, 0x1f4a36, 0x70757b], accents: [0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318],   // v17 realistic paints
       names: ['KAGE', 'RONIN', 'ONYX', 'VEGA', 'ORION', 'KITE', 'NEON'],
     },
   },
@@ -64,7 +64,7 @@ const MODES = {
     },
     ai: {
       count: 7, aLat: 46, brake: 25, vmax: 87, accel: 15.5, lineAmount: 0.85, drsMul: 1.085,
-      colors: [0x1f6fe0, 0xeef1f6, 0x18c37d, 0xd81f2a, 0xff9a1f, 0x8a4fff, 0x17b6c9], accents: [0xffd23a, 0xff2f45, 0x101318, 0xf2f4f8, 0x101318, 0xf2f4f8, 0x101318],
+      colors: [0x18315c, 0xe9ebee, 0x1f4a36, 0x9b1c24, 0x2a2d33, 0xb8bcc2, 0x3c4048], accents: [0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318],   // v17 realistic paints
       names: ['VEGA', 'ORION', 'KITE', 'NOVA', 'APEX', 'RIVET', 'ECHO'],
     },
   },
@@ -84,7 +84,7 @@ const MODES = {
     },
     ai: {
       count: 7, aLat: 35, brake: 22, vmax: 64.5, accel: 13.5, lineAmount: 0.8, drsMul: 1.0,
-      colors: [0x8a4fff, 0xffd23a, 0xff4f8a, 0x2ad8ff, 0x3dff9a, 0xff6a1a, 0xf2f4f8], accents: [0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318],
+      colors: [0x14264a, 0xc3c8cf, 0xb01622, 0x1b4436, 0x22262d, 0xe8eaee, 0x0f1a33], accents: [0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318, 0x101318],   // v17 realistic paints
       names: ['NOVA', 'RIVET', 'ECHO', 'KAGE', 'VOLT', 'LUMEN', 'ONYX'],
     },
   },
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 17; // v16 VELOCITY ZERO — ULTRA SHARP EDITION
+const APP_VERSION = 18; // v17 VELOCITY ZERO — WORLD TOUR / F1 DREAM TEAM / CINEMATIC GARAGE
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -800,7 +800,9 @@ function showToast(big, small, cls, dur) {
 function initGL() {
   const glCanvas = $('gl');
   // v11 iOS/iPadOS Jetsam (OOM) guard: default power profile, no MSAA, capped DPR (set in detectEnv/onResize), single renderer
-  renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !IS_IOS && !IS_LOW_MEM, powerPreference: 'high-performance', alpha: false, stencil: false });   // v16: MSAA on desktop GPUs only — iPhone/iPad rely on the razor-sharp 1.75x DPR instead (Jetsam/OOM safe)
+  renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });   // v17: MSAA ON everywhere (iPad too) — razor-sharp edges; FPS won via fewer draw calls, not blur
+  try { renderer.capabilities.getMaxAnisotropy && (window.__maxAniso = renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
+  try { window.__glAttrs = renderer.getContext().getContextAttributes(); } catch (e) {}
   renderer.setClearColor(0x060810, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // v16 sharpness: filmic tone mapping + calibrated exposure so racing/cars look crisp & punchy (no milky wash)
@@ -891,7 +893,7 @@ function initGL() {
   } catch (e) { showroom = null; }
 }
 
-let maxDpr = 1.5;
+let maxDpr = 2.0;
 let dpr = 1.5;
 // v14 — adaptive performance optimizer + Settings 그래픽: 자동 / 고화질 / 절전(부드럽게)
 const GFX_LABEL = { auto: '자동', high: '고화질', saver: '절전(부드럽게)' };
@@ -911,10 +913,10 @@ function setGfxMode(m, silent) {
 function applyGfxTier() {
   const tier = gfxMode === 'saver' ? 'low' : gfxMode === 'high' ? 'high' : gfxAutoTier;
   gfxTier = tier;
-  // v16 RAZOR-SHARP 3D CANVAS: WebGL now renders at Retina-class DPR like the DOM buttons.
-  // high → 1.75 on iPad/mobile, 2.0 on desktop/laptop · mid → 1.25 · saver(low) → 0.9 (explicit choice / OOM guard).
+  // v17 SMART SHARPNESS vs FPS SPLIT: HOME/SHOP/GARAGE/TUNE/PRE-RACE → DPR up to 2.0 on every device · RACING → 1.6 iPad / 2.0 desktop, ALWAYS MSAA on.
+  const inRaceNow = state.screen === 'race' && R && R.phase !== 'finished';
   const desktop = !(IS_IOS || touchCapable || isPhoneSized() || IS_LOW_MEM);
-  const hiCap = desktop ? 2.0 : 1.75;
+  const hiCap = inRaceNow ? (desktop ? 2.0 : 1.6) : 2.0;
   const cap = tier === 'low' ? 0.9 : tier === 'mid' ? 1.25 : hiCap;
   maxDpr = cap;
   dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
@@ -942,7 +944,7 @@ function detectEnv() {
     }).catch(() => {});
   } catch (e) {}
   const desktopInit = !(IS_IOS || touchCapable || isPhoneSized() || IS_LOW_MEM);
-  maxDpr = desktopInit ? 2.0 : 1.75;   // v16 razor-sharp Retina rendering (saver/OOM tiers still lower via applyGfxTier)
+  maxDpr = 2.0;   // v17: showroom/menus render at full Retina 2.0× (racing 1.6× via applyGfxTier; saver/OOM tiers still lower)
   dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   if (gfxMode === 'saver') gfxTier = 'low';
 }
@@ -1040,17 +1042,19 @@ function buildMode(mode, opts = {}) {
     ];
     let gridDefs;
     if (cfg.carKind === 'f1') {
-      gridDefs = [{ key: 'rm_f1', slots: allIdx }];
+      const s = split3();
+      const keys = lowMem ? ['f1_rb19_lod', 'f1_mcl60_lod'] : ['f1_rb19_lod', 'f1_mcl60_lod', 'f1_sf23_lod'];
+      gridDefs = keys.map((key, k) => ({ key, slots: s[k].slots })).filter((g) => g.slots.length);
     } else if (cfg.carKind === 'drift') {
       const s = split3();
-      const keys = lowMem ? ['toyota_gr_yaris_2021', 'audi_sport_quattro', 'mazda_rx7_fd'] : ['toyota_yaris_wrc', 'audi_sport_quattro', 'toyota_gr_yaris_2021'];
+      const keys = lowMem ? ['lamborghini_revuelto_lod', 'bugatti_bolide_lod', 'audi_sport_quattro_lod'] : ['toyota_yaris_wrc_lod', 'audi_sport_quattro_lod', 'lamborghini_revuelto_lod'];
       gridDefs = keys.map((key, k) => ({ key, slots: s[k].slots })).filter((g) => g.slots.length);
     } else {
       const s = split3();
-      const keys = lowMem ? ['nissan_gtr_r35', 'kia_stinger', 'toyota_gr_yaris_2021'] : ['audi_r8', 'mazda_rx7_fd', 'kia_stinger'];
+      const keys = lowMem ? ['lamborghini_revuelto_lod', 'bugatti_bolide_lod', 'audi_r8_lod'] : ['lamborghini_revuelto_lod', 'bugatti_bolide_lod', 'audi_r8_lod'];
       gridDefs = keys.map((key, k) => ({ key, slots: s[k].slots })).filter((g) => g.slots.length);
     }
-    Promise.all(gridDefs.map((g) => buildRealAIPack(g.key, g.slots.length, cfg.ai.colors, { night, light: lowMem || g.key === 'rm_f1', slots: g.slots })))
+    Promise.all(gridDefs.map((g) => buildRealAIPack(g.key, g.slots.length, cfg.ai.colors, { night, light: lowMem, slots: g.slots })))
       .then((packs) => {
         if (aiLodPack !== placeholder) { for (const p of packs) { try { p.dispose(); } catch (e) {} } return; }
         const comp = makeRealAIGridPack(packs, wantAI);
@@ -1661,6 +1665,7 @@ function launchRace(opts = {}) {
     },
   };
   state.screen = 'race';
+  try { applyGfxTier(); } catch (e) {}
   state.paused = false;
   state.autoPaused = false;
   attractReady = false;
@@ -1995,12 +2000,22 @@ function renderShop(dir = 0) {
   refreshCreditsUI();
   updateShowroomShift();
 }
+function prefetchShopNeighbors() {
+  try {
+    const list = shopDefs(); const n = list.length; if (!n) return;
+    for (const off of [1, -1, 2]) {
+      const c = list[(ui.shopIndex + off + n * 4) % n];
+      if (c && c.modelKey) prefetchModelBytes(c.modelKey);
+    }
+  } catch (e) {}
+}
 function shopStep(d) {
   if ($('shop').classList.contains('hidden')) return;
   const n = shopDefs().length; if (!n) return;
   ui.shopIndex = (ui.shopIndex + d + n) % n;
   if (audio && audio.ui) audio.ui('switch');
   renderShop(d);
+  prefetchShopNeighbors();
 }
 function updateShowroomShift() {
   if (!showroom || !showroom.setViewShift) return;
@@ -2032,6 +2047,7 @@ function openShop(tab, focusCarId) {
   document.body.classList.add('dealer-open');
   if (audio && audio.ui) audio.ui('switch');
   renderShop(0);
+  prefetchShopNeighbors();
 }
 function closeShop() {
   $('shop').classList.add('hidden');
@@ -2198,6 +2214,7 @@ function renderGarage(dir = 0) {
   }
   const tuneBtn = $('garageTune'); if (tuneBtn) { tuneBtn.disabled = false; tuneBtn.title = ''; }
   if (showroom) showroom.setCar(garage.getAppearance(def.id), dir ? { animate: true, dir } : {});
+  try { const gl = garageList(); const n = gl.length; const gi = Math.max(0, gl.findIndex((c) => c.id === def.id)); for (const off of [1, -1, 2]) { const c = gl[(gi + off + n * 4) % n]; if (c && c.modelKey) prefetchModelBytes(c.modelKey); } } catch (e) {}
   refreshCreditsUI();
   updateShowroomShift();
 }
@@ -2545,6 +2562,7 @@ garage.subscribe(() => {
 function setupAttractScreen(screen) {
   { const cd = document.getElementById('camDip'); if (cd) cd.style.opacity = '0'; }
   state.screen = screen === 'home' ? 'home' : 'title';
+  try { applyGfxTier(); } catch (e) {}
   state.paused = false;
   state.autoPaused = false;
   R = null;
@@ -3332,15 +3350,17 @@ function updateAI(race, dt) {
       }
     }
     targetLat = clamp(targetLat, -maxLat, maxLat);
-    ai.lat = damp(ai.lat, targetLat, rampSeek ? 2.8 : 1.8, dt);
+    // v17 smooth AI: small dead-band on the lateral target stops micro left/right twitching while following splines / drafting
+    if (Math.abs(targetLat - ai.lat) > 0.10 || rampSeek) ai.lat = damp(ai.lat, targetLat, rampSeek ? 2.8 : 1.8, dt);
     const pt = tr.pointAt(ai.s, ai.lat, tmpP);
     ai.x = pt.x; ai.z = pt.z; ai.yaw = pt.yaw; ai.idx = idx;
     // v16 — exponential render-pose damping: rivals glide smoothly along the spline (no per-frame snapping/jitter)
     if (ai.rx == null) { ai.rx = ai.x; ai.rz = ai.z; ai.ryaw = ai.yaw; ai.ry = 0; ai.rpitch = 0; }
-    { const sm = 1 - Math.exp(-18 * Math.min(0.05, Math.max(0.001, dt)));
+    { const dtc = Math.min(0.05, Math.max(0.001, dt)); const sm = 1 - Math.exp(-14 * dtc);
       ai.rx += (ai.x - ai.rx) * sm; ai.rz += (ai.z - ai.rz) * sm;
       let dy = ai.yaw - ai.ryaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-      ai.ryaw += dy * sm; }
+      ai.ryaw += dy * (1 - Math.exp(-15 * dtc));
+      ai.rpitch = damp(ai.rpitch || 0, ai.pitch || 0, 12, dtc); }
 
     // v14.2 — AI ramp physics: follow wedge height, launch at the ramp lip, fly with real y arc & landing sparks
     if (racing && !ai.finished) {
@@ -3387,7 +3407,7 @@ function updateAI(race, dt) {
       ai.ry = ryA;
       const rxA = ai.rx == null ? ai.x : ai.rx, rzA = ai.rz == null ? ai.z : ai.rz, ryawA = ai.ryaw == null ? ai.yaw : ai.ryaw;
       car.group.position.set(rxA, ryA + revShake, rzA);
-      car.group.rotation.set(ai.pitch || 0, ryawA, ai.barrelRoll > 0 ? (ai.rollAnim || 0) * Math.PI * 2 : 0);
+      car.group.rotation.set(ai.rpitch || 0, ryawA, ai.barrelRoll > 0 ? (ai.rollAnim || 0) * Math.PI * 2 : 0);
       if (car.setHead) car.setHead(true);
       car.setSteer(-clamp(tr.kappa[aheadIdx] * 22, -1, 1));
       car.updateWheels(dt, ai.speed);
@@ -3887,15 +3907,20 @@ function updateTutorialCoins(race, dt) {
 }
 function updateTutorialHUD(race) {
   const el = $('tutorialHud'); if (!el) return;
-  if (!race || !race.tutorial) { el.classList.add('hidden'); return; }
+  // v17: hide the tutorial banner immediately once the race finishes (it sat on top of the TUTORIAL CLEAR logo)
+  if (!race || !race.tutorial || race.phase === 'finished') { el.classList.add('hidden'); el._tutSig = ''; return; }
   el.classList.remove('hidden');
   const tut = race.tut || { coins: 0, coinCr: 0, flags: {}, step: 0 };
   const f = tut.flags || {};
   let step = 0;
   for (const st of TUT_STEPS) { if (f[st.key]) step++; else break; }
   tut.step = Math.min(step, TUT_STEPS.length);
+  // v17: DOM is only mutated when the tutorial step / coins / flags actually change (stable height, no icon flicker)
+  const sig = `${tut.step}|${tut.coins}|${tut.coinCr}|${f.steer ? 1 : 0}${f.drift ? 1 : 0}${f.boost ? 1 : 0}${f.jump ? 1 : 0}`;
+  if (el._tutSig === sig) return;
+  el._tutSig = sig;
   const cur = TUT_STEPS[tut.step];
-  const stepEl = $('tutStep'); if (stepEl) stepEl.innerHTML = cur ? `<span class="tut-ico">${cur.icon}</span><b>${escHtml(cur.txt)}</b>` : `<span class="tut-ico">🏁</span><b>결승선까지 질주! 금화를 모아 최대 10,000 CR 획득!</b>`;
+  const stepEl = $('tutStep'); if (stepEl) stepEl.innerHTML = cur ? `<span class="tut-ico">${cur.icon}</span><b>${escHtml(cur.txt)}</b>` : `<span class="tut-ico">FIN</span><b>결승선까지 질주! 금화를 모아 최대 10,000 CR 획득!</b>`;
   const coinEl = $('tutCoin'); if (coinEl) coinEl.innerHTML = `<em>🪙 ${tut.coins}/${TUT_COIN_N}</em><b>+${garage.formatCR(tut.coinCr)} CR</b> <small>/ 10,000</small>`;
   const dots = $('tutDots');
   if (dots) dots.innerHTML = TUT_STEPS.map((st, i) => `<span class="tut-dot ${f[st.key] ? 'done' : ''} ${i === tut.step ? 'now' : ''}" title="${escHtml(st.txt)}">${f[st.key] ? '✓' : st.icon}</span>`).join('');
@@ -3949,6 +3974,8 @@ function finishRace(race) {
   updateElimDangerHud(false);
   document.body.classList.remove('elim-alert');
   race.phase = 'finished';
+  try { applyGfxTier(); } catch (e) {}
+  try { updateTutorialHUD(race); } catch (e) {}
   p.finished = true;
   p.finishTime = race.raceTime;
   setStartLightsDom(0, false, false);
@@ -4948,15 +4975,16 @@ function updateCinematic(race, dt) {
 
 // v16 — CINEMA DIP-TO-BLACK FINISH CINEMATIC: 8 varied hero shots (shuffled per race, hold ~3.6–4.3 s with tiny drift,
 // 0.28s fade-to-black → clean cut → 0.32s fade-in). car-local: offF forward, offR right, h = metres.
+// v17 — FINISH CAMERA PULL-BACK ×~1.40 (user: 마무리 애니메이션이 너무 가까워서 수정): full winning car + road/skyline breathing room in every cut
 const FINISH_SHOTS = [
-  { name: 'overhead', dur: 4.2, fn: (e) => ({ offF: 0.15, offR: 0.15, h: 8.6, lookF: 0.0, lookR: 0, lookH: 0.22, fov: 41, roll: 0 }) },
-  { name: 'low-rear-3q', dur: 4.0, fn: (e) => ({ offF: -5.3 + e * 0.5, offR: 2.15 - e * 0.25, h: 0.56 + 0.05 * Math.sin(e * Math.PI), lookF: 0.35, lookR: 0, lookH: 0.58, fov: 34, roll: -0.012 }) },
-  { name: 'front-wheel-macro', dur: 3.8, fn: (e) => { const a = -0.55 + e * 0.65; return { offF: 1.85 + Math.cos(a) * 0.35, offR: 1.55 + Math.sin(a) * 0.35, h: 0.43 + 0.03 * Math.sin(e * Math.PI), lookF: 1.32, lookR: 0.78, lookH: 0.34, fov: 35, roll: -0.02 }; } },
-  { name: 'low-front-3q-push', dur: 4.3, fn: (e) => ({ offF: 5.5 - e * 1.5, offR: 2.5 - e * 0.8, h: 0.86 - e * 0.16, lookF: 0.15, lookR: 0.05, lookH: 0.56, fov: 36, roll: 0.01 }) },
-  { name: 'side-profile', dur: 4.0, fn: (e) => ({ offF: 0.3 - e * 0.6, offR: 4.4 - e * 0.4, h: 1.05, lookF: 0.2, lookR: 0, lookH: 0.58, fov: 30, roll: 0 }) },
-  { name: 'grille-headlight', dur: 3.6, fn: (e) => ({ offF: 3.5 - e * 0.35, offR: 0.95 - e * 0.3, h: 0.64, lookF: 2.0, lookR: 0.28, lookH: 0.56, fov: 32, roll: 0.012 }) },
-  { name: 'rear-wheel-exhaust', dur: 3.8, fn: (e) => ({ offF: -2.05 - e * 0.3, offR: 1.55, h: 0.43 + 0.03 * Math.sin(e * Math.PI), lookF: -1.4, lookR: 0.72, lookH: 0.36, fov: 35, roll: 0.02 }) },
-  { name: 'high-rear-quarter', dur: 4.2, fn: (e) => ({ offF: -5.0 - e * 1.6, offR: 3.0 + e * 0.5, h: 3.0 + e * 0.7, lookF: 0.1, lookR: 0, lookH: 0.55, fov: 34, roll: 0 }) },
+  { name: 'overhead', dur: 4.2, fn: (e) => ({ offF: 0.22, offR: 0.22, h: 11.8, lookF: 0.0, lookR: 0, lookH: 0.16, fov: 41, roll: 0 }) },
+  { name: 'low-rear-3q', dur: 4.0, fn: (e) => ({ offF: -7.4 + e * 0.7, offR: 3.05 - e * 0.35, h: 0.80 + 0.07 * Math.sin(e * Math.PI), lookF: 0.15, lookR: 0, lookH: 0.58, fov: 34, roll: -0.012 }) },
+  { name: 'front-wheel-3q', dur: 3.8, fn: (e) => { const a = -0.55 + e * 0.65; return { offF: 3.5 + Math.cos(a) * 0.6, offR: 2.95 + Math.sin(a) * 0.6, h: 0.88 + 0.05 * Math.sin(e * Math.PI), lookF: 0.75, lookR: 0.3, lookH: 0.46, fov: 35, roll: -0.02 }; } },
+  { name: 'low-front-3q-push', dur: 4.3, fn: (e) => ({ offF: 7.8 - e * 2.1, offR: 3.55 - e * 1.1, h: 1.22 - e * 0.22, lookF: 0.1, lookR: 0.05, lookH: 0.56, fov: 36, roll: 0.01 }) },
+  { name: 'side-profile', dur: 4.0, fn: (e) => ({ offF: 0.4 - e * 0.85, offR: 6.2 - e * 0.55, h: 1.45, lookF: 0.15, lookR: 0, lookH: 0.58, fov: 30, roll: 0 }) },
+  { name: 'front-3q-grille', dur: 3.6, fn: (e) => ({ offF: 4.95 - e * 0.5, offR: 1.55 - e * 0.42, h: 0.92, lookF: 1.6, lookR: 0.2, lookH: 0.56, fov: 32, roll: 0.012 }) },
+  { name: 'rear-wheel-exhaust', dur: 3.8, fn: (e) => ({ offF: -3.9 - e * 0.5, offR: 2.85, h: 0.82 + 0.05 * Math.sin(e * Math.PI), lookF: -0.95, lookR: 0.45, lookH: 0.45, fov: 35, roll: 0.02 }) },
+  { name: 'high-rear-quarter', dur: 4.2, fn: (e) => ({ offF: -7.1 - e * 2.2, offR: 4.25 + e * 0.7, h: 4.2 + e * 1.0, lookF: 0.1, lookR: 0, lookH: 0.55, fov: 34, roll: 0 }) },
 ];
 let lastFinishOrder = null;
 function makeFinishOrder() {
@@ -4998,7 +5026,7 @@ function updateCineCamera(race, dt) {
   const e = k * 0.55 + (k * k * (3 - 2 * k)) * 0.45;   // gentle drift — never a whip pan
   const shape = FINISH_SHOTS[cut].fn(e, k);
   // dip-to-black opacity (0.32s in · 0.28s out) — clean hides the cut
-  finishDip(document.getElementById('camDip'), Math.max(u < 0.32 ? 1 - u / 0.32 : 0, (cutDur - u) < 0.28 ? 1 - (cutDur - u) / 0.28 : 0));
+  finishDip(document.getElementById('camDip'), Math.max(u < 0.35 ? 1 - u / 0.35 : 0, (cutDur - u) < 0.35 ? 1 - (cutDur - u) / 0.35 : 0));
   const trackY = (tr.hasElev && tr.elevAt) ? tr.elevAt(p.s) : 0;
   const carY = trackY + (p.y || 0);
   const carLat = p.lat || 0;
@@ -5049,22 +5077,40 @@ function updateCineCamera(race, dt) {
 // ---------------------------------------------------------------------------
 // v15 — lightweight shared-geometry remote car: one merged real-GLB InstancedMesh pack per peer
 // (3 draw calls instead of ~60, shared textures/geometry → zero VRAM spikes on iPads in 4-player rooms).
+// v17 — INVISIBLE-RIVAL FIX: model keys are validated against MODEL_DB (old/deleted cars fall back to the starter),
+// and if the GLB pack fails or is still streaming a clean lightweight procedural car is mounted so a peer is NEVER invisible.
 function makeRemotePackCar(look) {
   const color = look.color ?? 0x555b66;
   const kind = look.kind || 'coupe';
   const g = new THREE.Group();
-  let pack = null, dead = false;
+  let pack = null, dead = false, fb = null, lastC = null;
+  const fbOpts = () => ({ color, accent: look.accent ?? 0x111318, wheelColor: look.wheelColor ?? 0xd6dce6, spoiler: 'none', wheelStyle: '10spoke', exhaust: 'twin', neon: 0, decal: null, tier: look.tier || 0, bodyKit: 'stock', carId: look.carId || null, night: true });
   const proxy = {
     kind, tier: look.tier || 0, isGLB: true, isRemotePack: true, modelKey: look.modelKey, group: g, wheels: [], ready: false,
     bodyMat: { color: { getHex: () => color, setHex() {} }, __hex: color },
     setSteer() {}, updateWheels() {}, setBoost() {}, setDRS() {}, setBrake() {}, setReverse() {}, setHead() {},
-    setCarState(c) { if (pack) { pack.setCar(0, c); pack.finish(); } },
-    dispose() { dead = true; if (pack) { try { pack.dispose(); } catch (e) {} pack = null; } try { scene.remove(g); } catch (e) {} },
+    setCarState(c) {
+      lastC = c;
+      if (pack) { pack.setCar(0, c); pack.finish(); return; }
+      if (fb) { fb.group.visible = true; fb.group.position.set(c.x, c.y || 0, c.z); fb.group.rotation.set(0, c.yaw || 0, 0); }
+    },
+    dispose() { dead = true; if (pack) { try { pack.dispose(); } catch (e) {} } pack = null; if (fb) { try { fb.dispose && fb.dispose(); } catch (e) {} } fb = null; try { scene.remove(g); } catch (e) {} },
   };
-  buildRealAIPack(look.modelKey, 1, [color], { night: null, slots: [0] }).then((p) => {
+  const addFallback = () => {
+    if (dead || pack || fb) return;
+    try {
+      fb = buildCar(kind, fbOpts());
+      fb.group.visible = true; g.add(fb.group);
+      if (lastC) { fb.group.position.set(lastC.x, lastC.y || 0, lastC.z); fb.group.rotation.set(0, lastC.yaw || 0, 0); }
+      proxy.fallback = true; proxy.ready = true;
+    } catch (e) {}
+  };
+  buildRealAIPack(look.modelKey, 1, [color], { night: true, slots: [0] }).then((p) => {
     if (dead || !R || !R.remotes || !R.remotes.some((r) => r.car === proxy)) { try { p.dispose(); } catch (e) {} return; }
+    if (fb) { try { g.remove(fb.group); fb.dispose && fb.dispose(); } catch (e) {} fb = null; }
     pack = p; g.add(p.group); proxy.ready = true;
-  }).catch(() => {});
+    if (lastC) { pack.setCar(0, lastC); pack.finish(); }
+  }).catch(() => addFallback());
   return proxy;
 }
 
@@ -5085,7 +5131,14 @@ function startMultiRace(room) {
     if (pl.pid === mp.getPid()) continue;
     const lk = pl.look || {};
     const kind = lk.kind || (mode === 'f1' ? 'f1' : mode === 'drift' ? 'drift' : 'coupe');
-    const buildLook = lk.modelKey ? { ...lk, kind } : (garage.getCarDef(pl.carId) ? { ...garage.getAppearance(pl.carId), kind } : null);
+    let buildLook = lk.modelKey ? { ...lk, kind } : (garage.getCarDef(pl.carId) ? { ...garage.getAppearance(pl.carId), kind } : null);
+    // v17 — stale/deleted car ids from old app versions resolve safely to the starter car (never an invisible rival)
+    const modelOk = (k) => !!(k && typeof MODEL_DB !== 'undefined' && MODEL_DB[k]);
+    if (!buildLook || !modelOk(buildLook.modelKey)) {
+      const stDef = garage.getCarDef(garage.STARTER_ID);
+      if (stDef) buildLook = { ...garage.getAppearance(stDef.id), kind };
+    }
+    if (buildLook && buildLook.modelKey && MODEL_DB[buildLook.modelKey + '_lod']) buildLook = { ...buildLook, modelKey: buildLook.modelKey + '_lod' };
     const car = (buildLook && buildLook.modelKey && !(IS_IOS || IS_LOW_MEM) ) ? makeRemotePackCar(buildLook)
       : (buildLook ? buildAnyCar(buildLook)
       : buildCar(kind, {
@@ -5110,6 +5163,7 @@ function startMultiRace(room) {
     multi: { code: room.code, pid: mp.getPid(), startAt: room.startAt, raceId: room.raceId, room, players, myIdx, liveAcc: 0, pubCount: 0 },
   };
   state.screen = 'race';
+  try { applyGfxTier(); } catch (e) {}
   state.paused = false; state.autoPaused = false;
   attractReady = false; demo = null;
   for (const id of ['home', 'settings', 'title', 'pause', 'results', 'multi', 'account']) { const el = $(id); if (el) el.classList.add('hidden'); }
@@ -5129,6 +5183,7 @@ function updateMulti(race, dt) {
   const p = race.player, L = race.track.L, totalLaps = race.totalLaps;
   const now = performance.now();
   const RENDER_DELAY_MS = 110;   // v14 snapshot interpolation buffer (~110ms) + velocity dead reckoning
+  const _remNr = {};
   for (const rem of race.remotes || []) {
     if (!rem.inited) { rem.inited = true; rem.x = rem.tx; rem.z = rem.tz; rem.yaw = rem.tyaw; }
     let ix = null, iz = null, iyaw = null, isp = rem.speed || 0, ist = rem.snapSteer || 0, ib = false, ibr = false;
@@ -5179,9 +5234,17 @@ function updateMulti(race, dt) {
       rem.speed = isp; rem.snapSteer = ist; rem.boost = ib; rem.drift = ibr;
     }
     const car = rem.car;
-    car.group.position.set(rem.x, 0, rem.z);
+    // v17: stay grounded on elevated decks (SKYLINE EXPRESS / Nord / rolling maps) — sample road elevation at the peer's position
+    let ry = rem.ry || 0;
+    if (race.track.elevAt && race.track.hasElev) {
+      const nr = race.track.nearest(rem.x, rem.z, rem._ei == null ? null : rem._ei, 40, _remNr);
+      rem._ei = nr.idx;
+      const ty = race.track.elevAt(nr.s);
+      ry = damp(ry, ty, 12, dt); rem.ry = ry;
+    }
+    car.group.position.set(rem.x, ry, rem.z);
     car.group.rotation.y = rem.yaw;
-    if (car.isRemotePack) car.setCarState({ x: rem.x, y: 0, z: rem.z, yaw: rem.yaw, visible: true, t: now / 1000 });
+    if (car.isRemotePack) car.setCarState({ x: rem.x, y: ry, z: rem.z, yaw: rem.yaw, visible: true, t: now / 1000 });
     else { car.setSteer(rem.snapSteer || 0); car.updateWheels(dt, rem.speed || 0); car.setBoost(!!rem.boost); car.setDRS(!!rem.boost && race.cfg.key === 'f1'); car.setBrake(false); }
   }
   if (race.phase === 'race' || race.phase === 'countdown') {
@@ -6761,14 +6824,7 @@ function bindUI() {
   });
   bindClick('preRaceGo', () => { unlockAudio(); confirmPreRace(); });
   // v14 purchase reveal cinematic buttons
-  bindClick('rvDrive', () => {
-    unlockAudio(); const d = revealState.def; const tut = revealState.tutorial;
-    closePurchaseReveal(false);
-    if (d) {
-      const cfg = MODES[d.cat];
-      launchRace({ mode: d.cat, mapId: DEFAULT_MAP[d.cat], laps: d.cat === 'f1' ? 2 : 2, aiCount: 7, rule: 'classic', carDef: d, tutorial: tut ? false : undefined });
-    }
-  });
+  // v17: rvDrive (바로 타기) button removed — 계속 둘러보기 (#rvBrowse) is the single reveal action
   bindClick('rvBrowse', () => {
     unlockAudio(); const tut = revealState.tutorial; const from = revealState.from;
     if (tut) {
@@ -6953,6 +7009,13 @@ function boot() {
 
   // debug/verification hook
   window.__apex = {
+    gfxInfo() {
+      try {
+        const gl = renderer && renderer.getContext ? renderer.getContext() : null;
+        const attrs = (gl && gl.getContextAttributes ? gl.getContextAttributes() : null) || window.__glAttrs || {};
+        return { dpr: +dpr.toFixed(3), maxDpr, tier: gfxTier, gfxMode, cssW: window.innerWidth, cssH: window.innerHeight, canvasW: renderer.domElement.width, canvasH: renderer.domElement.height, devicePixelRatio: window.devicePixelRatio, antialias: !!attrs.antialias, anisotropy: window.__maxAniso || 1, screen: state.screen, phase: R ? R.phase : null, raceScreen: state.screen === 'race' };
+      } catch (e) { return { error: String(e) }; }
+    },
     getState() {
       if (state.screen === 'race' && R) {
         const p = R.player;

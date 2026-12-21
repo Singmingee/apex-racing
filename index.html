@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=17" />
+<link rel="stylesheet" href="css/style.css?v=18" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -134,7 +134,7 @@
 
     <div class="hud-br">
       <div class="drift-badge" id="driftBadge">
-        <div class="db-top"><span>RALLY</span><b id="driftMult">x1</b></div>
+        <div class="db-top"><span>DRIFT</span><b id="driftMult">x1</b></div>
         <div class="db-score" id="driftScore">0</div>
       </div>
       <div class="banked">TOTAL <b id="bankedVal">0</b></div>
@@ -469,6 +469,19 @@
       <h2 class="panel-title">조작 버튼 커스텀</h2>
       <div class="tc-stage" id="tcStage">
         <div class="tc-mock-bg" aria-hidden="true"></div>
+        <!-- v17: real in-game HUD ghost preview behind the draggable controls (speedometer · minimap · DRIFT x1 · top bar · boost gauge) -->
+        <div class="tc-ghost" aria-hidden="true">
+          <div class="tc-g-top"><span class="tc-g-chip"><i></i>RALLY · NIGHT TOUGE</span><span class="tc-g-pos"><b>2</b><em>/ 8</em></span><span class="tc-g-lap">LAP 1 / 3</span></div>
+          <div class="tc-g-time">0:24.81</div>
+          <div class="tc-g-map"><i class="tc-g-road"></i><b class="tc-g-dot"></b></div>
+          <div class="tc-g-combo"><span>DRIFT</span><b>x3</b></div>
+          <div class="tc-g-score">1,240</div>
+          <div class="tc-g-speed">
+            <div class="tc-g-dial"><i></i></div>
+            <div class="tc-g-num"><b>216</b><em>KM/H</em></div>
+            <div class="tc-g-boost"><i></i></div>
+          </div>
+        </div>
         <button type="button" class="tc-h tc-steer" data-k="left" aria-label="왼쪽">◀</button>
         <button type="button" class="tc-h tc-steer" data-k="right" aria-label="오른쪽">▶</button>
         <button type="button" class="tc-h tc-brake" data-k="brake">BRAKE</button>
@@ -484,7 +497,7 @@
           <button class="btn" id="tcClose" type="button">닫기</button>
         </div>
       </div>
-      <p class="tc-hint">버튼을 드래그해 원하는 위치로 옮기세요 · 크기 0.7×–1.4× · 설정은 이 기기에 저장됩니다</p>
+      <p class="tc-hint">뒤에 보이는 실제 인게임 HUD(속도계·미니맵·DRIFT x1·부스트 게이지)와 겹치지 않게 드래그하세요 · 크기 0.7×–1.4× · 설정은 이 기기에 저장됩니다</p>
     </div>
   </div>
 
@@ -1012,8 +1025,8 @@
     <div class="rv-actions">
       <p class="rv-hint" id="rvHint"></p>
       <div class="rv-btns">
-        <button class="btn primary rv-btn" id="rvDrive" type="button">바로 타기 ▶</button>
-        <button class="btn rv-btn" id="rvBrowse" type="button">계속 둘러보기</button>
+        <!-- v17: single clean continue button — "바로 타기" removed per user request -->
+        <button class="btn primary rv-btn" id="rvBrowse" type="button">계속 둘러보기</button>
       </div>
     </div>
   </div>
@@ -1031,6 +1044,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=17"></script>
+<script type="module" src="js/game.js?v=18"></script>
 </body>
 </html>

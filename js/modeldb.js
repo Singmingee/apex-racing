@@ -12,16 +12,6 @@ export const MODEL_DB = {
     paint: ['paint_primary'], accent: ['paint_accent'], rim: ['rim_alloy'], head: ['light_003'], tail: ['light_002'],
     credit: { title: 'LC-LMDH Endurance Prototype', author: 'kilianhoffmann13', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
-  tr_f1_2026: {
-    file: 'tr_f1_2026.glb', len: 5.39, tris: 177190, yaw: 0, eng: 'f1',
-    paint: ['EXT_PAINT_PRIMARY'], accent: ['EXT_PAINT_ACCENT'], rim: ['EXT_RIM'], head: ['EXT_clearled_security'], tail: ['indicator_lights'],
-    credit: { title: 'LC26 Prototype (F1 2026 concept)', author: 'Qvist Designs · steering wheel DeX', source: 'qvistdesigns.framer.website', license: 'CC BY 4.0' },
-  },
-  tr_f1_2025: {
-    file: 'tr_f1_2025.glb', len: 5.46, tris: 195995, yaw: 0, eng: 'f1',
-    paint: ['EXT_PAINT_PRIMARY'], accent: ['EXT_PAINT_ACCENT'], rim: ['EXT_RIM'], head: ['EXT_clearled_security'], tail: ['indicator_lights'],
-    credit: { title: 'LC25 Prototype (F1 2025 MCL39)', author: 'shunqi · steering wheel DeX', source: 'sketchfab.com (via TRAMAC)', license: 'CC BY 4.0' },
-  },
   tr_vxr12: {
     file: 'tr_vxr12.glb', len: 4.60, tris: 159952, yaw: 0, eng: 'v12',
     paint: ['paint'], accent: ['caliper'], rim: ['rim_paint'], head: [], tail: [],
@@ -31,11 +21,6 @@ export const MODEL_DB = {
     file: 'tr_egt.glb', len: 4.68, tris: 125676, yaw: 0, eng: 'ev',
     paint: ['paint_body', 'paint'], accent: ['caliper'], rim: ['rim_paint'], head: ['light_front'], tail: ['light_rear'],
     credit: { title: 'E-GT Electric Grand Tourer', author: 'tevy.dev', source: 'tevy.dev/models/electric-gt', license: 'CC0 1.0' },
-  },
-  tr_v8_69: {
-    file: 'tr_v8_69.glb', len: 4.90, tris: 54908, yaw: 0, eng: 'v8cross',
-    paint: ['paint_body', 'paint'], accent: ['stripe_body'], rim: ['rim_paint'], head: ['light_front_body'], tail: ['light_rear_body'],
-    credit: { title: "V8 '69 Muscle Car", author: 'tevy.dev', source: 'tevy.dev/models/muscle-car', license: 'CC0 1.0' },
   },
   // ---------------- v11 additions: real-world GT3 / JDM / US / KR-friendly roster ----------------
   tr_bmw_gt3: {
@@ -101,11 +86,6 @@ export const MODEL_DB = {
     credit: { title: 'Porsche Macan', author: 'Chen931222 / dream-car-garage', source: 'github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
   },
   // ---------------- RM-RAIN-MASTER (F1 2022, CC BY 4.0) ----------------
-  rm_f1: {
-    file: 'rm_f1.glb', len: 4.46, tris: 48966, yaw: 0, eng: 'f1',
-    paint: ['side_body', 'front_body', 'Rear_wing'], accent: ['middle'], rim: ['rim'], head: [], tail: [],
-    credit: { title: 'F1 2022 car', author: 'Blender458', source: 'sketchfab.com/Blender458', license: 'CC BY 4.0' },
-  },
 
   // ---------------- v13 rescued high-poly real-world cars (decimated to 37k~177k tris, textures <=640px) ----------------
   dg_w202: {
@@ -159,86 +139,139 @@ export const MODEL_DB = {
 
   // ---------------- v16 — 16 new real CC BY 4.0 cars (baked & wheel-rigged, nose +Z) ----------------
   koenigsegg_jesko: {
-    file: 'koenigsegg_jesko.glb', len: 4.61, tris: 30652, yaw: 0, eng: 'v8cross',
+    file: 'koenigsegg_jesko.glb', len: 4.61, tris: 31297, yaw: 0, eng: 'v8cross',
     paint: ['Material.002'], accent: ['chassis_pivot_carpaint_custom_A__0'], rim: ['Material.001'], head: [], tail: [],
     credit: { title: 'Koenigsegg Jesko', author: 'JUSTGAME', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   pagani_huayra: {
-    file: 'pagani_huayra.glb', len: 4.60, tris: 28632, yaw: 0, eng: 'v12',
+    file: 'pagani_huayra.glb', len: 4.60, tris: 31765, yaw: 0, eng: 'v12',
     paint: ['BODY'], accent: ['CARBON'], rim: ['material'], head: ['LIGHTS_POD'], tail: ['LIGHTS_GLASS'],
     credit: { title: 'Pagani Huayra (improved)', author: 'WolfGames36 / VuckyZ', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   huayra_r_evo: {
-    file: 'pagani_huayra_r_evo.glb', len: 4.79, tris: 110745, yaw: 0, eng: 'v12',
+    file: 'pagani_huayra_r_evo.glb', len: 4.79, tris: 301826, yaw: 0, eng: 'v12',
     paint: ['pagPagani_HuayraREvo_2024PaintA_Material1'], accent: ['pagPagani_HuayraREvo_2024Coloured_Material1'], rim: [], head: ['pagPagani_HuayraREvo_2024LightA_Material1'], tail: ['light_glass'],
     credit: { title: '2025 Pagani Huayra R Evo Roadster', author: 'SeatedSofa12345', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   huracan_sto: {
-    file: 'lamborghini_huracan_sto.glb', len: 4.52, tris: 110454, yaw: 0, eng: 'v10',
+    file: 'lamborghini_huracan_sto.glb', len: 4.52, tris: 246055, yaw: 0, eng: 'v10',
     paint: ['mat_carrozzeria'], accent: ['mat_carbonio'], rim: [], head: ['mat_fanali_light'], tail: ['mat_fanali_light'],
     credit: { title: 'Lamborghini Huracan STO 2020', author: 'Raakesh.Madan', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   nissan_gtr_r35: {
     file: 'nissan_gtr_r35.glb', len: 4.65, tris: 16867, yaw: 0, eng: 'v6tt',
-    paint: ['Meshpart5Mtl'], accent: ['Meshpart4Mtl'], rim: [], head: ['L5Mtl'], tail: ['L3Mtl', 'L4Mtl'],
+    paint: ['Meshpart5Mtl'], accent: ['Meshpart4Mtl'], rim: [], head: [], tail: [],
     credit: { title: '2009 Nissan GT-R R35', author: 'Mona x Supercars', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   hyundai_ioniq_5_n: {
-    file: 'hyundai_ioniq_5_n.glb', len: 4.71, tris: 112007, yaw: 0, eng: 'ev',
+    file: 'hyundai_ioniq_5_n.glb', len: 4.71, tris: 295430, yaw: 0, eng: 'ev',
     paint: ['hHyundai_Ioniq5NRewardRecycled_2023Paint_Material1'], accent: ['red_paint'], rim: [], head: ['hHyundai_Ioniq5NRewardRecycled_2023LightA_Material1'], tail: ['red_glass'],
     credit: { title: '2024 Hyundai Ioniq 5 N', author: '007 / tangwang920', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   kia_stinger: {
-    file: 'kia_stinger.glb', len: 4.83, tris: 99444, yaw: 0, eng: 'v6tt',
+    file: 'kia_stinger.glb', len: 4.83, tris: 262269, yaw: 0, eng: 'v6tt',
     paint: ['BODY'], accent: ['black_gloss'], rim: ['material', 'rim_blur'], head: ['flight_daylight', 'light_glass'], tail: ['tlight_glass_red', 'tlight_tex_bulk', 'tglass_line'],
     credit: { title: 'Kia Stinger (2018)', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   kia_ev6_gt_line: {
-    file: 'kia_ev6_gt_line.glb', len: 4.68, tris: 88776, yaw: 0, eng: 'ev',
-    paint: ['ev6_paint'], accent: ['ev6_trim'], rim: ['wheel_alloy'], head: [], tail: ['ev6_tail'],
+    file: 'kia_ev6_gt_line.glb', len: 4.68, tris: 367988, yaw: 0, eng: 'ev',
+    paint: ['ev6_paint'], accent: ['ev6_trim'], rim: ['wheel_rim'], head: ['ev6_light'], tail: ['ev6_tail'],
     credit: { title: '2022 Kia EV6 GT-Line', author: 'Nazh Design', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   hyundai_n_vision_74: {
-    file: 'hyundai_n_vision_74.glb', len: 4.79, tris: 136951, yaw: 0, eng: 'ev',
+    file: 'hyundai_n_vision_74.glb', len: 4.79, tris: 832566, yaw: 0, eng: 'ev',
     paint: ['Car_Paint'], accent: ['Carbon_Fiber_04'], rim: [], head: ['material'], tail: ['Red_LED'],
     credit: { title: '2023 Hyundai N Vision 74', author: 'Vishnushankar Sajan', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   aston_vantage_gt3: {
-    file: 'aston_vantage_gt3.glb', len: 4.46, tris: 110228, yaw: 0, eng: 'v12',
+    file: 'aston_vantage_gt3.glb', len: 4.46, tris: 413759, yaw: 0, eng: 'v12',
     paint: [], accent: ['mat_211'], rim: [], head: ['AR3DMat_PBR_Light_Cool_White'], tail: ['Glowing_red'],
     credit: { title: 'Aston Martin V12 Vantage GT3', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   mclaren_720s_gt3: {
-    file: 'mclaren_720s_gt3.glb', len: 4.53, tris: 111841, yaw: 0, eng: 'v8cross',
+    file: 'mclaren_720s_gt3.glb', len: 4.53, tris: 407194, yaw: 0, eng: 'v8cross',
     paint: ['Body'], accent: ['Chassis'], rim: ['Wheel'], head: [], tail: [],
     credit: { title: 'McLaren 720S GT3 (Inception)', author: 'toddeppe / MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   audi_r8: {
-    file: 'audi_r8.glb', len: 4.43, tris: 108087, yaw: 0, eng: 'v10',
+    file: 'audi_r8.glb', len: 4.43, tris: 447204, yaw: 0, eng: 'v10',
     paint: ['body'], accent: ['secondary', 'carbon_fiber'], rim: [], head: ['white_lights'], tail: ['red_lights'],
     credit: { title: 'Audi R8', author: 'wallon', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   mazda_rx7_fd: {
-    file: 'mazda_rx7_fd.glb', len: 4.29, tris: 108245, yaw: 0, eng: 'rotary',
+    file: 'mazda_rx7_fd.glb', len: 4.29, tris: 650294, yaw: 0, eng: 'rotary',
     paint: ['carpaint'], accent: ['black'], rim: ['chrome'], head: ['chrome'], tail: ['redglass'],
     credit: { title: '1999 Mazda RX-7 FD', author: 'Res1n', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   toyota_yaris_wrc: {
-    file: 'toyota_yaris_wrc.glb', len: 4.20, tris: 107019, yaw: 0, eng: 'tti6',
+    file: 'toyota_yaris_wrc.glb', len: 4.20, tris: 231372, yaw: 0, eng: 'tti6',
     paint: ['yaris_rally1_23_external_car_paint'], accent: ['yaris_rally1_23_mat_carbon'], rim: [], head: [], tail: [],
     credit: { title: 'Toyota GR Yaris Rally WRC', author: 'vecarz (www.vecarz.com)', source: 'vecarz.com', license: 'CC BY 4.0' },
   },
   audi_sport_quattro: {
-    file: 'audi_sport_quattro.glb', len: 4.22, tris: 79494, yaw: 0, eng: 'tti6',
+    file: 'audi_sport_quattro.glb', len: 4.22, tris: 79976, yaw: 0, eng: 'tti6',
     paint: ['AudiMAT_Audi_S1_Red_Base1'], accent: ['AudiMAT_Details_EXT1'], rim: ['llanta'], head: ['AudiMAT_Lights1'], tail: ['AudiMAT_Lights1'],
     credit: { title: '1984 Audi Sport Quattro', author: '007 / tangwang920', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   toyota_gr_yaris_2021: {
-    file: 'toyota_gr_yaris_2021.glb', len: 3.99, tris: 153432, yaw: 0, eng: 'tti6',
+    file: 'toyota_gr_yaris_2021.glb', len: 3.99, tris: 431232, yaw: 0, eng: 'tti6',
     paint: ['YarisToyota_GRYarisRewardRecycled_2021Paint_Material1'], accent: ['YarisToyota_GRYarisRewardRecycled_2021Carbon1_Material1', 'YarisToyota_GRYarisRewardRecycled_2021Coloured_Material1'], rim: [], head: ['YarisToyota_GRYarisRewardRecycled_2021LightA_Material1'], tail: ['red_glass3'],
     credit: { title: '2021 Toyota GR Yaris', author: '007 / tangwang920', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
+  // ---------------- v17 — 9 new real CC BY 4.0 cars (clean Draco bake, zero decimation) + F1 DREAM TEAM ----------------
+  hyundai_elantra_n: {
+    file: 'hyundai_elantra_n.glb', len: 4.68, tris: 258192, yaw: 0, eng: 'tti6',
+    paint: ['paint'], accent: [], rim: [], head: ['headlight'], tail: ['taillight'],
+    credit: { title: '2024 Hyundai Elantra N', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  hyundai_veloster_n: {
+    file: 'hyundai_veloster_n.glb', len: 4.24, tris: 406135, yaw: 0, eng: 'tti6',
+    paint: ['paint'], accent: [], rim: ['rim'], head: ['headlight'], tail: [],
+    credit: { title: '2022 Hyundai Veloster N', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  porsche_gt3_rs: {
+    file: 'porsche_gt3_rs.glb', len: 4.57, tris: 329710, yaw: 0, eng: 'flat6',
+    paint: ['paint'], accent: ['caliper'], rim: ['rim'], head: ['headlight'], tail: ['taillight', 'taillight2'],
+    credit: { title: 'Porsche 911 GT3 RS (992)', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  lamborghini_revuelto: {
+    file: 'lamborghini_revuelto.glb', len: 4.95, tris: 83902, yaw: 0, eng: 'v12',
+    paint: ['paint'], accent: ['caliper'], rim: ['rim'], head: ['Headlight', 'headlight'], tail: ['taillight'],
+    credit: { title: 'Lamborghini Revuelto', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  bugatti_bolide: {
+    file: 'bugatti_bolide.glb', len: 4.76, tris: 100213, yaw: 0, eng: 'v8cross', flipU: false,
+    paint: ['paint'], accent: ['coloured'], rim: [], head: [], tail: ['taillight'],
+    credit: { title: 'Bugatti Bolide', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  ferrari_sf90_stradale: {
+    file: 'ferrari_sf90_stradale.glb', len: 4.75, tris: 771706, yaw: 0, eng: 'v8cross',
+    paint: ['paint'], accent: [], rim: ['wheel_rim'], head: ['headlight'], tail: ['taillight'],
+    credit: { title: 'Ferrari SF90 Stradale', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  f1_sf23: {
+    livery: 'livery', file: 'f1_ferrari_sf23.glb', len: 5.40, tris: 713064, yaw: 0, eng: 'f1',
+    paint: [], accent: [], rim: [], head: [], tail: [],
+    credit: { title: 'Scuderia Ferrari F1 SF23 2023', author: 'Redgrund', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  f1_rb19: {
+    livery: 'livery', file: 'f1_redbull_rb19.glb', len: 5.40, tris: 674992, yaw: 0, eng: 'f1',
+    paint: [], accent: [], rim: [], head: [], tail: [],
+    credit: { title: 'Oracle Red Bull Racing F1 RB19 2023', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  f1_mcl60: {
+    livery: 'livery', file: 'f1_mclaren_mcl60.glb', len: 5.40, tris: 741712, yaw: 0, eng: 'f1',
+    paint: [], accent: [], rim: [], head: [], tail: [],
+    credit: { title: 'McLaren MCL60 F1 2023', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
 };
+
+// v17 — lightweight AI-rival LOD variants (Draco, ~48–110k tris) used ONLY for AI packs & remote multiplayer peers
+const LOD_KEYS = [['f1_sf23',114216],['f1_rb19',99004],['f1_mcl60',98295],['audi_r8',78981],['mazda_rx7_fd',92944],['kia_stinger',130889],['toyota_gr_yaris_2021',150767],['toyota_yaris_wrc',112560],['audi_sport_quattro',48386],['lamborghini_revuelto',53277],['bugatti_bolide',75345],['lamborghini_huracan_sto',124179],['aston_vantage_gt3',192463],['mclaren_720s_gt3',166820]];
+for (const [k, tris] of LOD_KEYS) {
+  const b = MODEL_DB[k]; if (!b) continue;
+  MODEL_DB[k + '_lod'] = Object.assign({}, b, { file: 'lod/' + k + '_lod.glb', tris, paint: b.livery ? [] : ['lod_paint'], accent: [], rim: b.livery ? [] : ['lod_rim'], head: [], tail: [] });
+}
 
 // merge capability defaults: performance tuning is always available; exterior only when the model supports it cleanly
 for (const id of Object.keys(MODEL_DB)) {

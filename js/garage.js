@@ -1,7 +1,7 @@
 // VELOCITY ZERO — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
-import { clamp } from './util.js?v=17';
-import { MODEL_DB } from './modeldb.js?v=17';
+import { clamp } from './util.js?v=18';
+import { MODEL_DB } from './modeldb.js?v=18';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 5;
@@ -247,16 +247,6 @@ export const CARS = [
   // v10.1 — curated real .glb line-up (21 vehicles after quality audit), CLASS D -> S with strict PR bands.
   // ids/modelKeys unchanged so existing saves & cloud data keep working.
   {
-    id: 'rm_f1', cat: 'f1', cls: 'D', modelKey: 'rm_f1', name: 'VZ F1 2022', brand: 'VZ', model: 'F1 2022', price: 15000, tier: 0, bodyKit: 'stock',
-    tagline: '스칼렛 레드 · 입문 오픈휠 그랑프리', stats: { topSpeed: 53, accel: 52, grip: 57, boost: 52 }, accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
-  },
-  {
-    id: 'tr_v8_69', cat: 'street', cls: 'C', modelKey: 'tr_v8_69', name: "VZ V8 '69 MUSCLE", brand: 'VZ', model: "V8 '69 MUSCLE", price: 56000, tier: 1, bodyKit: 'stock',
-    tagline: '크림슨 · 69년식 V8 머슬카', stats: { topSpeed: 64, accel: 63, grip: 68, boost: 64 }, accent: 0xf2f4f8, decal: null,
-    defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
-  {
     id: 'camaro_19', cat: 'street', cls: 'C', modelKey: 'camaro_19', name: 'CHEVROLET CAMARO SS 2019', brand: 'CHEVROLET', model: 'CAMARO SS', price: 84000, tier: 1, bodyKit: 'stock',
     tagline: '섀도우 그레이 · 6.2L V8 아메리칸 머슬', stats: { topSpeed: 66, accel: 64, grip: 66, boost: 64 }, accent: 0x111318, decal: null,
     defaults: { body: 'black', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
@@ -297,11 +287,6 @@ export const CARS = [
     defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_f1_2026', cat: 'f1', cls: 'S', modelKey: 'tr_f1_2026', name: 'VZ F1 2026 CONCEPT', brand: 'VZ', model: 'F1 2026 CONCEPT', price: 2000000, tier: 3, bodyKit: 'stock',
-    tagline: '스카이 블루 · 2026 F1 컨셉 프로토타입', stats: { topSpeed: 110, accel: 109, grip: 115, boost: 110 }, accent: 0xf9d300, decal: null,
-    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
-  },
-  {
     id: 'fr_laf', cat: 'street', cls: 'S', modelKey: 'ferrari_laferrari', name: 'FERRARI LAFERRARI', brand: 'FERRARI', model: 'LAFERRARI', price: 1650000, tier: 3, bodyKit: 'stock',
     tagline: '로쏘 코르사 · V12 하이브리드 하이퍼카 아이콘', stats: { topSpeed: 100, accel: 99, grip: 97, boost: 99 }, accent: 0x16181f, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
@@ -312,14 +297,9 @@ export const CARS = [
     tagline: '트랙 머신 · GT3 에보 레이스카', stats: { topSpeed: 95, accel: 94, grip: 100, boost: 94 }, accent: 0xf2f4f8, decal: null,
     defaults: { body: 'white', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
-  {
-    id: 'tr_f1_2025', cat: 'f1', cls: 'A', modelKey: 'tr_f1_2025', name: 'VZ F1 2025 PROTOTYPE', brand: 'VZ', model: 'F1 2025', price: 860000, tier: 3, bodyKit: 'stock',
-    tagline: '파파야 · 2025 오픈휠 프로토타입', stats: { topSpeed: 97, accel: 96, grip: 101, boost: 96 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
-  },
   // ---------------- v13 additions (9 rescued real-world cars: everyday / JDM / classic / SUV / muscle / GT3 / hypercar) ----------------
   {
-    id: 'dg_mazda3', cat: 'street', cls: 'D', modelKey: 'dg_mazda3', name: 'MAZDA 3 HATCHBACK', brand: 'MAZDA', model: 'MAZDA 3', price: 18000, tier: 1, bodyKit: 'stock',
+    id: 'dg_mazda3', cat: 'street', cls: 'D', modelKey: 'dg_mazda3', name: 'MAZDA 3 HATCHBACK', brand: 'MAZDA', model: 'MAZDA 3', price: 2000, tier: 1, bodyKit: 'stock',
     tagline: '소울 레드 · 2020 컴팩트 해치백', stats: { topSpeed: 54, accel: 52, grip: 58, boost: 54 }, accent: 0x14161b, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
@@ -445,6 +425,52 @@ export const CARS = [
     id: 'toyota_gr_yaris_2021', cat: 'drift', cls: 'D', modelKey: 'toyota_gr_yaris_2021', name: 'TOYOTA GR YARIS 2021', brand: 'TOYOTA', model: 'GR YARIS 2021', price: 19800, tier: 1, bodyKit: 'stock',
     tagline: '플래티넘 화이트 · 3기통 터보 GR-FOUR (입문 스타터)', stats: { topSpeed: 69, accel: 68, grip: 73, boost: 69 }, accent: 0x14161b, decal: null,
     defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  // ---------------- v17 additions — 9 new real cars (Class C / A / S street + F1 DREAM TEAM) ----------------
+  {
+    id: 'hyundai_elantra_n', cat: 'street', cls: 'C', modelKey: 'hyundai_elantra_n', name: 'HYUNDAI ELANTRA N 2024', brand: 'HYUNDAI', model: 'ELANTRA N', price: 72000, tier: 1, bodyKit: 'stock',
+    tagline: '퍼포먼스 화이트 · 2.0L 터보 N 스포츠 세단', stats: { topSpeed: 67, accel: 67, grip: 72, boost: 68 }, accent: 0xd81f2a, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'hyundai_veloster_n', cat: 'street', cls: 'C', modelKey: 'hyundai_veloster_n', name: 'HYUNDAI VELOSTER N 2022', brand: 'HYUNDAI', model: 'VELOSTER N', price: 58000, tier: 1, bodyKit: 'stock',
+    tagline: '퍼포먼스 블루 · 핫해치 트랙 데이 머신', stats: { topSpeed: 66, accel: 66, grip: 70, boost: 67 }, accent: 0xd81f2a, decal: null,
+    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'porsche_gt3_rs', cat: 'street', cls: 'A', modelKey: 'porsche_gt3_rs', name: 'PORSCHE 911 GT3 RS', brand: 'PORSCHE', model: '911 GT3 RS', price: 795000, tier: 3, bodyKit: 'stock',
+    tagline: '펄 화이트 · 4.0L 플랫-식스 트랙 웨폰', stats: { topSpeed: 96, accel: 95, grip: 101, boost: 96 }, accent: 0xd81f2a, decal: null,
+    defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'lamborghini_revuelto', cat: 'street', cls: 'S', modelKey: 'lamborghini_revuelto', name: 'LAMBORGHINI REVUELTO', brand: 'LAMBORGHINI', model: 'REVUELTO', price: 1950000, tier: 3, bodyKit: 'stock',
+    tagline: '아란치오 · V12 하이브리드 차세대 플래그십', stats: { topSpeed: 105, accel: 106, grip: 104, boost: 106 }, accent: 0xffd23a, decal: null,
+    defaults: { body: 'orange', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'bugatti_bolide', cat: 'street', cls: 'S', modelKey: 'bugatti_bolide', name: 'BUGATTI BOLIDE', brand: 'BUGATTI', model: 'BOLIDE', price: 2100000, tier: 3, bodyKit: 'stock',
+    tagline: '블루 리버리 · 8.0L W16 트랙 전용 하이퍼카', stats: { topSpeed: 108, accel: 110, grip: 110, boost: 110 }, accent: 0x2ad8ff, decal: null,
+    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'ferrari_sf90_stradale', cat: 'street', cls: 'S', modelKey: 'ferrari_sf90_stradale', name: 'FERRARI SF90 STRADALE', brand: 'FERRARI', model: 'SF90 STRADALE', price: 1850000, tier: 3, bodyKit: 'stock',
+    tagline: '로쏘 코르사 · V8 플러그인 하이브리드 1000마력', stats: { topSpeed: 103, accel: 105, grip: 103, boost: 104 }, accent: 0xffd700, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'f1_sf23', cat: 'f1', cls: 'S', modelKey: 'f1_sf23', name: 'SCUDERIA FERRARI SF23 (#55)', brand: 'SCUDERIA FERRARI', model: 'SF23 #55', price: 2000000, tier: 3, bodyKit: 'stock',
+    tagline: '로쏘 코르사 · 2023 F1 그랑프리 머신', stats: { topSpeed: 110, accel: 109, grip: 114, boost: 110 }, accent: 0xffd700, decal: null,
+    defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'f1_rb19', cat: 'f1', cls: 'S', modelKey: 'f1_rb19', name: 'ORACLE RED BULL RB19 (#1)', brand: 'RED BULL RACING', model: 'RB19 #1', price: 2050000, tier: 3, bodyKit: 'stock',
+    tagline: '네이비 리버리 · 2023 F1 챔피언십 우승 머신', stats: { topSpeed: 112, accel: 110, grip: 115, boost: 111 }, accent: 0xffd23a, decal: null,
+    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'f1_mcl60', cat: 'f1', cls: 'S', modelKey: 'f1_mcl60', name: 'McLAREN MCL60 (#4)', brand: 'MCLAREN', model: 'MCL60 #4', price: 1980000, tier: 3, bodyKit: 'stock',
+    tagline: '파파야 · 2023 F1 오렌지 스피드 머신', stats: { topSpeed: 110, accel: 110, grip: 114, boost: 110 }, accent: 0x2ad8ff, decal: null,
+    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
 ];
 
@@ -593,7 +619,7 @@ function sanitize(raw) {
     }
   }
   // v11: tr_gt / v15: rh_duck (broken 2CV geometry) retired — any saved/equipped reference is dropped
-  for (const dead of ['tr_gt', 'rh_duck', 'tr_911gt3', 'zz_quickstep', 'zz_windshift', 'zz_bluehour', 'zz_skipjack', 'cc_wedge', 'cc_rally', 'cc_hypercar', 'cc_endurance', 'tr_296gt3', 'rh_bulldog', 'rh_coupe', 'rh_pony', 'rh_beetle', 'rh_dmc', 'rh_estate', 'rh_mini', 'rh_xke', 'rh_tourer', 'rh_boxer', 'rh_chiron', 'rh_p1']) if (out.owned && out.owned[dead]) delete out.owned[dead];
+  for (const dead of ['tr_v8_69', 'rm_f1', 'tr_f1_2025', 'tr_f1_2026', 'tr_gt', 'rh_duck', 'tr_911gt3', 'zz_quickstep', 'zz_windshift', 'zz_bluehour', 'zz_skipjack', 'cc_wedge', 'cc_rally', 'cc_hypercar', 'cc_endurance', 'tr_296gt3', 'rh_bulldog', 'rh_coupe', 'rh_pony', 'rh_beetle', 'rh_dmc', 'rh_estate', 'rh_mini', 'rh_xke', 'rh_tourer', 'rh_boxer', 'rh_chiron', 'rh_p1']) if (out.owned && out.owned[dead]) delete out.owned[dead];
   if (raw.owned && typeof raw.owned === 'object') {
     for (const def of CARS) {
       const src = raw.owned[def.id];
@@ -1156,6 +1182,7 @@ export const BRAND_MONOGRAMS = {
   LAMBORGHINI: { bg: '#1a1305', fg: '#f5c542', mark: 'L' }, NISSAN: { bg: '#c8102e', fg: '#ffffff', mark: 'N' },
   HYUNDAI: { bg: '#002c5f', fg: '#ffffff', mark: 'H' }, KIA: { bg: '#05141f', fg: '#e8eef5', mark: 'KIA' },
   AUDI: { bg: '#1b1e24', fg: '#e6e9ee', mark: 'A' }, TOYOTA: { bg: '#c8102e', fg: '#ffffff', mark: 'T' },
+  'SCUDERIA FERRARI': { bg: '#d81f2a', fg: '#fff6e8', mark: 'SF' }, 'RED BULL RACING': { bg: '#0a1240', fg: '#ffd23a', mark: 'RB' },
 };
 export function brandBadgeHTML(brand, size = 22) {
   const key = String(brand || 'VZ').toUpperCase();
