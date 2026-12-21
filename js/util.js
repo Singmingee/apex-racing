@@ -51,13 +51,55 @@ export function makeCanvas(w, h, draw) {
 }
 
 // Radial soft sprite texture (white core -> transparent), tint with material color
-export function makeGlowCanvas(size = 128, inner = 'rgba(255,255,255,1)', mid = 'rgba(255,255,255,0.35)') {
-  return makeCanvas(size, size, (ctx, w, h) => {
-    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    g.addColorStop(0, inner);
-    g.addColorStop(0.35, mid);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  });
+export function parseRGBA(s, def) {
+  const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/.exec(String(s || ''));
+  if (!m) return def || [255, 255, 255, 1];
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] == null ? 1 : Number(m[4])];
+}
+// v23 (#bloom speckles) — ANALYTIC soft-glow painter. iPadOS Safari rasterises Canvas2D gradients with per-channel
+// dithering; on dark backgrounds + additive blending that showed up as purple/orange speckle dots around bright sprites
+// (start lights, tail lights, clouds). Computing the falloff per pixel into ImageData leaves zero dither.
+export function paintRadialGlow(ctx, w, h, cx, cy, radius, stops) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const s = stops.slice().sort((a, b) => a[0] - b[0]);
+  const r2 = radius * radius;
+  for (let y = 0; y < h; y++) {
+    const dy = y + 0.5 - cy;
+    for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - cx;
+      const q = (dx * dx + dy * dy) / r2;
+      const i = (y * w + x) * 4;
+      let r = 0, g = 0, b = 0, a = 0;
+      if (q < 1) {
+        const t = Math.sqrt(q);
+        let k = 0;
+        while (k < s.length - 2 && t > s[k + 1][0]) k++;
+        const s0 = s[k], s1 = s[k + 1];
+        const u = Math.min(1, Math.max(0, (t - s0[0]) / Math.max(1e-6, s1[0] - s0[0])));
+        r = s0[1] + (s1[1] - s0[1]) * u; g = s0[2] + (s1[2] - s0[2]) * u; b = s0[3] + (s1[3] - s0[3]) * u; a = s0[4] + (s1[4] - s0[4]) * u;
+      }
+      const al = d[i + 3] / 255;
+      const na = a + al * (1 - a);
+      if (na > 0.0005) {
+        d[i] = Math.round((r * a + d[i] * al * (1 - a)) / na);
+        d[i + 1] = Math.round((g * a + d[i + 1] * al * (1 - a)) / na);
+        d[i + 2] = Math.round((b * a + d[i + 2] * al * (1 - a)) / na);
+        d[i + 3] = Math.round(na * 255);
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+// analytic radial glow canvas: [0] inner → midStop → [1] fully transparent (no Canvas2D gradient = no iOS dither speckle)
+export function makeGlowCanvas(size = 128, inner = 'rgba(255,255,255,1)', mid = 'rgba(255,255,255,0.35)', midStop = 0.35) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const a = parseRGBA(inner, [255, 255, 255, 1]);
+  const b = parseRGBA(mid, [255, 255, 255, 0.35]);
+  paintRadialGlow(ctx, size, size, size / 2, size / 2, size / 2, [
+    [0, a[0], a[1], a[2], a[3]], [midStop, b[0], b[1], b[2], b[3]], [1, b[0], b[1], b[2], 0],
+  ]);
+  return c;
 }

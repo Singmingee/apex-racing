@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=23';
-import { IS_IOS } from './util.js?v=23';
+import { MODEL_DB } from './modeldb.js?v=24';
+import { IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=24';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -24,7 +24,7 @@ export function prefetchModelBytes(modelKey) {
   const def = MODEL_DB[modelKey];
   if (!def || cache.has(modelKey) || byteCache.has(modelKey)) return;
   try {
-    const url = 'assets/models/' + def.file + '?v=23';
+    const url = 'assets/models/' + def.file + '?v=24';
     fetch(url, { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b || cache.has(modelKey)) return;
       byteCache.set(modelKey, b);
@@ -39,18 +39,13 @@ const stats = { requested: 0, loaded: 0, failed: 0, cacheHits: 0, evicted: 0, by
 
 function getShared() {
   if (shared) return shared;
-  const glowCan = document.createElement('canvas'); glowCan.width = glowCan.height = 128;
-  const g = glowCan.getContext('2d');
-  const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.42, 'rgba(255,255,255,0.36)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+  // v23 (#bloom speckles): analytic per-pixel glow/shadow (Canvas2D gradients dither into purple/orange dots on iPad)
+  const glowCan = makeGlowCanvas(128, 'rgba(255,255,255,1)', 'rgba(255,255,255,0.36)', 0.42);
   const glowTex = new THREE.CanvasTexture(glowCan); glowTex.colorSpace = THREE.SRGBColorSpace;
 
   const shCan = document.createElement('canvas'); shCan.width = shCan.height = 128;
   const sg = shCan.getContext('2d');
-  const srg = sg.createRadialGradient(64, 64, 6, 64, 64, 64);
-  srg.addColorStop(0, 'rgba(0,0,0,0.78)'); srg.addColorStop(0.45, 'rgba(0,0,0,0.5)'); srg.addColorStop(1, 'rgba(0,0,0,0)');
-  sg.fillStyle = srg; sg.fillRect(0, 0, 128, 128);
+  paintRadialGlow(sg, 128, 128, 64, 64, 58, [[0, 0, 0, 0, 0.78], [0.5, 0, 0, 0, 0.5], [1, 0, 0, 0, 0]]);
   const shadowTex = new THREE.CanvasTexture(shCan);
 
   const shadowGeo = new THREE.PlaneGeometry(1, 1); shadowGeo.rotateX(-Math.PI / 2);
@@ -92,7 +87,7 @@ function loadGLTF(modelKey) {
       if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
       progressMap.set(modelKey, cur);
     };
-    const src = 'assets/models/' + def.file + '?v=23';
+    const src = 'assets/models/' + def.file + '?v=24';
     const onLoad = (gltf) => { stats.loaded++; progressMap.set(modelKey, { frac: 1, done: true, failed: false }); resolve(gltf); };
     const onErr = (err) => {
       stats.failed++; cache.delete(modelKey);
@@ -643,6 +638,20 @@ export function auditCarGeometry(car) {
       quad: w.quad, isFront: w.isFront, x: lc.x, y: lc.y, z: lc.z, w: ls.x, h: ls.y, d: ls.z,
       minY: local.min.y, maxY: local.max.y, rigDelta: w.rigDelta, spinDelta: dSpin, steerDelta: dSteer,
       nodes: w.spin.children.length,
+      // v23 — per-mesh material dump (tire/sidewall QA): reads back the RUNTIME material state of every mesh in the wheel
+      parts: (() => {
+        const arr = [];
+        w.pivot.traverse((o) => {
+          if (!o.isMesh) return;
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          const b3 = new THREE.Box3().setFromObject(o); const s3 = b3.getSize(new THREE.Vector3());
+          for (const m of ms) {
+            if (!m) continue;
+            arr.push({ n: o.name, mat: m.name || m.type, c: m.color ? m.color.getHexString() : '', me: m.metalness != null ? +m.metalness.toFixed(2) : null, ro: m.roughness != null ? +m.roughness.toFixed(2) : null, op: m.opacity != null ? +m.opacity.toFixed(2) : 1, tr: !!m.transparent, en: m.envMapIntensity != null ? +m.envMapIntensity.toFixed(2) : null, ei: m.emissiveIntensity != null ? +m.emissiveIntensity.toFixed(2) : null, hasMap: !!m.map, w: +s3.x.toFixed(2), h: +s3.y.toFixed(2), dp: +s3.z.toFixed(2), vis: o.visible });
+          }
+        });
+        return arr;
+      })(),
     };
   });
   const halfW = bSize.x / 2, halfL = bSize.z / 2;

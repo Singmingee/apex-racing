@@ -1,8 +1,8 @@
 // SPRINT v15 — full-screen Season / Stage Select with D→S class requirements + class-only events
 // v15: 3 categories × 20 stages (60 stages, D→S ladder + A→B sprints) + 5 CLASS-ONLY events.
-import * as garage from './garage.js?v=23';
-import * as admin from './admin.js?v=23';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=23';
+import * as garage from './garage.js?v=24';
+import * as admin from './admin.js?v=24';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=24';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {
@@ -89,6 +89,15 @@ export const STAGES = [
   // v21 — REAL-GLB ROAD MAPS (cars drive directly on the scanned asphalt of the downloaded CC BY 4.0 scans)
   { id: 'street-27', cat: 'street', idx: 27, cls: 'B', name: 'TOUGE PASS SPRINT', map: 'touge_pass', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.97, reward: R_B, pr: 540, blurb: '실사 스캔 고갯길 그대로 · 헤어핀 3개 · 790m A→B 스프린트' },
   { id: 'drift-27', cat: 'drift', idx: 27, cls: 'B', name: 'TOUGE PASS RALLY', map: 'touge_pass', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.95, reward: R_B, pr: 536, blurb: '실사 스캔 고갯길 다운힐 랠리 스프린트' },
+  // v23 — REAL-GLB GAME TRACKS (downloaded hand-modeled circuit / mountain GLBs: desert, racetrack, city, cherry)
+  { id: 'street-28', cat: 'street', idx: 28, cls: 'A', name: 'DESERT CIRCUIT GP', map: 'desert', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.99, reward: R_A, pr: 618, blurb: '모델링 그대로 달리는 사막 서킷 946m 2랩' },
+  { id: 'street-29', cat: 'street', idx: 29, cls: 'S', name: 'CITY OVERPASS', map: 'city', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 1.02, reward: R_S, pr: 690, blurb: '실제 GLB 도심 도로망 1.89km 2랩 · 고가램프 질주' },
+  { id: 'drift-28', cat: 'drift', idx: 28, cls: 'A', name: 'CHERRY MOUNTAIN', map: 'cherry', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 620, blurb: '벚꽃 산악 도로 1.99km A→B 업힐 스프린트' },
+  { id: 'drift-29', cat: 'drift', idx: 29, cls: 'S', name: 'DESERT RALLY', map: 'desert', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 1.02, reward: R_S, pr: 688, blurb: '사막 서킷 2랩 랠리 배틀 · 선인장·협곡 사이 드리프트' },
+  { id: 'drift-30', cat: 'drift', idx: 30, cls: 'S', name: 'RACEWAY RALLY FINAL', map: 'racetrack', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 1.04, reward: R_S, pr: 700, blurb: '그랑프리 레이스웨이 922m 2랩 랠리 최종전' },
+  { id: 'f1-26', cat: 'f1', idx: 26, cls: 'A', name: 'GRAND PRIX RACEWAY', map: 'racetrack', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 640, blurb: '실제 모델링 그랑프리 서킷 922m 3랩 승부' },
+  { id: 'f1-27', cat: 'f1', idx: 27, cls: 'S', name: 'CITY OVERPASS GP', map: 'city', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 1.03, reward: R_S, pr: 700, blurb: '도심 고가도로 1.89km 2랩 오픈휠 그랑프리' },
+  { id: 'f1-28', cat: 'f1', idx: 28, cls: 'S', name: 'DESERT GRAND FINAL', map: 'desert', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 1.05, reward: R_S, pr: 712, blurb: '사막 서킷 3랩 그랑프리 최종 결승' },
   // STREET
   { id: 'street-13', cat: 'street', idx: 13, cls: 'D', name: 'CITY LIGHTS DUSK', map: 'monaco', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.86, reward: R_D, pr: 345, blurb: '해안 시가지 입문 스트리트' },
   { id: 'street-14', cat: 'street', idx: 14, cls: 'C', name: 'HARBOR SPRINT C', map: 'harbor', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 440, blurb: '항만 A→B 스프린트' },
@@ -296,7 +305,7 @@ export function dailyMapId(kind) {
   let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) % 9973;
   return maps[(h + (kind === 'daily-parts' ? 3 : 0)) % maps.length];
 }
-export const ALL_MAPS = ['touge', 'harbor', 'canyon', 'rain', 'apexgp', 'monaco', 'metro', 'nord', 'touge_pass'];
+export const ALL_MAPS = ['touge', 'harbor', 'canyon', 'rain', 'apexgp', 'monaco', 'metro', 'nord', 'touge_pass', 'desert', 'racetrack', 'city', 'cherry'];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtT = (t) => {

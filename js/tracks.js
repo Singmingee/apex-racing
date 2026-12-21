@@ -4,9 +4,9 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=23';
-import { NORD_DATA } from './norddata.js?v=23';
-import { ROADMAP_DATA } from './roadmaps.js?v=23';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=24';
+import { NORD_DATA } from './norddata.js?v=24';
+import { ROADMAP_DATA } from './roadmaps.js?v=24';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -181,6 +181,28 @@ export const TRACK_DEFS = {
     id: 'coast_cliff', name: 'COAST CLIFF SPRINT', theme: 'coast_cliff',
     roadmap: 'coast_cliff', route: 'full',
     width: 12.8, laps: 1, drs: false, wallMargin: 0.35, sprint: true, ramps: [],
+  },
+  // 13) v23 REAL-GLB GAME TRACKS — centreline + height baked from the road meshes of the downloaded game-track GLBs.
+  //     Cars drive directly on the modelled road surface (no procedural ribbon is drawn over these maps).
+  desert: {
+    id: 'desert', name: 'DESERT CIRCUIT', theme: 'desert',
+    roadmap: 'desert', route: 'full',
+    width: 16.0, laps: 3, drs: false, wallMargin: 0.4, closed: true, ramps: [],
+  },
+  racetrack: {
+    id: 'racetrack', name: 'GRAND PRIX RACEWAY', theme: 'racetrack',
+    roadmap: 'racetrack', route: 'full',
+    width: 16.0, laps: 3, drs: false, wallMargin: 0.35, closed: true, ramps: [],
+  },
+  city: {
+    id: 'city', name: 'CITY OVERPASS', theme: 'city',
+    roadmap: 'city', route: 'full',
+    width: 15.2, laps: 2, drs: false, wallMargin: 0.45, closed: true, ramps: [],
+  },
+  cherry: {
+    id: 'cherry', name: 'CHERRY MOUNTAIN', theme: 'cherry',
+    roadmap: 'cherry', route: 'full',
+    width: 12.4, laps: 1, drs: false, wallMargin: 0.35, sprint: true, ramps: [],
   },
 };
 
@@ -422,20 +444,21 @@ export function buildTrack(def) {
 function buildRoadTrack(def) {
   const RM = ROADMAP_DATA[def.roadmap];
   const route = RM.routes[def.route || 'full'];
+  const closed = !!(def.closed || RM.closed);
   const x = Float32Array.from(route.x), z = Float32Array.from(route.z);
   const elev = Float32Array.from(route.elev);
   const n = x.length;
   const ds = RM.ds || DS;
-  const L = route.L != null ? route.L : (n - 1) * ds;
+  const L = route.L != null ? route.L : (closed ? n : n - 1) * ds;
   const yaw = new Float32Array(n), kappa = new Float32Array(n);
-  const idxOf = (i) => Math.max(0, Math.min(n - 1, i));
+  const idxOf = closed ? (i) => ((i % n) + n) % n : (i) => Math.max(0, Math.min(n - 1, i));
   for (let i = 0; i < n; i++) {
     const a = idxOf(i - 1), b = idxOf(i + 1);
     yaw[i] = Math.atan2(x[b] - x[a], z[b] - z[a]);
   }
   for (let i = 0; i < n; i++) {
     const a = idxOf(i - K_CURV), b = idxOf(i + K_CURV);
-    const span = Math.max(1, b - a) * ds;
+    const span = closed ? 2 * K_CURV * ds : Math.max(1, b - a) * ds;
     kappa[i] = wrapAngle(yaw[b] - yaw[a]) / span;
   }
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, radius = 0;
@@ -452,8 +475,8 @@ function buildRoadTrack(def) {
     straightLen: 120, straightAheadM: 90,
     drsZone: null, ramps: [],
     bounds: { minX, maxX, minZ, maxZ }, radius,
-    sprint: true, vertical: false, glbRoad: true,
-    finishS: route.finishS != null ? route.finishS : L,
+    sprint: !closed, vertical: false, glbRoad: true, glbClosed: closed,
+    finishS: closed ? undefined : (route.finishS != null ? route.finishS : L),
     glb: { url: RM.glb, gx: RM.gx, gy: RM.gy, gz: RM.gz, scale: RM.scale || 1, name: RM.name || def.name },
     rightX: new Float32Array(n), rightZ: new Float32Array(n),
     tanX: new Float32Array(n), tanZ: new Float32Array(n),
@@ -462,7 +485,7 @@ function buildRoadTrack(def) {
     track.rightX[i] = Math.cos(yaw[i]); track.rightZ[i] = -Math.sin(yaw[i]);
     track.tanX[i] = Math.sin(yaw[i]); track.tanZ[i] = Math.cos(yaw[i]);
   }
-  attachTrackApi(track, elev, true);
+  attachTrackApi(track, elev, !closed);
   return track;
 }
 

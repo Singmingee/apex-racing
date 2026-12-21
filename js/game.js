@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=23';
-import { buildWorld } from './world.js?v=23';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=23';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=23';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=23';
-import { RaceAudio } from './audio.js?v=23';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=23';
-import * as garage from './garage.js?v=23';
-import { createShowroom } from './showroom.js?v=23';
-import { BgmPlayer } from './bgm.js?v=23';
-import * as cloud from './cloud.js?v=23';
-import * as mp from './multiplayer.js?v=23';
-import * as admin from './admin.js?v=23';
-import * as mail from './mail.js?v=23';
-import * as career from './career.js?v=23';
-import * as pad from './pad.js?v=23';
-import * as presence from './presence.js?v=23';
-import { buildProps } from './props.js?v=23';
-import { initIconSweep } from './icons.js?v=23';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=24';
+import { buildWorld } from './world.js?v=24';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=24';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=24';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=24';
+import { RaceAudio } from './audio.js?v=24';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=24';
+import * as garage from './garage.js?v=24';
+import { createShowroom } from './showroom.js?v=24';
+import { BgmPlayer } from './bgm.js?v=24';
+import * as cloud from './cloud.js?v=24';
+import * as mp from './multiplayer.js?v=24';
+import * as admin from './admin.js?v=24';
+import * as mail from './mail.js?v=24';
+import * as career from './career.js?v=24';
+import * as pad from './pad.js?v=24';
+import * as presence from './presence.js?v=24';
+import { buildProps } from './props.js?v=24';
+import { initIconSweep } from './icons.js?v=24';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 23; // v22 SPRINT — AI LOD wheels, finish cinematics + A→B finish stage, nitro VFX, CC0 audio layers, showroom/home polish
+const APP_VERSION = 24; // v23 SPRINT — 4 downloaded game-track GLBs (desert/racetrack/city/cherry), procedural map PBR overhaul, iPad glow speckle fix
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -932,11 +932,7 @@ function initGL() {
   fxCanvas = $('fx');
   fxCtx = fxCanvas.getContext('2d');
   // headlight pool shown in bumper view (the car mesh itself is hidden there)
-  const poolCan = makeCanvas(128, 128, (c) => {
-    const g = c.createRadialGradient(64, 64, 2, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,244,214,0.9)'); g.addColorStop(0.45, 'rgba(255,236,190,0.3)'); g.addColorStop(1, 'rgba(255,236,190,0)');
-    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-  });
+  const poolCan = makeGlowCanvas(128, 'rgba(255,244,214,0.9)', 'rgba(255,236,190,0.3)', 0.45);   // v23: analytic (no iOS gradient dither speckle)
   const poolT = new THREE.CanvasTexture(poolCan);
   poolT.colorSpace = THREE.SRGBColorSpace;
   const poolG = new THREE.PlaneGeometry(1, 1); poolG.rotateX(-Math.PI / 2);
@@ -1130,7 +1126,7 @@ function buildMode(mode, opts = {}) {
   world = buildWorld(scene, track, mode, { theme: track.theme, renderer });
   try { propSys = buildProps(scene, track, mode, { onBreak: (item, power) => onPropBreak(item, power) }); } catch (e) { propSys = null; }
   const cfg = MODES[mode];
-  const night = !['apexgp', 'canyon', 'touge_pass', 'coast_cliff'].includes(track.theme);
+  const night = !['apexgp', 'canyon', 'touge_pass', 'coast_cliff', 'desert', 'racetrack', 'city', 'cherry'].includes(track.theme);
   // player car = chosen / equipped garage car (real .glb model, lazily loaded)
   const eqDef = opts.carDef || garage.getEquippedDef(mode) || bestOwnedAny() || garage.getCarDef(garage.STARTER_ID);
   const app = garage.getAppearance(eqDef.id);
@@ -1263,11 +1259,7 @@ let pickupGlowTex = null;
 function buildPickups(track, mode) {
   try {
     if (!pickupGlowTex) {
-      pickupGlowTex = new THREE.CanvasTexture(makeCanvas(64, 64, (c) => {
-        const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-        g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-        c.fillStyle = g; c.fillRect(0, 0, 64, 64);
-      }));
+      pickupGlowTex = new THREE.CanvasTexture(makeGlowCanvas(64, 'rgba(255,255,255,1)', 'rgba(255,255,255,0.5)'));
       pickupGlowTex.colorSpace = THREE.SRGBColorSpace;
     }
     const group = new THREE.Group();
@@ -1441,11 +1433,7 @@ function setCineLights(on) {
 let smokeTex = null;
 function ensureSmokePool() {
   if (smokePool.length) return;
-  smokeTex = new THREE.CanvasTexture(makeCanvas(64, 64, (c) => {
-    const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, 'rgba(235,235,240,0.5)'); g.addColorStop(1, 'rgba(230,230,240,0)');
-    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
-  }));
+  smokeTex = new THREE.CanvasTexture(makeGlowCanvas(64, 'rgba(255,255,255,0.95)', 'rgba(235,235,240,0.5)', 0.5));
   smokeTex.colorSpace = THREE.SRGBColorSpace;
   for (let i = 0; i < 44; i++) {
     const mat = new THREE.SpriteMaterial({ map: smokeTex, color: 0xe8ecf4, transparent: true, opacity: 0, depthWrite: false });
@@ -1486,11 +1474,7 @@ function clearSmoke() { for (const p of smokePool) { p.life = 0; p.sp.visible = 
 function ensureSparkPool() {
   if (sparkPool.length) return;
   if (!smokeTex) {
-    smokeTex = new THREE.CanvasTexture(makeCanvas(64, 64, (c) => {
-      const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
-      g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, 'rgba(235,235,240,0.5)'); g.addColorStop(1, 'rgba(230,230,240,0)');
-      c.fillStyle = g; c.fillRect(0, 0, 64, 64);
-    }));
+    smokeTex = new THREE.CanvasTexture(makeGlowCanvas(64, 'rgba(255,255,255,0.95)', 'rgba(235,235,240,0.5)', 0.5));
     smokeTex.colorSpace = THREE.SRGBColorSpace;
   }
   sparkTex = smokeTex;
@@ -4326,11 +4310,7 @@ function updateKnockout(race, dt) {
 // ---------------------------------------------------------------------------
 function ensureInfectionGlowTex() {
   if (infectionAuraTex) return infectionAuraTex;
-  infectionAuraTex = new THREE.CanvasTexture(makeCanvas(128, 128, (c) => {
-    const g = c.createRadialGradient(64, 64, 2, 64, 64, 64);
-    g.addColorStop(0, 'rgba(150,255,120,0.95)'); g.addColorStop(0.42, 'rgba(60,255,80,0.55)'); g.addColorStop(1, 'rgba(30,200,60,0)');
-    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-  }));
+  infectionAuraTex = new THREE.CanvasTexture(makeGlowCanvas(128, 'rgba(150,255,120,0.95)', 'rgba(60,255,80,0.55)', 0.42));
   infectionAuraTex.colorSpace = THREE.SRGBColorSpace;
   return infectionAuraTex;
 }

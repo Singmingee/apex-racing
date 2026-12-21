@@ -3,9 +3,10 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=23';
-import { getCarEnvMap } from './car.js?v=23';
-import { setModelEnvMap } from './models.js?v=23';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, paintRadialGlow, parseRGBA, mulberry32, mod } from './util.js?v=24';
+import { getCarEnvMap } from './car.js?v=24';
+import { setModelEnvMap } from './models.js?v=24';
+import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 
 const DS = 2.0;
 
@@ -149,6 +150,57 @@ function roadTexture(mode) {
       ctx.fillRect(w * 0.10, 0, 2, h); ctx.fillRect(w * 0.90, 0, 2, h);
     }
   }, { wrapT: THREE.RepeatWrapping, aniso: 8 });
+}
+
+// v23 — procedural tiling PBR normal map for the asphalt: aggregate micro-grain bumps (value-noise height field →
+// Sobel-style gradient normals). Combined with the albedo grain + roughness map the road reads as real tarmac.
+function roadNormalTex(mode) {
+  const W = 256, H = 512;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(W, H); const d = img.data;
+  const rnd = mulberry32(4441 + mode.length * 53);
+  const lattice = new Float32Array(32 * 64);
+  for (let i = 0; i < lattice.length; i++) lattice[i] = rnd();
+  const lat = (x, y) => lattice[(((y % 64) + 64) % 64) * 32 + (((x % 32) + 32) % 32)];
+  const vnoise = (px, py, sc) => {
+    const x = px / sc, y = py / sc; const x0 = Math.floor(x), y0 = Math.floor(y);
+    const fx = x - x0, fy = y - y0; const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = lat(x0, y0), b = lat(x0 + 1, y0), e = lat(x0, y0 + 1), f = lat(x0 + 1, y0 + 1);
+    const top = a + (b - a) * ux, bot = e + (f - e) * ux;
+    return top + (bot - top) * uy;
+  };
+  const hm = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    hm[y * W + x] = vnoise(x, y, 6) * 0.46 + vnoise(x, y, 2.6) * 0.34 + vnoise(x, y, 1.15) * 0.20;
+  }
+  const strength = 3.2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const xl = (x - 1 + W) % W, xr = (x + 1) % W, yu = (y - 1 + H) % H, yd = (y + 1) % H;
+    const dx = (hm[y * W + xr] - hm[y * W + xl]) * strength;
+    const dy = (hm[yd * W + x] - hm[yu * W + x]) * strength;
+    const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+    const i = (y * W + x) * 4;
+    d[i] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+    d[i + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+    d[i + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+    d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+
+// v23 — layered rounded tree canopy (3 stacked soft blobs, ~unit height so it drop-replaces the old cone instancing)
+function layeredCanopyGeo() {
+  const parts = [];
+  for (const [x, y, r, ry] of [[0, -0.20, 0.46, 0.44], [0.03, 0.06, 0.37, 0.38], [-0.02, 0.30, 0.26, 0.29]]) {
+    const g = new THREE.SphereGeometry(r, 6, 4);
+    g.scale(1, ry / r, 1); g.translate(x, y, 0);
+    parts.push(g);
+  }
+  return mergeGeometries(parts);
 }
 
 function checkerTexture() {
@@ -372,24 +424,38 @@ function pitTexture() {
 
 function cloudTexture() {
   const rnd = mulberry32(777);
-  return canvasTex(256, 128, (ctx, w, h) => {
-    ctx.clearRect(0, 0, w, h);
-    for (let i = 0; i < 14; i++) {
-      const x = 40 + rnd() * (w - 80), y = 46 + rnd() * 40, r = 24 + rnd() * 34;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  const puffs = [];
+  for (let i = 0; i < 14; i++) { puffs.push([40 + rnd() * (256 - 80), 46 + rnd() * 40, 24 + rnd() * 34]); }
+  // v23 — analytic gaussian puffs into ImageData (Canvas2D radial gradients got dithered into purple/orange speckles on iPad)
+  const W = 256, H = 128;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(W, H); const d = img.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let a = 0;
+      for (const [px, py, pr] of puffs) {
+        const dx = (x - px) / pr, dy = (y - py) / pr;
+        const q = dx * dx + dy * dy;
+        if (q < 1) { const f = 1 - q; a = a + f * f * 0.85 * (1 - a); }
+      }
+      const i = (y * W + x) * 4;
+      d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = Math.round(Math.min(1, a) * 255);
     }
-  }, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+  return t;
 }
 
 function moonTexture() {
   return canvasTex(128, 128, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
-    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    g.addColorStop(0, 'rgba(240,244,255,1)'); g.addColorStop(0.34, 'rgba(226,234,255,1)');
-    g.addColorStop(0.4, 'rgba(190,210,255,0.4)'); g.addColorStop(0.62, 'rgba(150,180,255,0.12)'); g.addColorStop(1, 'rgba(150,180,255,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // analytic core + halo (no Canvas2D gradient dithering)
+    paintRadialGlow(ctx, w, h, w / 2, h / 2, w / 2, [
+      [0.00, 240, 244, 255, 1], [0.68, 226, 234, 255, 1], [0.80, 190, 210, 255, 0.4], [0.90, 150, 180, 255, 0.12], [1.0, 150, 180, 255, 0],
+    ]);
     ctx.fillStyle = 'rgba(160,178,214,0.5)';
     ctx.beginPath(); ctx.arc(w * 0.42, h * 0.44, 7, 0, 7); ctx.fill();
     ctx.beginPath(); ctx.arc(w * 0.56, h * 0.55, 4, 0, 7); ctx.fill();
@@ -1033,6 +1099,10 @@ const BIOME_SKY = {
   metro:  { top: 0x06132b, mid: 0x2f5484, bot: 0x0b1322, glow: 0xffd9a0, ground: 0x152030 },
   coast:  { top: 0x0c3f86, mid: 0xa9d6f0, bot: 0x35638c, glow: 0xfff0cc, ground: 0x3c5646 },
   coast_rocks: { top: 0x0b4694, mid: 0xc6e2f4, bot: 0x40719a, glow: 0xfff6dc, ground: 0x41584a },
+  desert:    { top: 0x1b64c8, mid: 0xbfe4f8, bot: 0xe4d2a8, glow: 0xfff2cc, ground: 0x9a6c40 },
+  racetrack: { top: 0x1c62c8, mid: 0xcbe8fd, bot: 0xa9c6da, glow: 0xfff6e0, ground: 0x4f7a30 },
+  city:      { top: 0x235fbe, mid: 0xd2e8f6, bot: 0xa8bfd0, glow: 0xfff4dc, ground: 0x55704a },
+  cherry:    { top: 0x4a6fbe, mid: 0xf4dbe8, bot: 0xe6c8d6, glow: 0xffe0ee, ground: 0x8a7480 },
 };
 let _biomePmrem = null;
 const _biomeEnvCache = new Map();
@@ -1090,6 +1160,219 @@ function upgradeWorldMaterials(group, env) {
   });
 }
 
+// ============================================================================
+// v23 — REAL-GLB GAME-TRACK WORLD: the downloaded hand-modeled circuit/sprint GLBs (DESERT CIRCUIT ·
+// GRAND PRIX RACEWAY · CITY OVERPASS · CHERRY MOUNTAIN). The GLB is rendered with its OWN lit PBR
+// materials + sky reflections; every car drives directly on the modelled road surface (no procedural ribbon).
+// ============================================================================
+const GLB_TRACK_CFG = {
+  desert: {
+    top: 0x1b64c8, mid: 0xbfe4f8, bot: 0xe4d2a8, fog: 0xe7d6b2, near: 200, far: 1150, hz: 0xf8e9c8,
+    hemiS: 0xfff2d8, hemiG: 0x9a6c40, hemiI: 1.18, dir: 0xfff1cf, dirI: 1.62, amb: 0x7a6a58, ambI: 0.30,
+    sun: [-0.55, 0.34, 0.72], sunCol: 0xfff4d8, cloudOp: 0.5, ridges: 0,
+    ground: 0xE9D28E, groundY: -0.45, groundSize: 5200, mist: null,
+  },
+  racetrack: {
+    top: 0x1c62c8, mid: 0xcbe8fd, bot: 0xa9c6da, fog: 0xcfe4f2, near: 200, far: 1150, hz: 0xe4eef6,
+    hemiS: 0xeaf5ff, hemiG: 0x557a3c, hemiI: 1.14, dir: 0xfff6e2, dirI: 1.62, amb: 0x6d84a0, ambI: 0.26,
+    sun: [-0.5, 0.36, 0.75], sunCol: 0xfff7e0, cloudOp: 0.55, ridges: 1,
+    ground: 0x649836, groundY: -0.85, groundSize: 5200, mist: null,
+  },
+  city: {
+    top: 0x235fbe, mid: 0xd2e8f6, bot: 0xa8bfd0, fog: 0xd4e6f2, near: 230, far: 1350, hz: 0xe8f0f6,
+    hemiS: 0xeef6ff, hemiG: 0x56704a, hemiI: 1.16, dir: 0xfff4e0, dirI: 1.58, amb: 0x6d8298, ambI: 0.28,
+    sun: [-0.5, 0.38, 0.72], sunCol: 0xfff6e2, cloudOp: 0.5, ridges: 1,
+    ground: 0x869750, groundY: -0.95, groundSize: 5600, mist: null,
+  },
+  cherry: {
+    top: 0x4a6fbe, mid: 0xf4dbe8, bot: 0xe6c8d6, fog: 0xf0dde7, near: 170, far: 1100, hz: 0xfdeef2,
+    hemiS: 0xfff0f4, hemiG: 0x8a7480, hemiI: 1.15, dir: 0xffeedd, dirI: 1.58, amb: 0x8a7a90, ambI: 0.30,
+    sun: [-0.52, 0.30, 0.75], sunCol: 0xfff0e0, cloudOp: 0.6, ridges: 1,
+    ground: null, groundY: 0, groundSize: 0, mist: 0xf6e4ec,
+  },
+};
+function buildGlbTrackWorld(scene, track, mode, opts = {}) {
+  const cfg = GLB_TRACK_CFG[track.theme] || GLB_TRACK_CFG.desert;
+  // per-theme material polish for the GLB's own PBR materials (the desert road ships untextured pure white,
+  // the diorama circuit road is pure black — both are re-tinted to believable sun-lit asphalt)
+  const THEME_MAT_FIX = {
+    desert: (m) => { if (/asphalt/i.test(m.name || '')) { m.color.setHex(0x4a4743); m.roughness = 1.0; m.envMapIntensity = 0.12; } },
+    racetrack: (m) => { if (/^asfalto$/i.test(m.name || '')) { m.color.setHex(0x2f3238); } },
+    city: (m) => { if (/bridgesupport/i.test(m.name || '')) { m.emissiveIntensity = 0.22; } },
+  }[track.theme];
+  const group = new THREE.Group();
+  const ownGeos = [], ownMats = [], ownTexs = [];
+  const own = (o) => { if (o && o.isTexture) ownTexs.push(o); else if (o && o.isMaterial) ownMats.push(o); else if (o) ownGeos.push(o); return o; };
+  scene.fog = new THREE.Fog(cfg.fog, cfg.near, cfg.far);
+  let biomeEnv = null;
+  try {
+    biomeEnv = makeBiomeEnv(opts.renderer, cfg.biome || track.theme);
+    if (biomeEnv) { scene.environment = biomeEnv; try { setModelEnvMap(biomeEnv); } catch (e) {} }
+  } catch (e) {}
+  // ---- sky dome (gradient + horizon haze + soft distant ridgelines, zero hard band cuts) ----
+  const skyMat = own(new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      cTop: { value: new THREE.Color(cfg.top) }, cMid: { value: new THREE.Color(cfg.mid) }, cBot: { value: new THREE.Color(cfg.bot) },
+      cHz: { value: new THREE.Color(cfg.hz) }, cSun: { value: new THREE.Color(cfg.sunCol) },
+      sunDir: { value: new THREE.Vector3(cfg.sun[0], cfg.sun[1], cfg.sun[2]).normalize() }, uRidge: { value: cfg.ridges },
+    },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot; uniform vec3 cHz; uniform vec3 cSun; uniform vec3 sunDir; uniform float uRidge; varying vec3 vP;
+      void main(){
+        vec3 d = normalize(vP); float t = d.y;
+        vec3 c = t > 0.0 ? mix(cMid, cTop, pow(clamp(t,0.0,1.0), 0.44)) : mix(cMid, cBot, clamp(-t*4.5,0.0,1.0));
+        float hz = exp(-abs(t) * 7.5); c = mix(c, cHz, hz * 0.78);
+        if (uRidge > 0.5) {
+          float az = atan(d.x, d.z);
+          float rf = 0.055 + 0.038 * abs(sin(az * 1.5 + 0.35)) + 0.022 * (1.0 - abs(sin(az * 4.0 + 2.1))) + 0.010 * sin(az * 9.0 + 0.7);
+          float rn = 0.030 + 0.032 * abs(sin(az * 2.5 + 1.15)) + 0.016 * (1.0 - abs(sin(az * 6.5 + 0.4)));
+          float mf = (1.0 - smoothstep(rf - 0.004, rf + 0.004, t)) * step(0.0, t);
+          float mn = (1.0 - smoothstep(rn - 0.004, rn + 0.004, t)) * step(0.0, t);
+          c = mix(c, mix(cHz, mix(cMid, cTop, 0.35), 0.55), mf * 0.55);
+          c = mix(c, mix(cHz, mix(cMid, cTop, 0.5), 0.72), mn * 0.62);
+        }
+        float s = max(dot(d, sunDir), 0.0);
+        c += cSun * (pow(s, 14.0) * 0.26 + pow(s, 90.0) * 0.22);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+  const skyRoot = new THREE.Group(); skyRoot.name = 'glbTrackSky'; group.add(skyRoot);
+  const sky = new THREE.Mesh(own(new THREE.SphereGeometry(1250, 24, 12)), skyMat);
+  sky.frustumCulled = false; skyRoot.add(sky);
+  const hemi = new THREE.HemisphereLight(cfg.hemiS, cfg.hemiG, cfg.hemiI); group.add(hemi);
+  const sunL = new THREE.DirectionalLight(cfg.dir, cfg.dirI); sunL.position.set(cfg.sun[0] * 700, cfg.sun[1] * 700, cfg.sun[2] * 700); group.add(sunL);
+  const amb = new THREE.AmbientLight(cfg.amb, cfg.ambI); group.add(amb);
+  // sun glow sprite + drifting clouds
+  const sunTex = own(new THREE.CanvasTexture(makeGlowCanvas(128, 'rgba(255,252,240,1)', 'rgba(255,238,196,0.55)')));
+  sunTex.colorSpace = THREE.SRGBColorSpace;
+  const sunMat = own(new THREE.SpriteMaterial({ map: sunTex, transparent: true, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const sunSp = new THREE.Sprite(sunMat); sunSp.position.set(cfg.sun[0] * 900, cfg.sun[1] * 820, cfg.sun[2] * 900); sunSp.scale.setScalar(210); skyRoot.add(sunSp);
+  const clTex = own(cloudTexture());
+  const clMat = own(new THREE.SpriteMaterial({ map: clTex, transparent: true, opacity: cfg.cloudOp || 0.5, fog: false, depthWrite: false, color: 0xffffff }));
+  const crnd = mulberry32(track.theme.length * 977 + 31);
+  const clouds = [];
+  for (let i = 0; i < 12; i++) {
+    const sp = new THREE.Sprite(clMat);
+    const az = (i / 12) * Math.PI * 2 + crnd() * 0.4, d = 900 + crnd() * 360;
+    sp.position.set(Math.sin(az) * d, 260 + crnd() * 200, Math.cos(az) * d);
+    sp.scale.set(260 + crnd() * 200, 74 + crnd() * 48, 1);
+    skyRoot.add(sp); clouds.push(sp);
+  }
+  // outer ground (hides the model edge → seamless horizon) or cloud-sea mist for the floating mountain road
+  if (cfg.ground != null) {
+    const gm = own(new THREE.MeshLambertMaterial({ color: cfg.ground }));
+    const g = new THREE.Mesh(own(new THREE.PlaneGeometry(cfg.groundSize, cfg.groundSize, 1, 1)), gm);
+    g.rotation.x = -Math.PI / 2; g.position.y = cfg.groundY; g.renderOrder = -1; group.add(g);
+  }
+  if (cfg.mist != null) {
+    const mm = own(new THREE.MeshBasicMaterial({ color: cfg.mist, transparent: true, opacity: 0.92, fog: true, depthWrite: false }));
+    const mp = new THREE.Mesh(own(new THREE.PlaneGeometry(5200, 5200, 1, 1)), mm);
+    mp.rotation.x = -Math.PI / 2; mp.position.y = -26; mp.renderOrder = -1; group.add(mp);
+  }
+
+  // ---- start / finish gantries + painted checker line riding the modelled road ----
+  const gantryLights = [];
+  function addGantry(sPos, label, sub, accent, checker) {
+    const pt = track.pointAt(sPos, 0, {});
+    const g = new THREE.Group();
+    g.position.set(pt.x, pt.y || 0, pt.z);
+    g.rotation.y = pt.yaw;
+    const w = track.halfWidth * 2 + 2.6, h = 6.4;
+    const postMat = own(new THREE.MeshStandardMaterial({ color: 0x1a2029, roughness: 0.5, metalness: 0.6 }));
+    const postGeo = own(new THREE.BoxGeometry(0.55, h, 0.55));
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(sx * (w / 2), h / 2, 0); g.add(post);
+    }
+    const beam = new THREE.Mesh(own(new THREE.BoxGeometry(w + 0.6, 0.5, 0.7)), postMat);
+    beam.position.set(0, h, 0); g.add(beam);
+    const banTex = own(roadBannerTexture(label, sub, accent));
+    const banGeo = own(new THREE.PlaneGeometry(w - 1.2, 1.55));
+    const banMat = own(new THREE.MeshBasicMaterial({ map: banTex, side: THREE.FrontSide, toneMapped: false }));
+    const banF = new THREE.Mesh(banGeo, banMat); banF.position.set(0, h - 1.15, -0.02); banF.rotation.y = Math.PI; g.add(banF);
+    const banB = new THREE.Mesh(banGeo, banMat); banB.position.set(0, h - 1.15, 0.02); g.add(banB);
+    for (const sx of [-1, 1]) {
+      const lm = own(new THREE.MeshBasicMaterial({ color: checker ? 0xff2a3c : 0x2ad8ff, toneMapped: false }));
+      const bar = new THREE.Mesh(own(new THREE.BoxGeometry(w - 1.2, 0.12, 0.12)), lm);
+      bar.position.set(0, h - 2.05, 0.32); g.add(bar);
+      gantryLights.push(lm);
+    }
+    const stripeMat = own(new THREE.MeshBasicMaterial({
+      map: checker ? own(roadCheckerTexture()) : null, color: checker ? 0xffffff : 0xf2f5f8,
+      transparent: !checker, opacity: checker ? 1 : 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, toneMapped: false,
+    }));
+    if (checker) { stripeMat.map.repeat.set(Math.max(2, Math.round(track.halfWidth * 2 / 1.6)), 1); stripeMat.map.wrapS = THREE.RepeatWrapping; }
+    const stripe = new THREE.Mesh(own(new THREE.PlaneGeometry(track.halfWidth * 2, checker ? 1.8 : 0.28)), stripeMat);
+    stripe.rotation.x = -Math.PI / 2; stripe.position.set(0, 0.045, 0); stripe.renderOrder = 2;
+    g.add(stripe);
+    group.add(g);
+    return g;
+  }
+  if (track.sprint) {
+    addGantry(1.5, track.name, 'A→B SPRINT · START', '#2ad8ff', false);
+    addGantry(track.finishS || track.L, 'FINISH', 'A→B SPRINT · GOAL', '#ffb020', true);
+  } else {
+    addGantry(1.5, track.name, 'CIRCUIT · START / FINISH', '#ffb020', true);
+  }
+
+  // ---- the real GLB track (own PBR materials, lit) ----
+  const glb = track.glb;
+  let loaded = null;
+  loadBackdropGlb(glb.url).then((gltf) => {
+    if (!gltf || !gltf.scene || !group.parent) return;
+    const inst = gltf.scene.clone(true);
+    const s = glb.scale || 1;
+    inst.scale.setScalar(s);
+    inst.position.set(glb.gx || 0, glb.gy || 0, glb.gz || 0);
+    const soft = !!window.__softGL; const maxA = Number(window.__maxAniso) || 4;
+    inst.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = true;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if (m.map) { m.map.anisotropy = soft ? 1 : Math.max(1, Math.min(8, maxA)); m.map.needsUpdate = true; }
+        if ('envMapIntensity' in m) m.envMapIntensity = Math.max(m.envMapIntensity || 1, 0.8);
+        if (THEME_MAT_FIX) THEME_MAT_FIX(m);
+        m.needsUpdate = true;
+      }
+    });
+    loaded = inst; group.add(inst);
+    try {
+      inst.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(inst);
+      const stats = { meshes: 0, tris: 0 };
+      inst.traverse((o) => { if (o.isMesh) { stats.meshes++; const g2 = o.geometry; stats.tris += (g2.index ? g2.index.count : (g2.attributes.position ? g2.attributes.position.count : 0)) / 3; } });
+      window.__glbTrackDbg = { url: glb.url, min: bb.min.toArray().map((v) => Math.round(v)), max: bb.max.toArray().map((v) => Math.round(v)), stats };
+    } catch (e) {}
+  }).catch((e) => { console.warn('[world] glb track failed', e); });
+
+  scene.add(group);
+  return {
+    mode, theme: track.theme, group, hero: true,
+    setGantry(n) {
+      for (const lm of gantryLights) { if (lm.color) lm.color.setHex(n === 6 ? 0x2aff6a : (n === 0 ? 0xff2a3c : 0x2ad8ff)); }
+    },
+    setQuality(q) {},
+    update(dt, elapsed, camPos) {
+      if (camPos) skyRoot.position.set(camPos.x, camPos.y - 2.0, camPos.z);
+      for (let i = 0; i < clouds.length; i++) {
+        const c = clouds[i];
+        c.position.x += dt * (1.1 + (i % 3) * 0.5);
+        if (c.position.x > 1400) c.position.x = -1400;
+      }
+    },
+    dispose() {
+      scene.remove(group);
+      for (const g of ownGeos) { try { g.dispose(); } catch (e) {} }
+      for (const m of ownMats) { try { m.dispose(); } catch (e) {} }
+      for (const t of ownTexs) { try { t.dispose(); } catch (e) {} }
+      scene.fog = null;
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Main world builder
 // ---------------------------------------------------------------------------
@@ -1100,7 +1383,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const add = (m) => { group.add(m); return m; };
   const rawTheme = opts.theme || track.theme || ({ drift: 'touge', f1: 'apexgp', street: 'rain' }[mode]) || 'touge';
   if (rawTheme === 'nord') return buildNordWorld(scene, track, mode);
-  if (track && track.glbRoad) return buildRoadWorld(scene, track, mode);
+  if (track && track.glbRoad) return GLB_TRACK_CFG[track.theme] ? buildGlbTrackWorld(scene, track, mode, opts) : buildRoadWorld(scene, track, mode);
   const isMetro = rawTheme === 'metro';
   const theme = isMetro ? 'rain' : rawTheme;
   const rnd = mulberry32(theme.length * 733 + 17);
@@ -1129,15 +1412,38 @@ export function buildWorld(scene, track, mode, opts = {}) {
   // v15 clarity: push fog back (~45% further) so distant road, skyline & landmarks stay crisp
   scene.fog = new THREE.Fog(skyCfg.fog, Math.round(skyCfg.near * 1.45), Math.round(skyCfg.far * 1.42));
 
+  // v23 — cohesive atmospheric sky dome: gradient + horizon haze + soft layered ridgelines + sun/moon glow
+  // (smooth fog-matched bands everywhere — zero hard horizontal cuts between sky and ground).
+  const skyRidge = (theme === 'apexgp' || theme === 'monaco' || theme === 'canyon') ? 1.0 : 0.7;
+  const skySunCol = theme === 'canyon' ? 0xffd08a : theme === 'monaco' ? 0xffb07a : theme === 'apexgp' ? 0xfff4e0 : theme === 'rain' ? 0x9fb6d8 : 0x8fa8ff;
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       cTop: { value: new THREE.Color(skyCfg.top) },
       cMid: { value: new THREE.Color(skyCfg.mid) },
       cBot: { value: new THREE.Color(skyCfg.bot) },
+      cHz: { value: new THREE.Color(skyCfg.fog) },
+      cSun: { value: new THREE.Color(skySunCol) },
+      uSunDir: { value: new THREE.Vector3(-0.4, 0.3, 0.7).normalize() },
+      uRidge: { value: skyRidge },
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot; varying vec3 vP; void main(){ float t = normalize(vP).y; vec3 c = t > 0.0 ? mix(cMid, cTop, pow(clamp(t,0.0,1.0), 0.55)) : mix(cMid, cBot, clamp(-t*4.0,0.0,1.0)); gl_FragColor = vec4(c, 1.0); }',
+    fragmentShader: `uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot; uniform vec3 cHz; uniform vec3 cSun; uniform vec3 uSunDir; uniform float uRidge; varying vec3 vP;
+      void main(){
+        vec3 d = normalize(vP); float t = d.y;
+        vec3 c = t > 0.0 ? mix(cMid, cTop, pow(clamp(t,0.0,1.0), 0.5)) : mix(cMid, cBot, clamp(-t*4.0,0.0,1.0));
+        float hz = exp(-abs(t) * 7.0); c = mix(c, cHz, hz * 0.82);
+        float az = atan(d.x, d.z);
+        float rf = 0.052 + 0.036 * abs(sin(az * 1.5 + 0.35)) + 0.020 * (1.0 - abs(sin(az * 4.0 + 2.1))) + 0.010 * sin(az * 9.0 + 0.7);
+        float rn = 0.028 + 0.030 * abs(sin(az * 2.5 + 1.15)) + 0.014 * (1.0 - abs(sin(az * 6.5 + 0.4)));
+        float mf = (1.0 - smoothstep(rf - 0.004, rf + 0.004, t)) * step(0.0, t);
+        float mn = (1.0 - smoothstep(rn - 0.004, rn + 0.004, t)) * step(0.0, t);
+        c = mix(c, mix(cHz, mix(cMid, cTop, 0.35), 0.55), mf * 0.55 * uRidge);
+        c = mix(c, mix(cHz, mix(cMid, cTop, 0.5), 0.72), mn * 0.62 * uRidge);
+        float s = max(dot(d, uSunDir), 0.0);
+        c += cSun * (pow(s, 16.0) * 0.20 + pow(s, 90.0) * 0.16);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
   });
   trackD(skyMat);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 24, 12), skyMat);
@@ -1154,6 +1460,10 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const yaw0 = track.yaw[Math.min(track.n - 1, 12)];
   const celAz = yaw0 - 0.35;
   const celDist = 600;
+  {
+    const sunEl = { apexgp: 0.46, monaco: 0.14, canyon: 0.17 }[theme] ?? 0.36;
+    skyMat.uniforms.uSunDir.value.set(Math.sin(celAz) * Math.cos(sunEl), Math.sin(sunEl), Math.cos(celAz) * Math.cos(sunEl)).normalize();
+  }
 
   if (theme === 'touge' || theme === 'harbor' || theme === 'rain') {
     // stars (dimmed in rain)
@@ -1279,18 +1589,53 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const roadMat = trackD(new THREE.MeshStandardMaterial({
     map: trackD(roadTexture(theme)),
     roughnessMap: trackD(roadRoughnessTex(theme)),
-    roughness: isMetro ? 0.26 : roadStyle.wet > 0 ? 0.3 : 0.66,
-    metalness: isMetro ? 0.36 : roadStyle.wet > 0 ? 0.3 : 0.06,
+    normalMap: trackD(roadNormalTex(theme)),
+    normalScale: new THREE.Vector2(isMetro || roadStyle.wet > 0 ? 0.95 : 0.65, isMetro || roadStyle.wet > 0 ? 0.95 : 0.65),
+    roughness: isMetro ? 0.24 : roadStyle.wet > 0 ? 0.28 : 0.62,
+    metalness: isMetro ? 0.38 : roadStyle.wet > 0 ? 0.32 : 0.05,
     envMap: biomeEnv || getCarEnvMap() || null,
-    envMapIntensity: isMetro ? 1.2 : roadStyle.wet > 0 ? 1.05 : 0.45,
+    envMapIntensity: isMetro ? 1.3 : roadStyle.wet > 0 ? 1.18 : 0.42,
     color: isMetro ? 0xd9e6fa : 0xffffff,
-  }));
+  }));   // v23: + micro-grain normal map (PBR tiling asphalt)
   add(closedRibbon(track, -half, half, 0, roadMat, 8));
 
   const shoulderColor = { touge: 0x1a1c22, harbor: 0x1c2530, canyon: 0x5a3a28, rain: 0x20242e, apexgp: 0x454c56, monaco: 0x30343d, coast: 0x8f9a8c, coast_rocks: 0x8c978a }[theme] ?? 0x1a1c22;
   const shMat = trackD(new THREE.MeshLambertMaterial({ color: shoulderColor }));
   add(closedRibbon(track, -half - 1.15, -half, -0.02, shMat, 8));
   add(closedRibbon(track, half, half + 1.15, -0.02, shMat, 8));
+
+  // ============================================================================
+  // v23 — SHARED TRACKSIDE KIT (procedural quality pass): crisp red/white apex kerbs + catch fencing on the
+  // rally / street themes that had none (the F1 circuits build their own), matching the real GLB tracks.
+  // ============================================================================
+  if (theme === 'touge' || theme === 'rain' || theme === 'harbor' || theme === 'canyon') {
+    const curbMatS = trackD(new THREE.MeshStandardMaterial({
+      map: trackD(curbTexture()), side: THREE.DoubleSide, roughness: 0.5, metalness: 0.0,
+      envMap: biomeEnv || null, envMapIntensity: 0.45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    }));
+    const curbPredS = (i) => Math.abs(track.kappa[i]) > 0.0125;
+    add(segmentedRibbon(track, -half - 0.86, -half, 0.024, curbMatS, 2.2, curbPredS));
+    add(segmentedRibbon(track, half, half + 0.86, 0.024, curbMatS, 2.2, curbPredS));
+    if (theme !== 'touge') {
+      // chain-link catch fence above the barriers on the street circuits (2 draw calls + instanced steel posts)
+      const fMatS = trackD(new THREE.MeshBasicMaterial({ map: trackD(fenceTexture()), transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }));
+      fMatS.map.repeat.set(1, 1);
+      add(verticalRibbon(track, -half - 1.2, 1.0, 3.4, fMatS, 6));
+      add(verticalRibbon(track, half + 1.2, 1.0, 3.4, fMatS, 6));
+      const fPostG = trackD(new THREE.BoxGeometry(0.1, 3.5, 0.1));
+      const fPostM = trackD(new THREE.MeshLambertMaterial({ color: 0x8c97a8 }));
+      const fList = [];
+      for (let sN = 0; sN < track.L; sN += 44) for (const sd of [-1, 1]) {
+        const pp = track.pointAt(sN, sd * (half + 1.2), {});
+        const nrF = track.nearest(pp.x, pp.z, null); if (Math.abs(nrF.lat) >= half + 0.9) fList.push(pp);
+      }
+      if (fList.length) {
+        const pI = new THREE.InstancedMesh(fPostG, fPostM, fList.length); const dm = new THREE.Object3D();
+        fList.forEach((pp, k) => { dm.position.set(pp.x, 2.75, pp.z); dm.rotation.set(0, pp.yaw, 0); dm.updateMatrix(); pI.setMatrixAt(k, dm.matrix); });
+        pI.count = fList.length; pI.instanceMatrix.needsUpdate = true; pI.frustumCulled = false; add(pI);
+      }
+    }
+  }
 
   // ---------------- start line + gantry ----------------
   const stTex = trackD(checkerTexture());
@@ -1547,7 +1892,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
 
     // pine trees
     {
-      const coneGeo = trackD(new THREE.ConeGeometry(1, 1, 6));
+      const coneGeo = trackD(layeredCanopyGeo());   // v23 layered rounded canopy (was harsh cone)
       const treeMat = trackD(new THREE.MeshLambertMaterial({ color: 0x0c211b }));
       const count = 300;
       const inst = new THREE.InstancedMesh(coneGeo, treeMat, count);
@@ -1875,7 +2220,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
 
     // v18 — denser mixed tree line outside the barriers (pines + rounded crowns, 2 instanced meshes)
     {
-      const coneGeo = trackD(new THREE.ConeGeometry(1, 1, 7));
+      const coneGeo = trackD(layeredCanopyGeo());   // v23 layered rounded canopy (was harsh cone)
       const crownGeo = trackD(new THREE.IcosahedronGeometry(1, 1));
       const treeMat = trackD(new THREE.MeshLambertMaterial({ color: 0x2f6f35 }));
       const crownMat = trackD(new THREE.MeshLambertMaterial({ color: 0x3b8640, flatShading: false }));
@@ -1999,7 +2344,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
 
     // trees
     {
-      const coneGeo = trackD(new THREE.ConeGeometry(1, 1, 6));
+      const coneGeo = trackD(layeredCanopyGeo());   // v23 layered rounded canopy (was harsh cone)
       const treeMat = trackD(new THREE.MeshLambertMaterial({ color: 0x173322 }));
       const count = 110;
       const inst = new THREE.InstancedMesh(coneGeo, treeMat, count);
@@ -3456,27 +3801,27 @@ export function buildWorld(scene, track, mode, opts = {}) {
       touge: [
         // v18.5 — the tall mountain diorama fought the night-touge chase sightline (dark overhang above the road), so it moved to
         // CANYON; touge keeps only low night-city blocks tucked outside the corridor ring.
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=23', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=24', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
       ],
       canyon: [
-        { url: 'assets/models/env/bd_touge_mountain.glb?v=23', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=24', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
       ],
       rain: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=23', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=23', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=23', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=24', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=24', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=24', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
       ],
       apexgp: [
-        { url: 'assets/models/env/bd_overpass.glb?v=23', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
-        { url: 'assets/models/env/bd_city_seoul.glb?v=23', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=24', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=24', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
       ],
       monaco: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=23', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=23', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=24', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=24', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
       ],
       // v19 — A→B COAST SPRINTS: the full drone photogrammetry diorama wraps the whole sprint (gentle Draco bake, zero crushed cliffs)
-      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=23', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
-      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=23', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
+      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=24', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
+      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=24', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
     };
     const list = cfgAll[theme] || (isMetro ? cfgAll.rain : null);
     if (!list) return;

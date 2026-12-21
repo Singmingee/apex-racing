@@ -233,3 +233,19 @@ Retired in v20 (removed from roster due to broken source geometry): `assets/mode
 Notes:
 - `touge_pass.glb` is a photogrammetry scan (drone aerial atlas). Its embedded 8K atlas was re-encoded to 4096 px JPEG with contrast/sharpen grading; foliage overhanging the drivable lane was removed; the game adds a thin conformal tarmac micro-detail shader along the extracted road spline.
 - Both maps are real-world scans (not hand-authored game tracks); the earlier CC BY 4.0 hand-modeled showroom/garage scene `showroom_blue_turntable.glb` (JalenJacobson) has its built-in display car meshes stripped in v21.
+
+## v23 · downloaded game-track GLBs — credits
+
+Four hand-modelled CC BY 4.0 game-track GLBs from the 2026-12-21 asset drop were inspected, road-mesh traced (centreline + heights baked directly from their own asphalt meshes) and integrated as drivable maps — no procedural road ribbon is drawn over them:
+
+| File | Used for | Notes | License |
+|---|---|---|---|
+| `assets/models/env/desert_circuit.glb` | **DESERT CIRCUIT** — closed 946 m low-poly desert circuit (16 m road) | merged by material (3,856 nodes → 25 meshes) for draw-call efficiency; `MAT_ASPHALT` re-tinted from untextured white to sun-lit tarmac | CC BY 4.0 |
+| `assets/models/env/gp_racetrack.glb` | **GRAND PRIX RACEWAY** — closed 922 m grand-prix circuit diorama (pit building, grandstand, catch fencing) | merged by material (511 nodes → 60 meshes), scaled ×2.6, `Asfalto` re-tinted from pure black | CC BY 4.0 |
+| `assets/models/env/city_loop.glb` | **CITY OVERPASS** — closed 1.89 km city street circuit over a modelled elevated bridge ramp | merged by material (17 nodes → 12 meshes), 10 PNG textures re-encoded to ≤1024 px JPEG (47.7 MB → 25.6 MB) | CC BY 4.0 |
+| `assets/models/env/cherry_pass.glb` | **CHERRY MOUNTAIN** — 1.99 km A→B uphill mountain-pass drift sprint | scaled ×0.026 to real-world metres, original `START` arch kept | CC BY 4.0 |
+| `assets/maps/desert.jpg`, `racetrack.jpg`, `city.jpg`, `cherry.jpg` | Map thumbnails captured in-engine from the maps above | rendered from the above | CC BY 4.0 |
+
+Inspected and honestly excluded (not usable as drivable tracks):
+- `race_track__forest_loop_raceway-*.glb` — Sketchfab "image placeholder": only 2 flat billboard quads (4 tris, 2D artwork textures), no 3D road geometry.
+- `sci-fi_highway-*.glb` — a single 19 × 15 × 59 m enclosed highway box diorama (one short straight piece), not a circuit or route.

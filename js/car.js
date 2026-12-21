@@ -4,8 +4,9 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=23';
-import { MODEL_DB } from './modeldb.js?v=23';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=24';
+import { MODEL_DB } from './modeldb.js?v=24';
+import { makeGlowCanvas, paintRadialGlow } from './util.js?v=24';
 
 let shared = null;
 let savedRenderer = null;
@@ -105,13 +106,7 @@ function buildEnvMap(renderer, sh) {
 }
 
 function makeGlow(size = 128, inner = 'rgba(255,255,255,1)', mid = 'rgba(255,254,250,0.35)') {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, inner); g.addColorStop(0.4, mid); g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
-  return c;
+  return makeGlowCanvas(size, inner, mid, 0.4);   // v23: analytic glow (no Canvas2D gradient dither speckle on iPad)
 }
 
 function canvasTex(w, h, draw) {
@@ -145,9 +140,8 @@ function getShared() {
   shadowGeo.rotateX(-Math.PI / 2);
   // v20 — real SOFT radial contact shadow (was a flat black rectangle): deep core under the car → feather to zero
   const shadowCv = document.createElement('canvas'); shadowCv.width = shadowCv.height = 128;
-  { const g = shadowCv.getContext('2d'); const rg = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-    rg.addColorStop(0, 'rgba(0,0,0,0.92)'); rg.addColorStop(0.42, 'rgba(0,0,0,0.62)'); rg.addColorStop(0.78, 'rgba(0,0,0,0.22)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = rg; g.fillRect(0, 0, 128, 128); }
+  { const g = shadowCv.getContext('2d');
+    paintRadialGlow(g, 128, 128, 64, 64, 60, [[0, 0, 0, 0, 0.92], [0.47, 0, 0, 0, 0.62], [0.85, 0, 0, 0, 0.22], [1, 0, 0, 0, 0]]); }
   const shadowTex = new THREE.CanvasTexture(shadowCv); shadowTex.colorSpace = THREE.SRGBColorSpace;
   const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: 0.58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   // radial glow textures

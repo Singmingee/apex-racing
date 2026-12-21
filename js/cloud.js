@@ -6,7 +6,7 @@
 //   1. Never PUT before the server GET has completed (stateSynced flag).
 //   2. Every save is conditional: X-Firebase-ETag: true + If-Match: <etag>. HTTP 412 => re-read server, adopt newer.
 //   3. Only dirty data is flushed on pagehide / visibilitychange (keepalive, If-Match).
-import * as garage from './garage.js?v=23';
+import * as garage from './garage.js?v=24';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const SESS_KEY = 'apex.session.v1';
