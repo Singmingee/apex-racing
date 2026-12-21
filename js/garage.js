@@ -261,6 +261,13 @@ export const CARS = [
     tagline: '알파인 화이트 · M 트윈터보 6기통 쿠페', stats: { topSpeed: 79, accel: 78, grip: 82, boost: 79 }, accent: 0x111318, decal: null,
     defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
+  // v19 (#22735) — EARLY-BIRD LAUNCH GIFT (until 2026-12-21 20:00 KST): same BMW M4 GLB, CLASS C, slightly lowered stats, NOT FOR SALE
+  {
+    id: 'bmw_m4_launch', cat: 'street', cls: 'C', modelKey: 'bmw_m4', name: 'BMW M4 COMPETITION · 오픈 한정', brand: 'BMW', model: 'M4 COMPETITION 오픈 한정판', price: 0, tier: 1, bodyKit: 'stock',
+    tagline: '오픈 기념 한정판 · 트윈터보 6기통 쿠페 (한정 밸런스)', stats: { topSpeed: 67, accel: 65, grip: 72, boost: 65 }, accent: 0x111318, decal: null,
+    notForSale: true, hiddenFromShop: true, launchGift: true,
+    defaults: { body: 'white', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
   {
     id: 'dg_macan', cat: 'drift', cls: 'B', modelKey: 'dg_macan', name: 'PORSCHE MACAN 2022', brand: 'PORSCHE', model: 'MACAN 2022', price: 210000, tier: 2, bodyKit: 'stock',
     tagline: '크림슨 레드 · 랠리 레이드 퍼포먼스 SUV', stats: { topSpeed: 75, accel: 73, grip: 80, boost: 76 }, accent: 0x111318, decal: null,
@@ -547,6 +554,7 @@ function freshData() {
     equipped: {},
     showcase: TUTORIAL_LOANER_ID,
     races: 0,
+    claimedLaunchM4: false,
     career: { stars: {} },
     pass: { xp: 0, premium: false, claimed: {} },
     cosmetics: { owned: Object.keys(DEFAULT_COSMETIC_OWNED).slice(), equipped: { ...DEFAULT_COSMETIC_EQUIP } },
@@ -575,6 +583,7 @@ function sanitize(raw) {
     equipped: { ...base.equipped },
     showcase: base.showcase,
     races: Number.isFinite(raw.races) ? Math.floor(raw.races) : 0,
+    claimedLaunchM4: !!raw.claimedLaunchM4,
     career: { stars: {} },
     pass: { xp: 0, premium: false, claimed: {} },
     cosmetics: { owned: Object.keys(DEFAULT_COSMETIC_OWNED).slice(), equipped: { ...DEFAULT_COSMETIC_EQUIP } },
@@ -1341,6 +1350,24 @@ export function passClaimAll() {
     if (data.pass.premium) { const r2 = passClaim(t, 'prem'); if (r2.ok) got.push(r2.label); }
   }
   return got;
+}
+// v19 (#22735) — EARLY-BIRD LAUNCH GIFT: BMW M4 COMPETITION · 오픈 한정 (CLASS C, not for sale) gifted to everyone who logs in before 2026-12-21 20:00 KST.
+export const LAUNCH_GIFT_ID = 'bmw_m4_launch';
+export const LAUNCH_GIFT_DEADLINE = Date.parse('2026-12-21T20:00:00+09:00');
+export function launchGiftWindowOpen(now = Date.now()) { return now < LAUNCH_GIFT_DEADLINE; }
+export function hasClaimedLaunchGift() { return !!(data && data.claimedLaunchM4); }
+export function claimLaunchGift(now = Date.now()) {
+  if (!data) return { granted: false, reason: 'nodata' };
+  if (data.claimedLaunchM4) return { granted: false, reason: 'already', owned: isOwned(LAUNCH_GIFT_ID) };
+  if (!(now < LAUNCH_GIFT_DEADLINE)) return { granted: false, reason: 'expired' };   // after the deadline: silently stop granting (owners keep it)
+  const def = CAR_BY_ID[LAUNCH_GIFT_ID];
+  if (!def) return { granted: false, reason: 'nodef' };
+  const dup = !!(data.owned[LAUNCH_GIFT_ID] && data.owned[LAUNCH_GIFT_ID].owned);
+  if (!dup) data.owned[LAUNCH_GIFT_ID] = defaultCarState(def);
+  data.claimedLaunchM4 = true;
+  data.updatedAt = Date.now();
+  notify();
+  return { granted: !dup, alreadyOwned: dup, def };
 }
 export function grantOwnedCar(id) {
   const def = CAR_BY_ID[id];

@@ -624,12 +624,12 @@ function refreshHomeBest() {
 
 // home hub toast (e.g. SOON tile → "GARAGE · 곧 오픈!")
 let homeToastTimeout = null;
-function showHomeToast(html) {
+function showHomeToast(html, ms) {
   const el = $('homeToast'); if (!el) return;
   el.innerHTML = html;
   el.classList.add('show');
   clearTimeout(homeToastTimeout);
-  homeToastTimeout = setTimeout(() => el.classList.remove('show'), 1600);
+  homeToastTimeout = setTimeout(() => el.classList.remove('show'), ms || 1600);
 }
 
 // settings sheet (home hub top bar ⚙)
@@ -1983,7 +1983,7 @@ function shopDefs() {
     const aff = d.filter((c) => c.price <= cr);
     return sortByClassThenPR(aff.length ? aff : d);
   }
-  const catList = garage.carsByCat(ui.shopTab);
+  const catList = garage.carsByCat(ui.shopTab).filter((c) => !c.hiddenFromShop && !c.notForSale);   // v19: early-bird gift cars are never sold in the shop
   const list = ui.shopCls === 'ALL' ? catList : catList.filter((c) => c.cls === ui.shopCls);
   return sortByClassThenPR(list.length ? list : catList);
 }
@@ -2047,13 +2047,14 @@ function renderShop(dir = 0) {
   const owned = garage.isOwned(def.id), eq = garage.isEquipped(def.id);
   const cr = garage.getCR();
   document.querySelectorAll('#shopTabs .dtab').forEach((b) => b.classList.toggle('on', b.dataset.stab === ui.shopTab));
-  for (const c of ['drift', 'street', 'f1']) { const el = $('cnt_' + c); if (el) el.textContent = garage.carsByCat(c).length; }
+  for (const c of ['drift', 'street', 'f1']) { const el = $('cnt_' + c); if (el) el.textContent = garage.carsByCat(c).filter((x) => !x.hiddenFromShop && !x.notForSale).length; }
   // class filter chips → v18 slim vertical D~S rail on the far left
   const cf = $('shopClsFilter');
   if (cf) {
     cf.innerHTML = ['ALL', ...garage.CLASS_ORDER].map((k) => {
       const ci = k === 'ALL' ? { label: '전체', ko: 'ALL', color: '#dfe8f5' } : garage.CLASS_INFO[k];
-      const cnt = k === 'ALL' ? garage.carsByCat(ui.shopTab).length : garage.carsByCat(ui.shopTab).filter((c) => c.cls === k).length;
+      const shopable = garage.carsByCat(ui.shopTab).filter((c) => !c.hiddenFromShop && !c.notForSale);
+      const cnt = k === 'ALL' ? shopable.length : shopable.filter((c) => c.cls === k).length;
       return `<button class="clsf ${k === 'ALL' ? 'all' : 'cls'} ${ui.shopCls === k ? 'on' : ''}" data-shop-cls="${k}" type="button" style="--cc:${ci.color}" title="${k === 'ALL' ? '전체 클래스' : 'CLASS ' + k}"><b>${k === 'ALL' ? '전체' : k}</b><span>${k === 'ALL' ? 'ALL' : (ci.ko || '')}</span><em>${cnt}</em></button>`;
     }).join('');
   }
@@ -2769,9 +2770,32 @@ function hideFrontTitle() {
   if ($('frontTitle')) $('frontTitle').classList.add('hidden');
   if ($('home') && state.screen === 'home' && !document.body.classList.contains('in-race')) $('home').classList.remove('hidden');
 }
+// v19 (#22735) — early-bird launch gift: everyone (logged-in or guest) who enters before 2026-12-21 20:00 KST gets the limited BMW M4 (CLASS C, not for sale), exactly once, persisted immediately.
+let launchGiftPendingToast = false;
+function showLaunchGiftToast() {
+  if (!launchGiftPendingToast) return;
+  launchGiftPendingToast = false;
+  try { showHomeToast('🎉 오픈 기념 선물! <b>BMW M4 (오픈 한정판)</b> 지급 완료!', 4600); } catch (e) {}
+  try { if (audio && audio.ui) audio.ui('confirm'); } catch (e) {}
+}
+function maybeGrantLaunchGift(silent) {
+  try {
+    if (!garage.claimLaunchGift) return null;
+    const res = garage.claimLaunchGift(Date.now());
+    if (res && res.granted) {
+      launchGiftPendingToast = true;
+      try { if (cloud && cloud.saveNow && cloud.isLoggedIn && cloud.isLoggedIn()) cloud.saveNow(); } catch (e) {}
+      try { refreshCreditsUI(); refreshHomeCarPlate(); if (typeof refreshDriverBadge === 'function') refreshDriverBadge(); } catch (e) {}
+      try { admin.logActivity('gift', '오픈 기념 한정판 BMW M4 지급'); } catch (e) {}
+      if (!silent) showLaunchGiftToast();
+    }
+    return res;
+  } catch (e) { return null; }
+}
 function enterFromTitle() {
   if (!frontTitleOpen || state.screen !== 'home' || document.body.classList.contains('in-race')) return;
   hideFrontTitle();
+  try { maybeGrantLaunchGift(true); } catch (e) {}
   // synchronous inside the gesture → unlocks Web Audio + BGM on iOS Safari
   if (audio) audio.unlock();
   if (bgm) bgm.unlock();
@@ -2780,6 +2804,7 @@ function enterFromTitle() {
   if (audio && audio.lapBeep) audio.lapBeep();
   refreshHomeRank(false);
   if (mail) mail.onLoginChange();
+  setTimeout(() => { try { showLaunchGiftToast(); } catch (e) {} }, 2900);
   maybeStartTutorial();
 }
 // v8.1 (user correction): ONE tap / click anywhere on the title starts the game immediately
@@ -7596,10 +7621,12 @@ function boot() {
     onCount: (n) => refreshOnlineBadge(n),
     onInvite: (inv) => onRaceInvite(inv),
   });
-  cloud.subscribe(() => { refreshDriverBadge(); refreshAdminUI(); mail.onLoginChange(); try { presence.beat(); } catch (e) {} if ($('account') && !$('account').classList.contains('hidden')) renderAccountView(); if (state.screen === 'home' && !rankUI.modal) refreshHomeRank(false); });
+  cloud.subscribe(() => { refreshDriverBadge(); refreshAdminUI(); mail.onLoginChange(); try { presence.beat(); } catch (e) {} try { maybeGrantLaunchGift(); } catch (e) {} if ($('account') && !$('account').classList.contains('hidden')) renderAccountView(); if (state.screen === 'home' && !rankUI.modal) refreshHomeRank(false); });
   onResize();
   setupHome();
   // v10.1: the sleek Main Title always appears on first open (login gate, if needed, shows on top of it)
+  try { maybeGrantLaunchGift(true); } catch (e) {}
+  setTimeout(() => { try { if (!frontTitleOpen) showLaunchGiftToast(); } catch (e) {} }, 1400);
   try { showFrontTitle(); } catch (e) {}
   refreshDriverBadge();
   refreshPassBadge();
@@ -7991,6 +8018,7 @@ function boot() {
         return { s: p.s, lat: p.lat };
       },
       skipTutorial() { skipTutorial(); return true; },
+      launchGift(now) { return { deadline: garage.LAUNCH_GIFT_DEADLINE, open: garage.launchGiftWindowOpen(now), claimed: garage.hasClaimedLaunchGift(), owned: garage.isOwned(garage.LAUNCH_GIFT_ID), result: garage.claimLaunchGift(now) }; },
       showroomReady() { try { const c = showroom && showroom.getCar ? showroom.getCar() : null; return !!(c && c.group && c.group.visible); } catch (e) { return false; } },
       feed(text, kind) { pushFeed(String(text || 'DRIFT'), kind || 'amber', 6); return ($('hudFeed') || {}).children ? $('hudFeed').children.length : 0; },
       clearFeed() { clearFeed(); return true; },
