@@ -10,10 +10,11 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=15';
-import { getLoadProgress, preloadModel } from './models.js?v=15';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=15';
-import { clamp, IS_IOS } from './util.js?v=15';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=16';
+import { getLoadProgress, preloadModel } from './models.js?v=16';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=16';
+import { clamp, IS_IOS } from './util.js?v=16';
+import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 
@@ -82,25 +83,43 @@ function softGlowTex() {
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   });
 }
-function brandWallTex() {
+// v15 — themed VELOCITY ZERO wall signage (VZ monogram + wordmark) per showroom theme
+export const SHOWROOM_THEMES = ['vr_showroom', 'white_gallery', 'warm_garage', 'neon_bunker'];
+function brandWallTex(theme = 'neon_bunker') {
+  const C = {
+    vr_showroom: { bg: '#0e141d', line: 'rgba(190,214,255,0.12)', main: '#eef4ff', accent: '#8fe4ff', sub: 'rgba(190,204,224,0.72)', glow: 'rgba(120,200,255,0.4)', bar: '#8fe4ff' },
+    white_gallery: { bg: '#20252e', line: 'rgba(200,220,245,0.10)', main: '#eef2f8', accent: '#8fe4ff', sub: 'rgba(200,212,228,0.72)', glow: 'rgba(120,200,255,0.34)', bar: '#8fe4ff' },
+    warm_garage: { bg: '#17100a', line: 'rgba(245,220,180,0.12)', main: '#f3e3c8', accent: '#ffb45a', sub: 'rgba(230,205,168,0.7)', glow: 'rgba(255,170,80,0.32)', bar: '#ffb45a' },
+    neon_bunker: { bg: '#070a11', line: 'rgba(190,214,255,0.10)', main: '#dfe9ff', accent: '#2ad8ff', sub: 'rgba(178,198,228,0.75)', glow: 'rgba(42,216,255,0.45)', bar: '#8fe4ff' },
+  }[theme] || { bg: '#070a11', line: 'rgba(190,214,255,0.10)', main: '#dfe9ff', accent: '#2ad8ff', sub: 'rgba(178,198,228,0.75)', glow: 'rgba(42,216,255,0.45)', bar: '#8fe4ff' };
   return canvasTex(1024, 224, (ctx, w, h) => {
-    ctx.fillStyle = '#070a11'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, w, h);
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, 'rgba(190,214,255,0.10)'); g.addColorStop(0.5, 'rgba(190,214,255,0.02)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, C.line); g.addColorStop(0.5, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // VZ monogram plaque
     ctx.save();
-    ctx.translate(92, h * 0.58);
-    ctx.transform(1, 0, -0.16, 1, 0, 0);
-    ctx.font = `italic 900 118px ${FONT}`; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#dfe9ff'; ctx.shadowColor = 'rgba(140,190,255,0.45)'; ctx.shadowBlur = 26;
-    ctx.fillText('/// APEX', 0, 0);
-    const tw = ctx.measureText('/// APEX').width;
-    ctx.fillStyle = '#ffb23a';
-    ctx.fillText('RACING', tw + 34, 0);
+    ctx.translate(80, h * 0.5);
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 5; ctx.strokeRect(0, -66, 152, 132);
+    ctx.font = `italic 900 96px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = C.accent; ctx.shadowColor = C.glow; ctx.shadowBlur = theme === 'white_gallery' ? 0 : 22;
+    ctx.fillText('VZ', 76, 4);
     ctx.restore();
-    ctx.fillStyle = 'rgba(216,180,119,0.85)'; ctx.fillRect(92, h * 0.80, w * 0.46, 3);
-    ctx.font = `700 24px ${FONT}`; ctx.fillStyle = 'rgba(178,198,228,0.75)'; ctx.letterSpacing = '10px';
-    ctx.fillText('PRIVATE AUTOMOTIVE STUDIO · EST. 2026', 96, h * 0.90);
+    // wordmark
+    ctx.save();
+    ctx.translate(268, h * 0.56);
+    ctx.transform(1, 0, -0.07, 1, 0, 0);
+    ctx.font = `800 92px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillStyle = C.main; ctx.shadowColor = C.glow; ctx.shadowBlur = theme === 'white_gallery' ? 0 : 20;
+    ctx.fillText('VELOCITY', 0, -14);
+    const tw = ctx.measureText('VELOCITY ').width;
+    ctx.fillStyle = C.accent;
+    ctx.fillText('ZERO', tw + 22, -14);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+    ctx.fillStyle = C.bar; ctx.globalAlpha = 0.85; ctx.fillRect(268, h * 0.70, w * 0.56, 4); ctx.globalAlpha = 1;
+    ctx.font = `700 22px ${FONT}`; ctx.fillStyle = C.sub;
+    ctx.fillText('PRIVATE MOTORSPORT STUDIO  ·  EST. 2026  ·  RALLY / STREET / F1', 270, h * 0.84);
   }, { redrawOnFonts: true, aniso: 8 });
 }
 
@@ -122,19 +141,22 @@ export function createShowroom(renderer) {
   const studio = new THREE.Group();
   studio.name = 'studio';
   scene.add(studio);
+  const lights = new THREE.Group();
+  lights.name = 'showroomLights';
+  scene.add(lights);
 
   // ---------------- lighting: neutral luxury automotive studio (no festive colour cast) ----------------
-  const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x0a0c12, 0.55); studio.add(hemi);
+  const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x0a0c12, 0.55); lights.add(hemi);
   const key = new THREE.SpotLight(0xffffff, 520, 42, 0.70, 0.90, 1.65);
-  key.position.set(3.6, 7.2, 4.4); key.target.position.set(0, 0.5, 0); studio.add(key); studio.add(key.target);
+  key.position.set(3.6, 7.2, 4.4); key.target.position.set(0, 0.5, 0); lights.add(key); lights.add(key.target);
   const top = new THREE.SpotLight(0xf2f6ff, 300, 42, 0.80, 0.95, 1.65);
-  top.position.set(0, 8.4, -0.6); top.target.position.set(0, 0.5, 0); studio.add(top); studio.add(top.target);
+  top.position.set(0, 8.4, -0.6); top.target.position.set(0, 0.5, 0); lights.add(top); lights.add(top.target);
   const rimA = new THREE.SpotLight(0xcfe0ff, 340, 38, 0.75, 0.90, 1.65);
-  rimA.position.set(-5.4, 3.2, -4.8); rimA.target.position.set(0, 0.55, 0); studio.add(rimA); studio.add(rimA.target);
+  rimA.position.set(-5.4, 3.2, -4.8); rimA.target.position.set(0, 0.55, 0); lights.add(rimA); lights.add(rimA.target);
   const rimB = new THREE.SpotLight(0xffe6c8, 230, 38, 0.80, 0.90, 1.65);
-  rimB.position.set(5.0, 2.6, -5.2); rimB.target.position.set(0, 0.55, 0); studio.add(rimB); studio.add(rimB.target);
+  rimB.position.set(5.0, 2.6, -5.2); rimB.target.position.set(0, 0.55, 0); lights.add(rimB); lights.add(rimB.target);
   const fill = new THREE.SpotLight(0xd8e4ff, 150, 38, 0.75, 0.95, 1.85);
-  fill.position.set(-4.4, 3.8, 4.8); fill.target.position.set(0, 0.6, 0); studio.add(fill); studio.add(fill.target);
+  fill.position.set(-4.4, 3.8, 4.8); fill.target.position.set(0, 0.6, 0); lights.add(fill); lights.add(fill.target);
   const spotLights = [{ sp: key, base: 520 }, { sp: top, base: 300 }, { sp: rimA, base: 340 }, { sp: rimB, base: 230 }, { sp: fill, base: 150 }];
 
   // ---------------- floor: wide flat satin-concrete slab with a soft car reflection ----------------
@@ -226,9 +248,9 @@ export function createShowroom(renderer) {
   }
   // APEX RACING feature walls (two opposite brand panels — centred & unobstructed)
   {
-    const bwTex = track(brandWallTex());
+    const bwTex = track(brandWallTex('neon_bunker'));
     const bwMat = track(new THREE.MeshBasicMaterial({ map: bwTex, transparent: false, fog: true }));
-    const signBarMat = track(new THREE.MeshBasicMaterial({ color: 0xffb23a, transparent: true, opacity: 0.7, fog: false }));
+    const signBarMat = track(new THREE.MeshBasicMaterial({ color: 0x8fe4ff, transparent: true, opacity: 0.7, fog: false }));
     for (const a of PANEL_ANGLES) {
       const pn = new THREE.Mesh(track(new THREE.PlaneGeometry(9.2, 2.02)), bwMat);
       const r = 17.15;
@@ -330,7 +352,311 @@ export function createShowroom(renderer) {
 
   const carShadowMat = track(new THREE.MeshBasicMaterial({ map: track(softShadowTex()), transparent: true, opacity: 0.88, depthWrite: false }));
   const carShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(3.8, 6.6)), carShadowMat);
-  carShadow.rotation.x = -Math.PI / 2; carShadow.position.y = 0.022; carShadow.renderOrder = 3; studio.add(carShadow);
+  carShadow.rotation.x = -Math.PI / 2; carShadow.position.y = 0.022; carShadow.renderOrder = 3; scene.add(carShadow);
+
+  // ============================================================================
+  // v15 — THREE LUXURY GARAGE / SHOWROOM THEMES
+  //   white_gallery · warm_garage · neon_bunker   (neon_bunker = the original dark studio above)
+  //   Admin can switch the default for every player in real time (config.garageTheme).
+  // ============================================================================
+  const angDist = (a, b) => { const d = ((a - b) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; return Math.abs(d); };
+  const themeGroups = { neon_bunker: studio };
+
+  // ---- SLATE MUSEUM GALLERY (internal id white_gallery): moody architectural slate concrete, recessed linear LED
+  //      channels, vertical fins & a dark glass partition — sleek, never a blinding white box ----
+  {
+    const G = new THREE.Group(); G.name = 'theme_white_gallery'; G.visible = false; scene.add(G);
+    const slateWallTex = track(canvasTex(1024, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#262b34'; ctx.fillRect(0, 0, w, h);
+      let sd = 23; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      // large slate panels with subtle tonal variation
+      for (let x = 0; x < w; x += 128) for (let y = 0; y < h; y += 128) {
+        const v = 34 + Math.floor(rnd() * 10);
+        ctx.fillStyle = `rgb(${v},${v + 4},${v + 10})`;
+        ctx.fillRect(x + 1, y + 1, 126, 126);
+      }
+      for (let i = 0; i < 1500; i++) { const v = 90 + Math.floor(rnd() * 110); ctx.fillStyle = `rgba(${v},${v + 6},${v + 14},${0.02 + rnd() * 0.035})`; ctx.beginPath(); ctx.arc(rnd() * w, rnd() * h, 1 + rnd() * 12, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(8,10,14,0.85)'; ctx.lineWidth = 3;
+      for (let x = 0; x <= w; x += 128) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y <= h; y += 128) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(180,200,230,0.06)'; ctx.lineWidth = 1.5;
+      for (let x = 2; x <= w; x += 128) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    }, { repeat: [4, 1], aniso: 4 }));
+    const dome = new THREE.Mesh(track(new THREE.CylinderGeometry(20, 20, 15.4, 72, 1, true)),
+      track(new THREE.MeshBasicMaterial({ map: slateWallTex, side: THREE.BackSide, fog: true })));
+    dome.position.y = 5.4; G.add(dome);
+    const capW = new THREE.Mesh(track(new THREE.CircleGeometry(20.1, 48)), track(new THREE.MeshBasicMaterial({ color: 0x0d1016, side: THREE.DoubleSide, fog: true })));
+    capW.rotation.x = Math.PI / 2; capW.position.y = 13.1; G.add(capW);
+    // polished slate concrete floor (satin dark specular reflection)
+    const slateFloorT = track(canvasTex(1024, 1024, (ctx, w, h) => {
+      ctx.fillStyle = '#262b33'; ctx.fillRect(0, 0, w, h);
+      let sd = 53; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        const v = 34 + Math.floor(rnd() * 10); const sz = w / 4;
+        const gr = ctx.createLinearGradient(i * sz, j * sz, (i + 1) * sz, (j + 1) * sz);
+        gr.addColorStop(0, `rgb(${v},${v + 3},${v + 8})`); gr.addColorStop(0.5, `rgb(${v + 5},${v + 8},${v + 13})`); gr.addColorStop(1, `rgb(${v - 2},${v + 1},${v + 6})`);
+        ctx.fillStyle = gr; ctx.fillRect(i * sz + 2, j * sz + 2, sz - 4, sz - 4);
+      }
+      for (let i = 0; i < 1400; i++) { const v = 110 + Math.floor(rnd() * 100); ctx.fillStyle = `rgba(${v},${v + 6},${v + 12},${0.02 + rnd() * 0.03})`; ctx.beginPath(); ctx.arc(rnd() * w, rnd() * h, 1 + rnd() * 9, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(10,12,17,0.8)'; ctx.lineWidth = 4;
+      for (let i = 0; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(i * w / 4, 0); ctx.lineTo(i * w / 4, h); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i * h / 4); ctx.lineTo(w, i * h / 4); ctx.stroke(); }
+    }, { repeat: [2.4, 2.4], aniso: 8 }));
+    const floorW = new THREE.Mesh(track(new THREE.CircleGeometry(32, 72)),
+      track(new THREE.MeshStandardMaterial({ map: slateFloorT, color: 0xbfc7d4, roughness: 0.3, metalness: 0.44, envMap: envMap || null, envMapIntensity: 0.95 })));
+    floorW.rotation.x = -Math.PI / 2; floorW.position.y = 0.0; G.add(floorW);
+    // cool-silver inlaid rings
+    const ringW = new THREE.Mesh(track(new THREE.RingGeometry(3.58, 3.635, 128)), track(new THREE.MeshBasicMaterial({ color: 0xaec2dd, transparent: true, opacity: 0.55 })));
+    ringW.rotation.x = -Math.PI / 2; ringW.position.y = 0.014; G.add(ringW);
+    const ringW2 = new THREE.Mesh(track(new THREE.RingGeometry(6.1, 6.135, 128)), track(new THREE.MeshBasicMaterial({ color: 0x8fa4c2, transparent: true, opacity: 0.3 })));
+    ringW2.rotation.x = -Math.PI / 2; ringW2.position.y = 0.014; G.add(ringW2);
+    // recessed ceiling linear LED channels (crisp thin light lines, restrained glow — no white-out)
+    const glowW = track(softGlowTex());
+    const stripMatW = track(new THREE.MeshBasicMaterial({ color: 0xeef5ff, fog: false }));
+    const channelW = track(new THREE.MeshBasicMaterial({ color: 0x0b0e14, fog: false }));
+    const stripsW = [[0, 0.2, 11.5, 0.16, 0], [-4.2, -3.8, 5.6, 0.14, 0.5], [4.2, -3.8, 5.6, 0.14, -0.5], [-4.2, 4.6, 5.6, 0.14, -0.5], [4.2, 4.6, 5.6, 0.14, 0.5]];
+    for (const [x, z, w2, d2, rot] of stripsW) {
+      const g = new THREE.Group(); g.position.set(x, 7.1, z); g.rotation.y = rot;
+      const ch = new THREE.Mesh(track(new THREE.BoxGeometry(w2 + 0.5, 0.26, d2 + 0.5)), channelW); ch.position.y = 0.1; g.add(ch);
+      const bar = new THREE.Mesh(track(new THREE.BoxGeometry(w2, 0.04, d2)), stripMatW); bar.position.y = -0.02; g.add(bar);
+      const halo = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: glowW, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+      halo.position.y = -0.25; halo.scale.set(w2 * 1.05, 1.35, 1); g.add(halo);
+      G.add(g);
+    }
+    // architectural vertical fins around the perimeter with slim light slits
+    {
+      const FIN = 44, R = 18.3;
+      const finGeo = track(new THREE.BoxGeometry(0.42, 11.6, 0.30));
+      const finMat = track(new THREE.MeshLambertMaterial({ color: 0x1b2029 }));
+      const fins = new THREE.InstancedMesh(finGeo, finMat, FIN);
+      const slitGeo = track(new THREE.BoxGeometry(0.045, 8.2, 0.10));
+      const slitMat = track(new THREE.MeshBasicMaterial({ color: 0xcfe0f8, transparent: true, opacity: 0.22, fog: false }));
+      const slits = new THREE.InstancedMesh(slitGeo, slitMat, Math.ceil(FIN / 4));
+      const dm = new THREE.Object3D(); let si = 0;
+      for (let i = 0; i < FIN; i++) {
+        const a = (i / FIN) * Math.PI * 2;
+        dm.position.set(Math.sin(a) * R, 5.6, Math.cos(a) * R); dm.rotation.set(0, a, 0); dm.scale.set(1, 1, 1); dm.updateMatrix(); fins.setMatrixAt(i, dm.matrix);
+        if (i % 4 === 0) { dm.position.set(Math.sin(a) * (R - 0.20), 5.3, Math.cos(a) * (R - 0.20)); dm.updateMatrix(); slits.setMatrixAt(si++, dm.matrix); }
+      }
+      fins.instanceMatrix.needsUpdate = true; slits.instanceMatrix.needsUpdate = true; fins.frustumCulled = false; slits.frustumCulled = false;
+      G.add(fins); G.add(slits);
+      // soft cove light line at the wall base
+      const coveW = new THREE.Mesh(track(new THREE.CylinderGeometry(18.05, 18.05, 0.07, 72, 1, true)), track(new THREE.MeshBasicMaterial({ color: 0x9fc4e8, transparent: true, opacity: 0.26, side: THREE.BackSide, fog: false })));
+      coveW.position.y = 0.32; G.add(coveW);
+    }
+    // dark glass partition with brushed steel frames on the left flank
+    {
+      const glassW = track(new THREE.MeshBasicMaterial({ color: 0x8fb8dc, transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      const frameW = track(new THREE.MeshBasicMaterial({ color: 0x9aa8bc, transparent: true, opacity: 0.5, fog: false }));
+      for (const a of [1.15, 1.66, 2.22]) {
+        const g = new THREE.Group(); g.position.set(Math.sin(a) * 15.4, 2.4, Math.cos(a) * 15.4); g.rotation.y = a + Math.PI / 2;
+        g.add(new THREE.Mesh(track(new THREE.PlaneGeometry(3.2, 3.6)), glassW));
+        for (const yy of [-1.82, 1.82]) { const bar = new THREE.Mesh(track(new THREE.BoxGeometry(3.3, 0.055, 0.055)), frameW); bar.position.y = yy; g.add(bar); }
+        for (const xx of [-1.64, 0, 1.64]) { const bar = new THREE.Mesh(track(new THREE.BoxGeometry(0.055, 3.7, 0.055)), frameW); bar.position.x = xx; g.add(bar); }
+        G.add(g);
+      }
+    }
+    // VZ wall plaques (slate palette)
+    const bwW = track(brandWallTex('white_gallery'));
+    const bwMatW = track(new THREE.MeshBasicMaterial({ map: bwW, fog: true }));
+    const barMatW = track(new THREE.MeshBasicMaterial({ color: 0x8fe4ff, transparent: true, opacity: 0.7, fog: false }));
+    for (const a of PANEL_ANGLES) {
+      const pn = new THREE.Mesh(track(new THREE.PlaneGeometry(9.2, 2.02)), bwMatW);
+      pn.position.set(Math.sin(a) * 17.15, 3.5, Math.cos(a) * 17.15); pn.rotation.y = a + Math.PI; G.add(pn);
+      const bar = new THREE.Mesh(track(new THREE.BoxGeometry(7.6, 0.045, 0.05)), barMatW);
+      bar.position.set(Math.sin(a) * 17.09, 4.68, Math.cos(a) * 17.09); bar.rotation.y = a; G.add(bar);
+    }
+    // soft contact shadow pool underneath the car
+    const floorShadeW = new THREE.Mesh(track(new THREE.PlaneGeometry(12, 12)), track(new THREE.MeshBasicMaterial({ map: glowW, color: 0x000000, transparent: true, opacity: 0.30, depthWrite: false })));
+    floorShadeW.rotation.x = -Math.PI / 2; floorShadeW.position.y = 0.016; G.add(floorShadeW);
+    themeGroups.white_gallery = G;
+  }
+
+  // ---- WARM GARAGE: board-formed concrete + walnut slats + recessed amber cove light + dark glass bay ----
+  {
+    const G = new THREE.Group(); G.name = 'theme_warm_garage'; G.visible = false; scene.add(G);
+    const concTex = track(canvasTex(1024, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#241b13'; ctx.fillRect(0, 0, w, h);
+      let sd = 17; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      for (let y = 0; y < h; y += 44) {
+        const v = 30 + Math.floor(rnd() * 18);
+        ctx.fillStyle = `rgb(${v + 10},${v + 4},${Math.max(8, v - 6)})`;
+        ctx.fillRect(0, y, w, 41);
+        ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(0, y + 41, w, 3);
+        for (let x = 26 + Math.floor(rnd() * 40); x < w; x += 120 + Math.floor(rnd() * 90)) {
+          ctx.fillStyle = 'rgba(8,5,3,0.55)'; ctx.beginPath(); ctx.arc(x, y + 21, 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,220,180,0.06)'; ctx.beginPath(); ctx.arc(x - 1, y + 20, 2.4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }, { repeat: [3, 1], aniso: 4 }));
+    const wallW2 = new THREE.Mesh(track(new THREE.CylinderGeometry(19, 19, 15, 72, 1, true)),
+      track(new THREE.MeshBasicMaterial({ map: concTex, side: THREE.BackSide, fog: true })));
+    wallW2.position.y = 5.4; G.add(wallW2);
+    const capW2 = new THREE.Mesh(track(new THREE.CircleGeometry(19.1, 48)), track(new THREE.MeshBasicMaterial({ color: 0x0c0805, side: THREE.DoubleSide })));
+    capW2.rotation.x = Math.PI / 2; capW2.position.y = 12.9; G.add(capW2);
+    // warm polished concrete floor
+    const floorT2 = track(canvasTex(1024, 1024, (ctx, w, h) => {
+      ctx.fillStyle = '#2a2119'; ctx.fillRect(0, 0, w, h);
+      let sd = 71; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 1400; i++) { const v = 60 + Math.floor(rnd() * 90); ctx.fillStyle = `rgba(${v + 20},${v + 6},${v - 12},${0.03 + rnd() * 0.04})`; ctx.beginPath(); ctx.arc(rnd() * w, rnd() * h, 2 + rnd() * 14, 0, Math.PI * 2); ctx.fill(); }
+      for (let i = 0; i <= 4; i++) { ctx.strokeStyle = 'rgba(12,8,5,0.75)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(i * w / 4, 0); ctx.lineTo(i * w / 4, h); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i * h / 4); ctx.lineTo(w, i * h / 4); ctx.stroke(); }
+    }, { repeat: [2, 2], aniso: 4 }));
+    const floorW2 = new THREE.Mesh(track(new THREE.CircleGeometry(30, 72)),
+      track(new THREE.MeshStandardMaterial({ map: floorT2, color: 0x93887a, roughness: 0.72, metalness: 0.1, envMap: envMap || null, envMapIntensity: 0.22 })));
+    floorW2.rotation.x = -Math.PI / 2; floorW2.position.y = 0.0; G.add(floorW2);
+    // warm cove LED band + amber floor pool
+    const covMat = track(new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0.5, side: THREE.BackSide, fog: false }));
+    const cove = new THREE.Mesh(track(new THREE.CylinderGeometry(18.4, 18.4, 0.10, 72, 1, true)), covMat); cove.position.y = 4.55; G.add(cove);
+    const cove2 = new THREE.Mesh(track(new THREE.CylinderGeometry(18.4, 18.4, 0.05, 72, 1, true)), covMat); cove2.position.y = 2.1; G.add(cove2);
+    const glow2 = track(softGlowTex());
+    const pool2 = new THREE.Mesh(track(new THREE.PlaneGeometry(22, 22)), track(new THREE.MeshBasicMaterial({ map: glow2, color: 0xffa050, transparent: true, opacity: 0.045, depthWrite: false, blending: THREE.AdditiveBlending })));
+    pool2.rotation.x = -Math.PI / 2; pool2.position.y = 0.018; G.add(pool2);
+    // walnut slat wall sections
+    const slatGeo2 = track(new THREE.BoxGeometry(0.14, 6.4, 0.26));
+    const slatMat2 = track(new THREE.MeshLambertMaterial({ color: 0x5a3a1e }));
+    const slatAngles2 = [];
+    for (const pa of PANEL_ANGLES) for (let j = -22; j <= 22; j++) { if (Math.abs(j) < 7) continue; slatAngles2.push(pa + j * 0.038); }
+    for (const base of [1.15, 4.4]) for (let j = -7; j <= 7; j++) slatAngles2.push(base + j * 0.04);
+    const slats2 = new THREE.InstancedMesh(slatGeo2, slatMat2, slatAngles2.length);
+    { const sd2 = new THREE.Object3D(); slatAngles2.forEach((a, i) => { const r = 17.9; sd2.position.set(Math.sin(a) * r, 3.3, Math.cos(a) * r); sd2.rotation.set(0, a, 0); sd2.updateMatrix(); slats2.setMatrixAt(i, sd2.matrix); }); }
+    slats2.instanceMatrix.needsUpdate = true; slats2.frustumCulled = false; G.add(slats2);
+    // dark glass bay partition on the right flank
+    const glass2 = track(new THREE.MeshBasicMaterial({ color: 0x7fc8d8, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    const frame2 = track(new THREE.MeshBasicMaterial({ color: 0xffc987, transparent: true, opacity: 0.55, fog: false }));
+    for (const a of [1.68, 1.18, 2.55]) {
+      const g = new THREE.Group(); g.position.set(Math.sin(a) * 15.2, 2.3, Math.cos(a) * 15.2); g.rotation.y = a + Math.PI / 2;
+      g.add(new THREE.Mesh(track(new THREE.PlaneGeometry(3.1, 3.4)), glass2));
+      for (const yy of [-1.72, 1.72]) { const bar = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.06, 0.06)), frame2); bar.position.y = yy; g.add(bar); }
+      for (const xx of [-1.58, 0, 1.58]) { const bar = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 3.5, 0.06)), frame2); bar.position.x = xx; g.add(bar); }
+      G.add(g);
+    }
+    // warm overhead track fixtures
+    for (const [x, z, w2, d2, rot] of [[0, 0.3, 8.6, 0.36, 0], [-3.3, -3.4, 5.2, 0.28, 0.42], [3.3, -3.4, 5.2, 0.28, -0.42], [0, 4.9, 5.0, 0.28, 0]]) {
+      const g = new THREE.Group(); g.position.set(x, 6.4, z); g.rotation.y = rot;
+      g.add(new THREE.Mesh(track(new THREE.BoxGeometry(w2 + 0.36, 0.22, d2 + 0.4)), track(new THREE.MeshBasicMaterial({ color: 0x0e0906 }))));
+      const bar = new THREE.Mesh(track(new THREE.BoxGeometry(w2, 0.05, d2)), track(new THREE.MeshBasicMaterial({ color: 0xffe6c4, fog: false }))); bar.position.y = -0.05; g.add(bar);
+      const halo = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: glow2, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+      halo.position.y = -0.3; halo.scale.set(w2 * 1.1, 1.7, 1); g.add(halo);
+      G.add(g);
+    }
+    // VZ brass-toned wall plaques
+    const bwW2 = track(brandWallTex('warm_garage'));
+    const bwMatW2 = track(new THREE.MeshBasicMaterial({ map: bwW2, fog: true }));
+    const barMatW2 = track(new THREE.MeshBasicMaterial({ color: 0xffb45a, transparent: true, opacity: 0.7, fog: false }));
+    for (const a of PANEL_ANGLES) {
+      const pn = new THREE.Mesh(track(new THREE.PlaneGeometry(9.2, 2.02)), bwMatW2);
+      pn.position.set(Math.sin(a) * 17.15, 3.5, Math.cos(a) * 17.15); pn.rotation.y = a + Math.PI; G.add(pn);
+      const bar = new THREE.Mesh(track(new THREE.BoxGeometry(7.6, 0.045, 0.05)), barMatW2);
+      bar.position.set(Math.sin(a) * 17.09, 4.68, Math.cos(a) * 17.09); bar.rotation.y = a; G.add(bar);
+    }
+    themeGroups.warm_garage = G;
+  }
+
+  // ============================================================================
+  // v15 FLAGSHIP THEME — REAL VR SHOWROOM .glb ("Garage/Showroom VR ready" by matteo.pascale, CC BY 4.0 · 3.4 MB)
+  // Architected hall: spiral staircase, glass mezzanine, recessed LED ceiling grids & dark wall screens.
+  // Restyled in our obsidian/ice-blue palette, model shifted so the car bay sits exactly at world origin (y = 0).
+  // ============================================================================
+  const VR_Z_SHIFT = -6.0;   // model z 6.0 → world 0 (open grand hall, 7 m ceiling, staircase & LED grids behind the car)
+  {
+    const G = new THREE.Group(); G.name = 'theme_vr_showroom'; G.visible = false; scene.add(G);
+    themeGroups.vr_showroom = G;
+    const vrLoader = new GLTFLoader();
+    vrLoader.load('assets/models/showroom_vr.glb?v=16', (gltf) => {
+      const root = gltf.scene;
+      root.position.set(0, 0, VR_Z_SHIFT);
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        const nm = String(o.material && o.material.name || '');
+        const disposeOld = () => { try { if (o.material && o.material.dispose) o.material.dispose(); } catch (e) {} };
+        let mat;
+        if (nm === 'Material.007') {
+          // floor → dark polished slate with mirror-like specular sheen
+          mat = new THREE.MeshStandardMaterial({ color: 0x343c4a, roughness: 0.22, metalness: 0.5, envMap: envMap || null, envMapIntensity: 1.15 });
+        } else if (nm === 'Material.003') {
+          // main shell (walls / ceiling / frames)
+          mat = new THREE.MeshStandardMaterial({ color: 0x2a313d, roughness: 0.8, metalness: 0.1 });
+        } else if (nm === 'Material.004') {
+          // back obsidian wall panel
+          mat = new THREE.MeshStandardMaterial({ color: 0x0b111b, roughness: 0.22, metalness: 0.72, envMap: envMap || null, envMapIntensity: 0.9 });
+        } else if (nm === 'Material.002') {
+          // mezzanine glass parapet → smoked glass
+          mat = new THREE.MeshStandardMaterial({ color: 0x1a2534, roughness: 0.12, metalness: 0.6, transparent: true, opacity: 0.62, envMap: envMap || null, envMapIntensity: 1.0 });
+        } else if (nm === 'Material.001') {
+          // hanging LED ceiling grid panels → bright ice-white light panels
+          mat = new THREE.MeshBasicMaterial({ color: 0xeef5ff, fog: false });
+        } else if (nm === 'Material' || nm === 'Material.006') {
+          // ceiling grid frames
+          mat = new THREE.MeshStandardMaterial({ color: 0x0c1119, roughness: 0.5, metalness: 0.5 });
+        } else if (nm === 'ringhiera') {
+          // mezzanine railing → brushed steel
+          mat = new THREE.MeshStandardMaterial({ color: 0x9db0c6, roughness: 0.28, metalness: 0.88, envMap: envMap || null, envMapIntensity: 1.0 });
+        } else if (nm === 'Material.008') {
+          // spiral staircase steel spine
+          mat = new THREE.MeshStandardMaterial({ color: 0xa8b8cc, roughness: 0.32, metalness: 0.82, envMap: envMap || null, envMapIntensity: 0.95 });
+        } else if (nm === 'material_0') {
+          // spiral staircase ribbon → frosted glass
+          mat = new THREE.MeshStandardMaterial({ color: 0xbfd6ee, roughness: 0.16, metalness: 0.2, transparent: true, opacity: 0.5, envMap: envMap || null, envMapIntensity: 1.1 });
+        } else {
+          mat = new THREE.MeshStandardMaterial({ color: 0x2a303b, roughness: 0.7, metalness: 0.2 });
+        }
+        disposeOld(); o.material = mat;
+      });
+      G.add(root);
+      // VZ wall plaque above the back obsidian wall + emissive screen panels on the side walls
+      const bwVr = brandWallTex('vr_showroom');
+      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 1.66), new THREE.MeshBasicMaterial({ map: bwVr, fog: true }));
+      plaque.position.set(0, 5.35, -3.72 + VR_Z_SHIFT); G.add(plaque);
+      const glowV = softGlowTex();
+      const glowMat = new THREE.MeshBasicMaterial({ map: glowV, color: 0x8fd8ff, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      for (const sx of [-1, 1]) {
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.7), new THREE.MeshBasicMaterial({ map: brandWallTex('vr_showroom'), transparent: true, opacity: 0.9, fog: true }));
+        scr.position.set(sx * 8.86, 2.3, 2.4 + VR_Z_SHIFT); scr.rotation.y = -sx * Math.PI / 2; G.add(scr);
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(7, 3.4), glowMat);
+        halo.position.set(sx * 8.84, 2.3, 2.4 + VR_Z_SHIFT); halo.rotation.y = -sx * Math.PI / 2; G.add(halo);
+      }
+      // cool-silver inlaid floor ring around the car bay + soft floor reflection pool
+      const ring = new THREE.Mesh(new THREE.RingGeometry(3.58, 3.64, 128), new THREE.MeshBasicMaterial({ color: 0xaec4de, transparent: true, opacity: 0.5 }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; G.add(ring);
+      const ring2 = new THREE.Mesh(new THREE.RingGeometry(5.6, 5.63, 128), new THREE.MeshBasicMaterial({ color: 0x8a9db8, transparent: true, opacity: 0.24 }));
+      ring2.rotation.x = -Math.PI / 2; ring2.position.y = 0.012; G.add(ring2);
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(15, 15), new THREE.MeshBasicMaterial({ map: glowV, color: 0x9fc8ff, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending }));
+      pool.rotation.x = -Math.PI / 2; pool.position.y = 0.014; G.add(pool);
+      // high linear LED ceiling bars for light streaks
+      const barMat = new THREE.MeshBasicMaterial({ color: 0xeaf3ff, fog: false });
+      for (const [x, z, w2, rot] of [[0, 1.8, 9.0, 0], [-3.6, -1.4, 4.6, 0.5], [3.6, -1.4, 4.6, -0.5]]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(w2, 0.06, 0.16), barMat);
+        bar.position.set(x, 6.86, z + VR_Z_SHIFT); bar.rotation.y = rot; G.add(bar);
+      }
+      G.visible = themeName === 'vr_showroom';
+    }, undefined, (e) => { console.warn('vr showroom load failed', e); });
+  }
+
+  const THEME_CFG = {
+    vr_showroom: { hemi: [0xd8e6ff, 0x1a212c, 0.78], key: [0xf6f9ff, 600], top: [0xeef4ff, 380], rimA: [0xcfe2ff, 360], rimB: [0xffe8d0, 250], fill: [0xdfe9ff, 230], shadowOp: 0.88, bg: 0x0c1118, fog: [0x11161f, 26, 86], exposure: 1.04 },
+    white_gallery: { hemi: [0xcfe0ff, 0x151a22, 0.62], key: [0xf4f8ff, 520], top: [0xeaf2ff, 300], rimA: [0xcfe2ff, 330], rimB: [0xffe8d0, 210], fill: [0xdce8ff, 190], shadowOp: 0.84, bg: 0x14181f, fog: [0x181d25, 22, 64], exposure: 1.0 },
+    warm_garage: { hemi: [0xffe2bd, 0x1a1109, 0.52], key: [0xfff0dc, 360], top: [0xffd9a8, 190], rimA: [0xffb45c, 200], rimB: [0xff9a46, 120], fill: [0xffe2c4, 110], shadowOp: 0.86, bg: 0x110b07, fog: [0x19110a, 20, 58], exposure: 0.94 },
+    neon_bunker: { hemi: [0xdfe8ff, 0x0a0c12, 0.55], key: [0xffffff, 520], top: [0xf2f6ff, 300], rimA: [0xcfe0ff, 340], rimB: [0xffe6c8, 230], fill: [0xd8e4ff, 150], shadowOp: 0.88, bg: 0x05070c, fog: [0x06080e, 20, 54], exposure: 1.0 },
+  };
+  let themeName = 'vr_showroom';
+  function setTheme(name) {
+    const n = SHOWROOM_THEMES.includes(name) ? name : 'vr_showroom';
+    themeName = n;
+    for (const k of SHOWROOM_THEMES) { const g = themeGroups[k]; if (g) g.visible = (k === n); }
+    const L = THEME_CFG[n];
+    hemi.color.setHex(L.hemi[0]); hemi.groundColor.setHex(L.hemi[1]); hemi.intensity = L.hemi[2];
+    key.color.setHex(L.key[0]); key.intensity = L.key[1];
+    top.color.setHex(L.top[0]); top.intensity = L.top[1];
+    rimA.color.setHex(L.rimA[0]); rimA.intensity = L.rimA[1];
+    rimB.color.setHex(L.rimB[0]); rimB.intensity = L.rimB[1];
+    fill.color.setHex(L.fill[0]); fill.intensity = L.fill[1];
+    spotLights[0].base = L.key[1]; spotLights[1].base = L.top[1]; spotLights[2].base = L.rimA[1]; spotLights[3].base = L.rimB[1]; spotLights[4].base = L.fill[1];
+    carShadowMat.opacity = L.shadowOp;
+    scene.background = new THREE.Color(L.bg);
+    scene.fog = new THREE.Fog(L.fog[0], L.fog[1], L.fog[2]);
+    try { renderer.toneMappingExposure = L.exposure; } catch (e) {}
+    if (mirrorClone) mirrorClone.visible = (n === 'vr_showroom' || n === 'neon_bunker' || n === 'warm_garage') && gfxQ === 'high' && !!(car && car.group.visible);
+    return themeName;
+  }
 
   // ---------------- SINGLE-CAR SLOT (all showroom cars live here — nothing else may) ----------------
   const carSlot = new THREE.Group();
@@ -537,8 +863,8 @@ export function createShowroom(renderer) {
       const cached = getLoadProgress(wantKey);
       if (!(cached && cached.done)) { try { preloadModel(wantKey); } catch (e) {} }
       setLoaderUI(true, cached && cached.done ? 1 : 0, opts.label || '');
-      // v13 — outgoing car rolls forward out of the spotlight on spinning tyres before the new car rolls in
-      if (car && opts.animate !== false && dir !== 0) leaving = { t: 0, dur: 0.15, dir, z0: car.group.position.z, x0: car.group.position.x };
+      // v15 (IMG_0983): NEVER leave the stage empty — the previous car stays right there on the turntable
+      // (with a sleek glowing loading ring overlay) until the new .glb has compiled, then it rolls/slides in.
       if (!car) { /* nothing on stage yet → pumpPending mounts as soon as the glb resolves */ }
     } else {
       // procedural car: mount right away (purges any previous car)
@@ -623,19 +949,19 @@ export function createShowroom(renderer) {
   const SHOT_TOTAL = HOME_SHOTS.reduce((a, s) => a + s.dur, 0);
   const TAU = Math.PI * 2;
   const TH0 = 0.35;
+  // v15 — ONE continuous silky loop: angular velocity never stops (no eased stop-and-go at segment seams),
+  // while radius / height / look-target / FOV breathe gently on periodic curves.
   const shotEval = (i, u) => {
-    const e = u * u * (3 - 2 * u);            // smooth ease-in-out for every sweep
+    const tt = HOME_SHOTS.slice(0, i).reduce((a, sh) => a + sh.dur, 0) + u * HOME_SHOTS[i].dur;
+    const ph = (tt / SHOT_TOTAL) * TAU;
     const b = baseR * carZoom;
-    if (i === 0) {
-      // θ: TH0 → TH0 + 1.85  (≈106°) while the camera eases in toward the car
-      return { theta: TH0 + 1.85 * e, r: b * (1.16 - 0.13 * e), h: 1.60 - 0.18 * e, lookY: 0.56, lookZ: 0.10 * (1 - e), fov: 35 - 1.6 * e };
-    }
-    if (i === 1) {
-      // θ: TH0 + 1.85 → TH0 + 3.70  — gliding around the side at steady framing
-      return { theta: TH0 + 1.85 + 1.85 * e, r: b * (1.03 + 0.05 * Math.sin(Math.PI * u)), h: 1.42 - 0.10 * e, lookY: 0.58, lookZ: -0.04 * e, fov: 33.4 + 0.9 * e };
-    }
-    // θ: TH0 + 3.70 → TH0 + 2π (loops seamlessly back into shot 0)
-    return { theta: TH0 + 3.70 + (TAU - 3.70) * e, r: b * (1.03 + 0.13 * e), h: 1.32 + 0.28 * e, lookY: 0.58, lookZ: -0.04 + 0.14 * e, fov: 34.3 + 0.7 * e };
+    return {
+      theta: TH0 + (tt / SHOT_TOTAL) * TAU + Math.sin(ph * 2) * 0.035,
+      r: b * (1.07 + 0.06 * Math.cos(ph)),
+      h: 1.46 + 0.14 * Math.sin(ph + 0.6),
+      lookY: 0.56, lookZ: 0.07 * Math.sin(ph),
+      fov: 34.2 + 0.7 * Math.cos(ph),
+    };
   };
   const INSPECT = { theta: 0.66, h: 1.30, rMul: 1.04, lookY: 0.56, lookZ: 0.04, fov: 33.5 };
 
@@ -666,8 +992,10 @@ export function createShowroom(renderer) {
 
   function applyCamera() {
     const zoomOut = 1 + (Math.abs(shiftXPx) / Math.max(1, viewW)) * 0.75;
-    const R = camR * zoomOut;
-    camera.position.set(Math.sin(theta) * R, camH, Math.cos(theta) * R);
+    const R = camR * (themeName === 'vr_showroom' ? (viewW / Math.max(1, viewH) > 1.8 ? 0.82 : 0.96) : 1) * zoomOut;
+    let px = Math.sin(theta) * R, pz = Math.cos(theta) * R;
+    if (themeName === 'vr_showroom') { px = clamp(px, -7.9, 7.9); pz = clamp(pz, -9.6, 11.2); }  // never clip the real room walls
+    camera.position.set(px, camH, pz);
     lookTarget.set(Math.sin(theta) * lookZ, lookY, Math.cos(theta) * lookZ);
     camera.lookAt(lookTarget);
     if (Math.abs(camera.fov - camFov) > 0.02) { camera.fov = camFov; camera.updateProjectionMatrix(); }
@@ -748,8 +1076,8 @@ export function createShowroom(renderer) {
           theta = manualTheta; camH = manualH; camR = manualR; lookY = shot.lookY; lookZ = 0.0; camFov = 34;
         }
       } else {
-        // silky follow of the continuous eased orbit
-        const k = 1 - Math.exp(-dt * 4.2);
+        // silky follow of the continuous orbit
+        const k = 1 - Math.exp(-dt * 7.0);
         theta += (shot.theta - theta) * k;
         camH += (shot.h - camH) * k;
         camR += (shot.r - camR) * k;
@@ -836,8 +1164,9 @@ export function createShowroom(renderer) {
     applyCamera();
   }
 
-  // ---------------- theme API kept for compatibility (no festive theme in v12) ----------------
-  function setChristmas() { /* removed in v12 — pure luxury studio only */ return 'standard'; }
+  // ---------------- v15 theme API (white_gallery / warm_garage / neon_bunker) ----------------
+  function setChristmas(n) { return setTheme(typeof n === 'string' ? n : themeName); }
+  const getTheme = () => themeName;
 
   let gfxQ = 'high';
   function setQuality(q) {
@@ -863,7 +1192,7 @@ export function createShowroom(renderer) {
       loading: !!pending, loadingFrac: Math.round(loaderFrac * 100) / 100, loaderShown,
       shot: shotInfo ? Math.round(shotInfo.theta * 100) / 100 : 0, shotFov: Math.round(camFov * 10) / 10,
       height: Math.round(camH * 1000) / 1000, camR: Math.round(camR * 100) / 100,
-      theme: 'standard', christmas: false, hangar: false, studio: true,
+      theme: themeName, vrReady: !!(themeGroups.vr_showroom && themeGroups.vr_showroom.children.length > 0), christmas: false, hangar: false, studio: true,
       carId, kind: car ? car.kind : null, isGLB: !!(car && car.isGLB), modelReady: !!(car && car.isGLB && car.ready), modelKey: car && car.modelKey || null,
       bodyHex: car ? '#' + car.bodyMat.color.getHexString() : null,
       wheelHex: car && car.rimMat ? '#' + car.rimMat.color.getHexString() : null,
@@ -881,6 +1210,7 @@ export function createShowroom(renderer) {
     disposables.length = 0;
   }
 
+  setTheme('vr_showroom');
   applyCamera();
-  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, setSceneMode, setQuality, setActive, getActive: () => active, dragStart, dragMove, dragEnd, dragWheel, dragPinch, getState, getCar: () => car, dispose, setChristmas, getTheme: () => 'standard', carSlot };
+  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, setSceneMode, setQuality, setActive, getActive: () => active, dragStart, dragMove, dragEnd, dragWheel, dragPinch, getState, getCar: () => car, dispose, setChristmas, getTheme, setTheme, themes: SHOWROOM_THEMES, carSlot };
 }

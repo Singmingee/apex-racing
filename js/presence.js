@@ -2,8 +2,8 @@
 //   /racing/presence/{pid}  { pid, uid, nick, title, mode, carId, at }     (heartbeat every 12 s; removed on pagehide)
 //   /racing/invites/{pid}   { from, fromNick, code, mode, at }             (direct friend-room invite toast/accept)
 // REST cannot register Firebase onDisconnect(), so presence uses a 35-second TTL heartbeat + keepalive DELETE on pagehide.
-import * as garage from './garage.js?v=15';
-import * as cloud from './cloud.js?v=15';
+import * as garage from './garage.js?v=16';
+import * as cloud from './cloud.js?v=16';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;

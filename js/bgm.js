@@ -8,7 +8,7 @@
 // * Playlist switches (home ⇄ race) reuse the SAME already user-activated element, so iOS never rejects play().
 // * Every mode change resets duck/mute flags and the watchdog immediately revives a paused channel.
 const TRACK_COUNT = { home: 7, race: 20 };
-const BASE_VOL = { home: 0.62, race: 1.0, finish: 1.0 };   // v12: racing BGM lifted ~+20% relative to the engine mix
+const BASE_VOL = { home: 0.60, race: 0.62, finish: 0.86 };   // v15 mix: race ~0.54 (intro ~0.62) · finish swells to ~0.86 · engine leads
 const FADE_IN = 1.8;
 const FADE_OUT = 1.4;
 const XFADE = 2.0;
@@ -54,6 +54,7 @@ export class BgmPlayer {
     this._lastKickTry = 0;
     this._bgPaused = false;
     this._duck = 1;
+    this._swell = 1;            // v15: finish-line BGM swell (0 → 1 over ~1.2s)
     this._waBroken = true;      // MediaElementSource routing intentionally disabled in v11
     try {
       const v = parseFloat(localStorage.getItem(VOL_KEY));
@@ -192,7 +193,7 @@ export class BgmPlayer {
   }
 
   _baseVol() { return BASE_VOL[this.mode] || 0; }
-  _desired() { return this.muted ? 0 : this._baseVol() * this.userVol * (this._duck == null ? 1 : this._duck); }
+  _desired() { const sw = this.mode === 'finish' ? (0.4 + 0.6 * (this._swell == null ? 1 : this._swell)) : 1; return this.muted ? 0 : this._baseVol() * this.userVol * sw * (this._duck == null ? 1 : this._duck); }
   setDuck(level) { this._duck = Math.max(0.55, Math.min(1, Number(level) || 1)); }
 
   // ---- public controls -----------------------------------------------------
@@ -209,10 +210,12 @@ export class BgmPlayer {
     this.nextQueued = false;
     this.crossfading = false;
     this._duck = 1;
+    this._swell = mode === 'finish' ? 0 : 1;   // v15 — finish-line BGM swells up smoothly over ~1.2s
     if (this._bgPaused) return;   // hidden in background: defer playback until backgroundResume()
     if (mode === 'off') { this._fadeOutActive(); return; }
     // racing -> finish cinematic: keep the same track playing and just let the volume lift to 1.0
     if (mode === 'finish' && prev === 'race' && this.playKind === 'race' && this.active >= 0) {
+      this._swell = 0;
       this._ensureTimer();
       this._kick(true);
       return;
@@ -389,6 +392,7 @@ export class BgmPlayer {
     const dt = Math.max(0.01, Math.min(0.25, now - this._lastT));
     this._lastT = now;
     if (this._bgPaused) return;
+    if (this.mode === 'finish' && this._swell < 1) this._swell = Math.min(1, this._swell + dt / 1.2);
     const desired = this._desired();
     for (let i = 0; i < this.ch.length; i++) {
       const c = this.ch[i]; if (!c) continue;

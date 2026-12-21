@@ -1,11 +1,11 @@
-// APEX RACING — lightweight network-first service worker (offline fallback)
-const CACHE = 'apex-racing-v15';
+// VELOCITY ZERO — lightweight network-first service worker (offline fallback)
+const CACHE = 'apex-racing-v16';
 // NOTE: audio/BGM MP3 files are intentionally NOT precached (large 27-track playlists stream with preload="none").
 const CORE = [
   './', './index.html', './css/style.css', './manifest.json',
   './js/game.js', './js/tracks.js', './js/world.js', './js/car.js', './js/audio.js', './js/util.js',
   './js/garage.js', './js/showroom.js', './js/bgm.js', './js/cloud.js', './js/multiplayer.js', './js/admin.js', './js/mail.js', './js/career.js', './js/pad.js', './js/qr.js',
-  './js/modeldb.js', './js/models.js', './js/presence.js', './js/props.js', './js/norddata.js',
+  './js/modeldb.js', './js/models.js', './js/presence.js', './js/props.js', './js/norddata.js', './js/icons.js', './js/coupons.js',
   './vendor/three.module.min.js',
   './vendor/loaders/GLTFLoader.js', './vendor/loaders/DRACOLoader.js', './vendor/loaders/KTX2Loader.js',
   './vendor/utils/BufferGeometryUtils.js', './vendor/utils/WorkerPool.js',

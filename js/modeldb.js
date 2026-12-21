@@ -55,14 +55,35 @@ export const MODEL_DB = {
   },
   ferrari_laferrari: {
     file: 'ferrari_laferrari.glb', len: 4.70, tris: 266331, yaw: Math.PI, eng: 'v12', yLift: 0.162,
-    matFix: { 'rim.001': { metallic: 0.92, roughness: 0.24 }, 'rim.002': { metallic: 0.92, roughness: 0.24 }, 'rim.003': { metallic: 0.92, roughness: 0.24 }, 'rim.004': { metallic: 0.92, roughness: 0.24 }, 'disc.003': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.004': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.005': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.006': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 } },
+    matFix: { 'rim.001': { metallic: 0.92, roughness: 0.24 }, 'rim.002': { metallic: 0.92, roughness: 0.24 }, 'rim.003': { metallic: 0.92, roughness: 0.24 }, 'rim.004': { metallic: 0.92, roughness: 0.24 }, 'disc.003': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.004': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.005': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.006': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 },
+      // v15 — IMG_0980: tire rubber ring glowed white/silver → force deep matte dark rubber (rims untouched)
+      'material': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 },
+      'tread.001': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 },
+      'tread.002': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 },
+      'tread.003': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 },
+      'tread.004': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 } },
     paint: ['Body'], accent: ['Viper'], rim: ['rim.001', 'rim.002', 'rim.003', 'rim.004', 'chrome'], head: ['Front_headlights.001', 'head_lights_glasses.002', 'run_lights'], tail: ['tail_lights', 'Rear_headlights', 'red_light', 'break_lights.001'],
     credit: { title: 'Ferrari LaFerrari', author: 'wwwvecarzcom', source: 'sketchfab.com (via TencentYoutuResearch/Palm-Applications)', license: 'CC BY 4.0' },
   },
   // ---------------- three.js examples ----------------
   fr_458: {
-    file: 'fr_458.glb', len: 4.53, tris: 358788, yaw: 0, eng: 'v8flat',
+    file: 'fr_458.glb', len: 4.53, tris: 358788, yaw: Math.PI, eng: 'v8flat',
     paint: ['Body_Color'], accent: ['Ferrari_Yellow'], rim: ['metal_gray'], head: ['Projector_Glass'], tail: ['Taillight_Glass'],
+    // v15 — IMG_0972: 458 faced backwards in the studio (native nose = -Z) → yaw π; and its raw PBR values blew
+    // out the white interior carpet + flat matte red paint + rims → rich, realistic satin red & dark cabin.
+    matFix: {
+      'Body_Color': { metallic: 0.42, roughness: 0.30, envMapIntensity: 1.05 },
+      'metal_gray': { metallic: 0.86, roughness: 0.30, envMapIntensity: 0.85 },
+      'Carpet': { color: 0x14161b, metallic: 0.02, roughness: 0.92 },
+      'Interior_light': { color: 0x1d2028, metallic: 0.05, roughness: 0.82 },
+      'Interior_dark': { color: 0x15171d, metallic: 0.04, roughness: 0.86 },
+      'Leather': { color: 0x17191f, metallic: 0.04, roughness: 0.82 },
+      'Leather_red': { color: 0x5a1418, metallic: 0.05, roughness: 0.78 },
+      'plastic_gray': { color: 0x2a2d34, metallic: 0.1, roughness: 0.72 },
+      'Carbon_Fiber': { color: 0x1a1d23, metallic: 0.35, roughness: 0.42 },
+      'Glass_Gray': { color: 0x0e141d, metallic: 0.55, roughness: 0.08 },
+      'Tires': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.25 },
+    },
     credit: { title: 'Ferrari 458 Italia', author: 'three.js examples contributors', source: 'github.com/mrdoob/three.js', license: 'MIT' },
   },
   // ---------------- game-rhyflitzer (MIT code; models CC BY 4.0) ----------------
@@ -204,11 +225,6 @@ export const MODEL_DB = {
     paint: ['Body'], accent: [], rim: [], head: ['LampHead'], tail: ['LampTail'],
     credit: { title: 'Mr Bean Car (Mini Classic)', author: 'Sxi.Sai / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
   },
-  rh_duck: {
-    file: 'rh_duck.glb', len: 3.82, tris: 30747, yaw: -90 * D2R, eng: 'v6tt',
-    paint: ['Body'], accent: ['Trim', 'Black'], rim: ['Chrome', 'Steel'], head: ['LampHead'], tail: ['LampTail'],
-    credit: { title: 'Citroen 2CV', author: '3DDomino / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
-  },
   rh_estate: {
     file: 'rh_estate.glb', len: 4.56, tris: 28029, yaw: -90 * D2R, eng: 'tti6',
     paint: ['Paint'], accent: ['Black', 'Chrome'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
@@ -228,6 +244,27 @@ export const MODEL_DB = {
     file: 'rh_coupe.glb', len: 4.38, tris: 26079, yaw: -90 * D2R, eng: 'tti6',
     paint: ['Paint'], accent: ['Trim', 'Black'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
     credit: { title: '2012 BMW 1M Coupe', author: 'OUTPISTON / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY-NC-SA 4.0' },
+  },
+  // ---------------- v15 RALLY additions — clean CC0 original rally-spec racers (zuujis-cc0, CC0 1.0) ----------------
+  zz_quickstep: {
+    file: 'zz_quickstep.glb', len: 4.45, tris: 21775, yaw: 0, eng: 'tti6',
+    paint: ['paint'], accent: ['trim', 'chrome'], rim: ['rim'], head: ['headlight'], tail: ['taillight'],
+    credit: { title: 'Zuujis Quickstep (original rally racer)', author: 'Zuujis / Codex', source: 'github.com/zuujis-cc0/free-game-assets-cars', license: 'CC0 1.0' },
+  },
+  zz_windshift: {
+    file: 'zz_windshift.glb', len: 4.52, tris: 23595, yaw: 0, eng: 'v8cross',
+    paint: ['paint'], accent: ['trim', 'chrome'], rim: ['rim'], head: ['headlight'], tail: ['taillight'],
+    credit: { title: 'Zuujis Windshift (original rally racer)', author: 'Zuujis / Codex', source: 'github.com/zuujis-cc0/free-game-assets-cars', license: 'CC0 1.0' },
+  },
+  zz_bluehour: {
+    file: 'zz_bluehour.glb', len: 4.58, tris: 24355, yaw: 0, eng: 'v10',
+    paint: ['paint'], accent: ['trim', 'chrome'], rim: ['rim'], head: ['headlight'], tail: ['taillight'],
+    credit: { title: 'Zuujis Blue Hour (original rally-spec prototype)', author: 'Zuujis / Codex', source: 'github.com/zuujis-cc0/free-game-assets-cars', license: 'CC0 1.0' },
+  },
+  zz_skipjack: {
+    file: 'zz_skipjack.glb', len: 4.62, tris: 23849, yaw: 0, eng: 'v12',
+    paint: ['paint'], accent: ['trim', 'chrome'], rim: ['rim'], head: ['headlight'], tail: ['taillight'],
+    credit: { title: 'Zuujis Skipjack (original hyper rally prototype)', author: 'Zuujis / Codex', source: 'github.com/zuujis-cc0/free-game-assets-cars', license: 'CC0 1.0' },
   },
 };
 

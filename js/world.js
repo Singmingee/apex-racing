@@ -2,8 +2,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=15';
-import { getCarEnvMap } from './car.js?v=15';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=16';
+import { getCarEnvMap } from './car.js?v=16';
 
 const DS = 2.0;
 
@@ -148,7 +148,7 @@ function guardTexture() {
 
 function sponsorWallTexture() {
   const brands = [
-    ['APEX', '#e8edf3', '#101318'], ['NOVA', '#ff2d55', '#ffffff'], ['VOLT', '#2ad8ff', '#07141a'],
+    ['VELOCITY', '#e8edf3', '#101318'], ['NOVA', '#ff2d55', '#ffffff'], ['VOLT', '#2ad8ff', '#07141a'],
     ['ORBIT', '#ffd23a', '#1b1500'], ['KINETIC', '#f4f6f9', '#1a0d1f'], ['LUMEN', '#7c5cff', '#ffffff'],
   ];
   return canvasTex(1024, 64, (ctx, w, h) => {
@@ -239,10 +239,10 @@ function hairpinTexture() {
 
 function bannerTexture(mode, trackName, subOverride) {
   let cfg = {
-    drift: { title: 'APEX DRIFT', sub: 'NIGHT PASS', a: '#ffb020', b: '#ff5d2a' },
-    f1: { title: 'APEX GRAND PRIX', sub: 'DRS ZONE', a: '#ff2f45', b: '#ffffff' },
-    street: { title: 'APEX STREET', sub: 'DUSK RING', a: '#2ad8ff', b: '#ff4fd8' },
-  }[mode] || { title: 'APEX RACING', sub: 'CIRCUIT', a: '#ffb020', b: '#ff5d2a' };
+    drift: { title: 'VELOCITY RALLY', sub: 'NIGHT PASS', a: '#ffb020', b: '#ff5d2a' },
+    f1: { title: 'VELOCITY GRAND PRIX', sub: 'DRS ZONE', a: '#ff2f45', b: '#ffffff' },
+    street: { title: 'VELOCITY STREET', sub: 'DUSK RING', a: '#2ad8ff', b: '#ff4fd8' },
+  }[mode] || { title: 'VELOCITY ZERO', sub: 'CIRCUIT', a: '#ffb020', b: '#ff5d2a' };
   if (trackName) cfg = { ...cfg, title: trackName };
   if (subOverride) cfg = { ...cfg, sub: subOverride };
   return canvasTex(1024, 160, (ctx, w, h) => {
@@ -698,7 +698,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
   }[theme] || { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x8fa8ff, hemiG: 0x12151f, hemiI: 1.6, dir: 0xaec4ff, dirI: 1.0 };
   // v12: SKYLINE EXPRESS gets its own richer night-city atmosphere (deeper blue zenith, brighter haze, stronger lights)
   if (isMetro) Object.assign(skyCfg, { top: 0x06132b, mid: 0x2f5484, bot: 0x0b1322, fog: 0x162a46, near: 80, far: 460, hemiS: 0xbad4f6, hemiG: 0x152030, hemiI: 1.85, dir: 0xc8dcf6, dirI: 1.45 });
-  scene.fog = new THREE.Fog(skyCfg.fog, skyCfg.near, skyCfg.far);
+  // v15 clarity: push fog back (~45% further) so distant road, skyline & landmarks stay crisp
+  scene.fog = new THREE.Fog(skyCfg.fog, Math.round(skyCfg.near * 1.45), Math.round(skyCfg.far * 1.42));
 
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -1674,7 +1675,12 @@ export function buildWorld(scene, track, mode, opts = {}) {
     add(segmentedRibbon(track, half, half + 1.28, 0.05, curbMat, 2.4, curbPred));
     const wallTex = trackD(sponsorWallTexture());
     const wallMat = trackD(new THREE.MeshLambertMaterial({ map: wallTex, side: THREE.DoubleSide }));
-    add(verticalRibbon(track, -half - 0.36, 0.05, 1.15, wallMat, 22));
+    // v15 — IMG_0982: the right-hand barrier ribbon runs U in the opposite direction, so its own texture copy is
+    // U-flipped (repeat.x=-1, offset.x=1) → every sponsor banner reads forward left-to-right on BOTH sides.
+    const wallTexR = trackD(sponsorWallTexture());
+    wallTexR.wrapS = THREE.RepeatWrapping; wallTexR.repeat.x = -1; wallTexR.offset.x = 1; wallTexR.needsUpdate = true;
+    const wallMatR = trackD(new THREE.MeshLambertMaterial({ map: wallTexR, side: THREE.DoubleSide }));
+    add(verticalRibbon(track, -half - 0.36, 0.05, 1.15, wallMatR, 22));
     add(verticalRibbon(track, half + 0.36, 0.05, 1.15, wallMat, 22));
     // red / white painted top edge of the barriers
     const topRed = trackD(new THREE.MeshBasicMaterial({ color: 0xff3a4c, side: THREE.DoubleSide }));
@@ -2264,8 +2270,66 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const g = new THREE.Group(); g.position.set(p0.x, p0.y || 0, p0.z);
       g.rotation.order = 'YXZ'; g.rotation.y = p0.yaw;
       g.rotation.x = -Math.atan2((p1.y || 0) - (p0.y || 0), r.len);
-      // triangular prism wedge
       const hw = w / 2;
+      if (r.barrel) {
+        // v15 — BARREL-ROLL RAMP: asymmetric twisted ribbon deck (banked ~66°) with gold/cyan edge rails
+        const N = 14;
+        const pos = [], uv = [], idx = [];
+        const edgePts = { l: [], r: [] };
+        for (let i = 0; i <= N; i++) {
+          const t = i / N;
+          const ysurf = h * t;
+          const bank = t * 1.15;               // asymmetric twist toward the launch lip
+          const cl = Math.cos(bank), sl = Math.sin(bank);
+          const xl = -hw * cl, yl = Math.max(0.04, ysurf - hw * sl) + 0.03;
+          const xr = hw * cl, yr = Math.max(0.04, ysurf + hw * sl) + 0.03;
+          const zz = L * t;
+          pos.push(xl, yl, zz, xr, yr, zz, xl, 0.02, zz, xr, 0.02, zz);
+          uv.push(0, 1 - t, 1, 1 - t, 0, 1 - t, 1, 1 - t);
+          edgePts.l.push([xl, yl + 0.06, zz]); edgePts.r.push([xr, yr + 0.06, zz]);
+        }
+        for (let i = 0; i < N; i++) {
+          const a = i * 4, b = (i + 1) * 4;
+          idx.push(a, b, b + 1, a, b + 1, a + 1);                 // twisted top deck
+          idx.push(a, a + 2, b + 2, a, b + 2, b);                 // left skirt
+          idx.push(a + 1, b + 1, b + 3, a + 1, b + 3, a + 3);     // right skirt
+        }
+        const e = N * 4;
+        idx.push(e, e + 3, e + 1, e, e + 2, e + 3);               // end cap
+        const bg = new THREE.BufferGeometry();
+        bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        bg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        bg.setIndex(idx); bg.computeVertexNormals(); trackD(bg);
+        const barrelMat = trackD(new THREE.MeshBasicMaterial({ map: chevTex, side: THREE.DoubleSide }));
+        g.add(new THREE.Mesh(bg, barrelMat));
+        // glowing banked edge rails following the twist
+        const upV = new THREE.Vector3(0, 0, 1);
+        for (const [pts, mat] of [[edgePts.l, edgeCy], [edgePts.r, edgeAm]]) {
+          for (let i = 0; i < N; i++) {
+            const a = pts[i], b = pts[i + 1];
+            const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+            const len = Math.hypot(dx, dy, dz);
+            const rg = trackD(new THREE.BoxGeometry(0.12, 0.16, len));
+            const rail = new THREE.Mesh(rg, mat);
+            rail.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+            rail.quaternion.setFromUnitVectors(upV, new THREE.Vector3(dx, dy, dz).normalize());
+            g.add(rail);
+          }
+        }
+        // twin barrel-roll beacons at the launch lip + violet entry glow pool
+        for (const sx of [-1, 1]) {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexC, color: sx < 0 ? 0x2ad8ff : 0xffb020, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
+          sp.position.set(sx * (hw + 0.25), h + 0.6, L);
+          sp.scale.setScalar(2.8);
+          g.add(sp);
+        }
+        const pool = new THREE.Mesh(trackD(new THREE.PlaneGeometry(w * 2.6, L * 1.8)), trackD(new THREE.MeshBasicMaterial({ map: poolTexC, color: 0xa05cff, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending })));
+        pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.04, L * 0.32);
+        g.add(pool);
+        add(g);
+        continue;
+      }
+      // triangular prism wedge (standard jump ramp)
       const verts = [
         // top slope (front-left, front-right, back-right, back-left)
         -hw, 0.02, 0, hw, 0.02, 0, hw, h + 0.02, L, -hw, h + 0.02, L,

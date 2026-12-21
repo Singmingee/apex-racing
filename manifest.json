@@ -1,7 +1,7 @@
 {
-  "name": "APEX RACING — 3D 드리프트 · F1 · 스트리트",
-  "short_name": "APEX RACING",
-  "description": "3모드 3D 웹 아케이드 레이싱 — 야간 산악 드리프트, F1 그랑프리(DRS), 황혼 스트리트 서킷.",
+  "name": "VELOCITY ZERO — 3D 랠리 · F1 · 스트리트",
+  "short_name": "VELOCITY ZERO",
+  "description": "VELOCITY ZERO — 3모드 3D 웹 아케이드 레이싱: 랠리 스테이지, F1 그랑프리(DRS), 스트리트 서킷.",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",

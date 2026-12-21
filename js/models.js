@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=15';
-import { IS_IOS } from './util.js?v=15';
+import { MODEL_DB } from './modeldb.js?v=16';
+import { IS_IOS } from './util.js?v=16';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -184,12 +184,14 @@ function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, fixMap,
     if (fx.roughness != null) c.roughness = fx.roughness;
     if (fx.clearcoat != null && 'clearcoat' in c) c.clearcoat = fx.clearcoat;
     if (fx.envMapIntensity != null) c.envMapIntensity = fx.envMapIntensity;
+    if (fx.emissive != null && c.emissive && c.emissive.setHex) c.emissive.setHex(fx.emissive);
+    if (fx.emissiveIntensity != null && 'emissiveIntensity' in c) c.emissiveIntensity = fx.emissiveIntensity;
     if (fx.opacity != null) { c.opacity = fx.opacity; c.transparent = fx.opacity < 1; c.depthWrite = false; }
     c.needsUpdate = true;
   }
-  // ===== v14 HARD MATERIAL AUDIT (IMG_0966): synthetic default 0.8-grey tires & white glass (lexus/camaro_19 etc.) =====
+  // ===== v14/v15 HARD MATERIAL AUDIT: synthetic default 0.8-grey tires & white glass =====
   // 1) Tires → matte dark rubber (never override alloy rims / paint / accents)
-  if (!roleFixed && !fx && /(^|[^a-z])(tire|tyre|rubber)([^a-z]|$)/.test(comb) && !/steer/.test(comb)) {
+  if (!roleFixed && !fx && /(^|[^a-z])(tire|tyre|tread|rubber)([^a-z]|$)/.test(comb) && !/steer/.test(comb)) {
     if (c.color && c.color.setHex) c.color.setHex(0x181a1f);
     if ('roughness' in c) c.roughness = 0.86;
     if ('metalness' in c) c.metalness = 0.04;
@@ -249,8 +251,7 @@ function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, fixMap,
     if (c.emissive.setHex) c.emissive.setHex(0xfff2d8);
     c.emissiveIntensity = 0.9;
     c.toneMapped = true;
-  }
-  if (tailSet.has(mk)) {
+  }  if (tailSet.has(mk)) {
     if (c.emissive && c.emissive.setHex) c.emissive.setHex(0xff2a1c);
     if ('emissiveIntensity' in c) c.emissiveIntensity = 0.55;
   }

@@ -4,8 +4,8 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=15';
-import { NORD_DATA } from './norddata.js?v=15';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=16';
+import { NORD_DATA } from './norddata.js?v=16';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -32,7 +32,7 @@ export const TRACK_DEFS = {
     ramps: [
       { at: 0.27, lat: -1.9, len: 9, width: 2.9, height: 1.15 },
       { at: 0.55, lat: 1.9, len: 9, width: 2.9, height: 1.2 },
-      { at: 0.83, lat: 0.0, len: 9, width: 3.1, height: 1.22 },
+      { at: 0.83, lat: 0.0, len: 10, width: 3.4, height: 1.3, barrel: true },
     ],
     segs: [
       ['S', 162.1], ['L', 90, 34], ['S', 70], ['L', 168, 13], ['S', 62], ['R', 168, 12], ['S', 66],
@@ -49,7 +49,7 @@ export const TRACK_DEFS = {
     ramps: [
       { at: 0.24, lat: 2.1, len: 10, width: 3.0, height: 1.22 },
       { at: 0.52, lat: -2.1, len: 10, width: 3.0, height: 1.24 },
-      { at: 0.8, lat: 0.0, len: 10, width: 3.2, height: 1.26 },
+      { at: 0.8, lat: 0.0, len: 10, width: 3.5, height: 1.32, barrel: true },
     ],
     segs: [
       ['S', 161.6], ['L', 90, 32], ['S', 78.2], ['R', 45, 42], ['S', 105.5], ['L', 90, 24], ['S', 70.9], ['L', 60, 30],
@@ -67,7 +67,7 @@ export const TRACK_DEFS = {
     elev: [[0, 0], [0.18, 14], [0.36, 5], [0.55, 22], [0.74, 9], [0.9, 17], [1, 0]],
     ramps: [
       { at: 0.26, lat: -1.9, len: 11, width: 3.1, height: 1.42 },
-      { at: 0.55, lat: 1.9, len: 11, width: 3.1, height: 1.45 },
+      { at: 0.55, lat: 1.9, len: 11, width: 3.5, height: 1.46, barrel: true },
       { at: 0.83, lat: 0.0, len: 12, width: 3.3, height: 1.48 },
     ],
     segs: [
@@ -84,7 +84,7 @@ export const TRACK_DEFS = {
     elev: [[0, 0], [0.14, 9], [0.3, 4], [0.46, 14], [0.62, 7], [0.8, 12], [1, 0]],
     ramps: [
       { at: 0.24, lat: 2.2, len: 10, width: 3.0, height: 1.2 },
-      { at: 0.52, lat: -2.2, len: 10, width: 3.0, height: 1.22 },
+      { at: 0.52, lat: -2.2, len: 10, width: 3.5, height: 1.3, barrel: true },
       { at: 0.8, lat: 0.0, len: 10, width: 3.2, height: 1.24 },
     ],
     segs: [
@@ -138,7 +138,7 @@ export const TRACK_DEFS = {
     elev: [[0, 0], [0.08, 4], [0.2, 24], [0.32, 20], [0.44, 34], [0.56, 30], [0.68, 14], [0.78, 22], [0.9, 6], [1, 0]],
     ramps: [
       { at: 0.36, lat: -2.4, len: 11, width: 3.1, height: 1.32 },
-      { at: 0.62, lat: 2.4, len: 11, width: 3.1, height: 1.34 },
+      { at: 0.62, lat: 2.4, len: 11, width: 3.6, height: 1.38, barrel: true },
       { at: 0.86, lat: 0.0, len: 11, width: 3.3, height: 1.36 },
     ],
     segs: [
@@ -333,7 +333,7 @@ export function buildTrack(def) {
         if (d < bd) { bd = d; best = s; }
       }
       if (best == null) continue;   // no valid straight → no physics trigger (never an invisible ghost ramp)
-      out.push({ id: out.length, s0: best, s1: best + len, len, width, lat: w.lat || 0, height, slope: height / len, angle: Math.atan2(height, len) });
+      out.push({ id: out.length, s0: best, s1: best + len, len, width, lat: w.lat || 0, height, slope: height / len, angle: Math.atan2(height, len), barrel: !!w.barrel });
     }
     out.sort((a, b) => a.s0 - b.s0);
     out.forEach((r, i) => { r.id = i; });

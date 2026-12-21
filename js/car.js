@@ -4,8 +4,8 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel } from './models.js?v=15';
-import { MODEL_DB } from './modeldb.js?v=15';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel } from './models.js?v=16';
+import { MODEL_DB } from './modeldb.js?v=16';
 
 let shared = null;
 let savedRenderer = null;
@@ -2309,13 +2309,16 @@ export function buildAILodPack(kind, count, colors = [0xff8a1e], opts = {}) {
 }
 
 // ============================================================================
-// v14.9 — REAL-GLB F1 AI PACK: loads one CC-BY F1 .glb (rm_f1, 49k tris), merges its geometry once into
-// 3 buckets (team paint / accents / dark carbon+tyres) and draws all 7 rivals with InstancedMesh.
-// Shared geometry (zero ×7 VRAM spike) + per-instance team liveries = sleek real F1 cars, only ~4 draw calls.
-// ============================================================================
-export async function buildRealF1AIPack(modelKey, count, colors = [], opts = {}) {
-  const def = MODEL_DB[modelKey]; if (!def) throw new Error('unknown F1 model ' + modelKey);
+// v14.9 / v15 — REAL-GLB AI PACK: loads one CC0/CC-BY .glb, merges its geometry once into
+// 3 buckets (team paint / accents / dark carbon+tyres) and draws rivals with InstancedMesh.
+// Shared geometry (zero ×7 VRAM spike) + per-instance liveries = sleek real cars, only ~3 draw calls per model.
+// v15: works for ANY roster model (F1 · STREET · RALLY) and accepts `opts.slots` so several models
+// can be combined into one mixed 7-car grid (composite pack built in game.js).
+export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
+  const def = MODEL_DB[modelKey]; if (!def) throw new Error('unknown AI model ' + modelKey);
   count = Math.max(1, count | 0);
+  const slots = Array.isArray(opts.slots) ? opts.slots.slice(0, count) : null;   // slots[local] = global car index
+  const slotMap = slots ? new Map(slots.map((g, l) => [g, l])) : null;
   const gltf = await loadGLTFModel(modelKey);
   const sh = getShared(); if (savedRenderer && !sh.envMap) buildEnvMap(savedRenderer, sh);
   const night = opts.night !== false;
@@ -2330,11 +2333,15 @@ export async function buildRealF1AIPack(modelKey, count, colors = [], opts = {})
   norm.position.x -= ctr.x; norm.position.z -= ctr.z; norm.position.y -= box.min.y;
   norm.updateMatrixWorld(true);
   const paintSet = new Set(def.paint || []), accentSet = new Set((def.accent || []).concat(def.rim || []));
+  // interior-only meshes (huge steering-wheel / dial bakes on rm_f1) never appear on a moving rival → skip them
+  // for the AI pack (saves ~55% of F1 AI triangles in low-RAM/saver mode).
+  const SKIP_INTERIOR = /^(steering_wheel_body|spin_dial|dial_|screen|cockpit|leg_area)/i;
   const buckets = { paint: [], accent: [], dark: [] };
   root.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;
     const nmRaw = String(mat && mat.name || ''); const nm = nmRaw.toLowerCase();
+    if (SKIP_INTERIOR.test(nmRaw)) return;   // interior-only meshes (huge steering wheel / dial bakes) never show on rivals
     const src = o.geometry; const g = src.index ? src.toNonIndexed() : src.clone();
     g.applyMatrix4(o.matrixWorld);
     const pos = g.getAttribute('position'); if (!pos) { g.dispose(); return; }
@@ -2366,22 +2373,25 @@ export async function buildRealF1AIPack(modelKey, count, colors = [], opts = {})
   const shadowI = mk(sh.shadowGeo, sh.shadowMat), auraI = mk(sh.glowGeo, auraMat);
   const col = new THREE.Color(); const dummy = new THREE.Object3D(); const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < count; i++) {
-    col.setHex(colors[i % Math.max(1, colors.length)] || 0xd81f2a); if (paintI) paintI.setColorAt(i, col);
+    const gi = slots ? slots[i] : i;
+    col.setHex(colors[gi % Math.max(1, colors.length)] || 0xd81f2a); if (paintI) paintI.setColorAt(i, col);
     for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.setMatrixAt(i, zero);
   }
   if (paintI && paintI.instanceColor) paintI.instanceColor.needsUpdate = true;
   const proxy = {
-    group, isLodPack: true, realF1: true, modelKey, variants: 1, variantCounts: [count], tris: def.tris || 0,
+    group, isLodPack: true, isRealPack: true, realF1: modelKey === 'rm_f1', modelKey, variants: 1, variantCounts: [count], tris: def.tris || 0,
     setCar(i, c) {
-      if (i < 0 || i >= count) return;
-      if (!c.visible) { for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.setMatrixAt(i, zero); return; }
+      const li = slotMap ? slotMap.get(i) : i;
+      if (li == null || li < 0 || li >= count) { proxy._lastSet = -1; return; }
+      proxy._lastSet = i;
+      if (!c.visible) { for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.setMatrixAt(li, zero); return; }
       const { x, y, z, yaw, roll = 0, pitch = 0, infected = false, t = 0 } = c;
       dummy.position.set(x, y, z); dummy.rotation.set(pitch, yaw, roll); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
-      if (paintI) paintI.setMatrixAt(i, dummy.matrix); if (accentI) accentI.setMatrixAt(i, dummy.matrix); if (darkI) darkI.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(2.7, 1, 5.2); dummy.updateMatrix(); if (shadowI) shadowI.setMatrixAt(i, dummy.matrix);
+      if (paintI) paintI.setMatrixAt(li, dummy.matrix); if (accentI) accentI.setMatrixAt(li, dummy.matrix); if (darkI) darkI.setMatrixAt(li, dummy.matrix);
+      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(2.7, 1, 5.2); dummy.updateMatrix(); if (shadowI) shadowI.setMatrixAt(li, dummy.matrix);
       if (auraI) {
-        if (infected) { const pulse = 0.9 + Math.sin(t * 9 + i) * 0.16; dummy.position.set(x, y + 0.08, z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(5.8 * pulse, 3.4 * pulse, 1); dummy.updateMatrix(); auraI.setMatrixAt(i, dummy.matrix); }
-        else auraI.setMatrixAt(i, zero);
+        if (infected) { const pulse = 0.9 + Math.sin(t * 9 + i) * 0.16; dummy.position.set(x, y + 0.08, z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(5.8 * pulse, 3.4 * pulse, 1); dummy.updateMatrix(); auraI.setMatrixAt(li, dummy.matrix); }
+        else auraI.setMatrixAt(li, zero);
       }
     },
     finish() { for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.instanceMatrix.needsUpdate = true; },
@@ -2390,6 +2400,8 @@ export async function buildRealF1AIPack(modelKey, count, colors = [], opts = {})
   proxy.finish();
   return proxy;
 }
+// backwards-compatible alias (v14 call sites / QA hooks)
+export const buildRealF1AIPack = (modelKey, count, colors, opts) => buildRealAIPack(modelKey, count, colors, opts);
 
 // v10: unified builder — real .glb model when the car has one, procedural fallback otherwise.
 export function buildAnyCar(appearance, opts = {}) {

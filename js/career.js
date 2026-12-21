@@ -1,12 +1,12 @@
-// APEX RACING v10 — full-screen Season / Stage Select with D→S class requirements + class-only events
-// 3 categories × 6 stages (4 rules) + 5 CLASS-ONLY events. Stage cards show real map preview thumbnails.
-import * as garage from './garage.js?v=15';
-import * as admin from './admin.js?v=15';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=15';
+// VELOCITY ZERO v15 — full-screen Season / Stage Select with D→S class requirements + class-only events
+// v15: 3 categories × 20 stages (60 stages, D→S ladder + A→B sprints) + 5 CLASS-ONLY events.
+import * as garage from './garage.js?v=16';
+import * as admin from './admin.js?v=16';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=16';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {
-  drift: { label: 'DRIFT', ko: '드리프트', color: '#ffb020', mode: 'drift' },
+  drift: { label: 'RALLY', ko: '랠리', color: '#ff8a1e', mode: 'drift' },
   street: { label: 'STREET', ko: '스트리트', color: '#2ad8ff', mode: 'street' },
   f1: { label: 'F1', ko: 'F1 그랑프리', color: '#ff3a4c', mode: 'f1' },
 };
@@ -66,6 +66,46 @@ export const STAGES = [
   { id: 'f1-10', cat: 'f1', idx: 10, cls: 'S', name: 'NORDSCHLEIFE TIME', map: 'nord', rule: 'time', laps: 1, cutSpeeds: [42, 47, 52], aiCount: 0, reward: R_S, pr: 705, blurb: '그린 헬 1랩 타임 어택 (컷 타임 ★1/★2/★3)' },
   { id: 'f1-11', cat: 'f1', idx: 11, cls: 'S', name: 'NORDSCHLEIFE GP', map: 'nord', rule: 'classic', laps: 1, aiCount: 7, aiSkill: 0.98, reward: R_S, pr: 715, blurb: '그린 헬 20.7km 라이벌 3대와 1랩 승부' },
   { id: 'f1-12', cat: 'f1', idx: 12, cls: 'S', name: 'EXPRESS SPRINT', map: 'metro', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.05, reward: R_S, pr: 740, blurb: '스카이라인 익스프레스 최종 스프린트' },
+  // ================= v15 MASSIVE SEASON EXPANSION — 8 extra stages per category (idx 13–20) =================
+  // RALLY (drift)
+  { id: 'drift-13', cat: 'drift', idx: 13, cls: 'D', name: 'TRAIL BLAZE', map: 'touge', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.86, reward: R_D, pr: 345, blurb: '고갯길 입문 A→B 스프린트' },
+  { id: 'drift-14', cat: 'drift', idx: 14, cls: 'C', name: 'RAIN FOREST RALLY', map: 'rain', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 440, blurb: '빗길 도심 3랩 랠리 크로스' },
+  { id: 'drift-15', cat: 'drift', idx: 15, cls: 'C', name: 'HARBOR SPRINT', map: 'harbor', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.92, reward: R_C, pr: 455, blurb: '항만 컨테이너 A→B 스프린트' },
+  { id: 'drift-16', cat: 'drift', idx: 16, cls: 'B', name: 'CANYON CONTAGION', map: 'canyon', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 0.96, reward: R_B, pr: 530, blurb: '협곡 능선 감염 모드 · 독성 네온 질주' },
+  { id: 'drift-17', cat: 'drift', idx: 17, cls: 'B', name: 'DOCK KNOCKOUT', map: 'harbor', rule: 'elimination', koInterval: 20, aiCount: 7, aiSkill: 0.97, reward: R_B, pr: 548, blurb: '20초마다 최하위 탈락 항만 서바이벌' },
+  { id: 'drift-18', cat: 'drift', idx: 18, cls: 'A', name: 'AURORA SPRINT', map: 'canyon', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 615, blurb: '석양 협곡 A→B 스프린트' },
+  { id: 'drift-19', cat: 'drift', idx: 19, cls: 'A', name: 'MIDNIGHT YOKOHAMA', map: 'rain', rule: 'time', laps: 2, cutSpeeds: [29, 33, 37], aiCount: 0, reward: R_A, pr: 628, blurb: '야간 도심 랠리 타임 어택' },
+  { id: 'drift-20', cat: 'drift', idx: 20, cls: 'A', name: 'ALPINE SPRINT', map: 'touge', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.02, reward: R_A, pr: 640, blurb: '고갯길 A→B 스프린트 타임 배틀' },
+  { id: 'drift-21', cat: 'drift', idx: 21, cls: 'S', name: 'GREEN HELL OUTBREAK', map: 'nord', rule: 'infection', laps: 1, aiCount: 7, aiSkill: 0.98, reward: R_S, pr: 705, blurb: '그린 헬 20.7km 감염 서바이벌' },
+  { id: 'drift-22', cat: 'drift', idx: 22, cls: 'S', name: 'SKYLINE SIEGE', map: 'metro', rule: 'elimination', koInterval: 18, aiCount: 7, aiSkill: 1.04, reward: R_S, pr: 725, blurb: '고가도로 3랩 최후의 생존자전' },
+  { id: 'drift-23', cat: 'drift', idx: 23, cls: 'S', name: 'MONACO RALLY TIME', map: 'monaco', rule: 'time', laps: 2, cutSpeeds: [31, 35, 39], aiCount: 0, reward: R_S, pr: 735, blurb: '해안 시가지 타임 어택' },
+  { id: 'drift-24', cat: 'drift', idx: 24, cls: 'S', name: 'WORLD RALLY FINAL', map: 'nord', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.06, reward: R_S, pr: 748, blurb: '그린 헬 최종 챔피언십 스프린트' },
+  // STREET
+  { id: 'street-13', cat: 'street', idx: 13, cls: 'D', name: 'CITY LIGHTS DUSK', map: 'monaco', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.86, reward: R_D, pr: 345, blurb: '해안 시가지 입문 스트리트' },
+  { id: 'street-14', cat: 'street', idx: 14, cls: 'C', name: 'HARBOR SPRINT C', map: 'harbor', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 440, blurb: '항만 A→B 스프린트' },
+  { id: 'street-15', cat: 'street', idx: 15, cls: 'C', name: 'TOUGE KNOCKOUT', map: 'touge', rule: 'elimination', koInterval: 20, aiCount: 7, aiSkill: 0.93, reward: R_C, pr: 452, blurb: '산악 도로 서바이벌' },
+  { id: 'street-16', cat: 'street', idx: 16, cls: 'B', name: 'EXPRESS OUTBREAK', map: 'metro', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 0.96, reward: R_B, pr: 535, blurb: '고가도로 감염 모드' },
+  { id: 'street-17', cat: 'street', idx: 17, cls: 'B', name: 'RAINY NIGHT SPRINT', map: 'rain', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.97, reward: R_B, pr: 550, blurb: '빗길 도심 A→B 스프린트' },
+  { id: 'street-18', cat: 'street', idx: 18, cls: 'A', name: 'CANYON TIME ATTACK', map: 'canyon', rule: 'time', laps: 2, cutSpeeds: [30, 34, 38], aiCount: 0, reward: R_A, pr: 610, blurb: '협곡 타임 어택' },
+  { id: 'street-19', cat: 'street', idx: 19, cls: 'A', name: 'PRINCIPALITY SPRINT', map: 'monaco', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.01, reward: R_A, pr: 628, blurb: '모나코 해안 A→B 스프린트' },
+  { id: 'street-20', cat: 'street', idx: 20, cls: 'A', name: 'NEON RUSH', map: 'rain', rule: 'elimination', koInterval: 18, aiCount: 7, aiSkill: 1.03, reward: R_A, pr: 642, blurb: '야간 도심 최후의 생존자전' },
+  { id: 'street-21', cat: 'street', idx: 21, cls: 'S', name: 'GREEN HELL SPRINT', map: 'nord', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_S, pr: 710, blurb: '그린 헬 20.7km A→B 스프린트' },
+  { id: 'street-22', cat: 'street', idx: 22, cls: 'S', name: 'METRO LAST STAND', map: 'metro', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 1.04, reward: R_S, pr: 725, blurb: '고가도로 3랩 하이퍼 배틀' },
+  { id: 'street-23', cat: 'street', idx: 23, cls: 'S', name: 'MONACO CONTAGION', map: 'monaco', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 1.03, reward: R_S, pr: 736, blurb: '해안 시가지 감염 모드' },
+  { id: 'street-24', cat: 'street', idx: 24, cls: 'S', name: 'STREET KING FINAL', map: 'apexgp', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 1.06, reward: R_S, pr: 750, blurb: '스트리트 킹 최종 결승' },
+  // F1
+  { id: 'f1-13', cat: 'f1', idx: 13, cls: 'D', name: 'CITY DEBUT', map: 'monaco', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.86, reward: R_D, pr: 345, blurb: '모나코 시가지 데뷔전' },
+  { id: 'f1-14', cat: 'f1', idx: 14, cls: 'C', name: 'DRS SPRINT', map: 'apexgp', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 445, blurb: '그랑프리 서킷 A→B 스프린트' },
+  { id: 'f1-15', cat: 'f1', idx: 15, cls: 'C', name: 'SKYLINE GP SPRINT', map: 'metro', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.92, reward: R_C, pr: 458, blurb: '고가도로 오픈휠 스프린트' },
+  { id: 'f1-16', cat: 'f1', idx: 16, cls: 'B', name: 'HARBOUR KNOCKOUT', map: 'monaco', rule: 'elimination', koInterval: 20, aiCount: 7, aiSkill: 0.95, reward: R_B, pr: 532, blurb: '20초마다 1대 탈락 모나코 서바이벌' },
+  { id: 'f1-17', cat: 'f1', idx: 17, cls: 'B', name: 'RAIN MASTER GP', map: 'rain', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 0.97, reward: R_B, pr: 550, blurb: '빗길 시가지 3랩 그랑프리' },
+  { id: 'f1-18', cat: 'f1', idx: 18, cls: 'A', name: 'PODIUM SPRINT', map: 'apexgp', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 612, blurb: '그랑프리 서킷 A→B 스프린트' },
+  { id: 'f1-19', cat: 'f1', idx: 19, cls: 'A', name: 'INFECTION GP', map: 'monaco', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 630, blurb: '모나코 감염 모드 그랑프리' },
+  { id: 'f1-20', cat: 'f1', idx: 20, cls: 'A', name: 'EXPRESS ELIMINATION', map: 'metro', rule: 'elimination', koInterval: 18, aiCount: 7, aiSkill: 1.02, reward: R_A, pr: 645, blurb: '고가도로 최후의 생존자전' },
+  { id: 'f1-21', cat: 'f1', idx: 21, cls: 'S', name: 'NORDSCHLEIFE SPRINT', map: 'nord', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_S, pr: 712, blurb: '그린 헬 20.7km A→B 스프린트' },
+  { id: 'f1-22', cat: 'f1', idx: 22, cls: 'S', name: 'GRAND PRIX CONTAGION', map: 'apexgp', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 1.03, reward: R_S, pr: 728, blurb: '그랑프리 서킷 감염 모드' },
+  { id: 'f1-23', cat: 'f1', idx: 23, cls: 'S', name: 'PRINCIPALITY TIME', map: 'monaco', rule: 'time', laps: 2, cutSpeeds: [33, 37, 41], aiCount: 0, reward: R_S, pr: 738, blurb: '모나코 타임 어택' },
+  { id: 'f1-24', cat: 'f1', idx: 24, cls: 'S', name: 'WORLD CHAMPION FINAL', map: 'apexgp', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 1.06, reward: R_S, pr: 752, blurb: '월드 챔피언 최종 결승' },
 ];
 
 // v10 CLASS-ONLY events — only a car of the exact class can enter; uses the best owned car of that class
@@ -478,13 +518,13 @@ export function renderSeason() {
     tabsEl.innerHTML = CATS.map((c) => {
       const ci = CAT_INFO[c];
       const st = categoryStars(c);
-      return `<button class="st-tab ${c === cat ? 'on' : ''}" data-scat="${c}" type="button" style="--tc:${ci.color}"><b>${ci.label}</b><span>★ ${st}/36</span></button>`;
+      return `<button class="st-tab ${c === cat ? 'on' : ''}" data-scat="${c}" type="button" style="--tc:${ci.color}"><b>${ci.label}</b><span>★ ${st}/${stagesOf(c).length * 3}</span></button>`;
     }).join('');
   }
   const title = $('stageTitle');
   if (title) title.textContent = `${info.ko} 시즌`;
   const sub = $('stageSub');
-  if (sub) sub.textContent = `SEASON CAREER · ${info.label} · 12 STAGES · CLASS D → C → B → A → S · 총 ★ ${totalStars()}/108`;
+  if (sub) sub.textContent = `SEASON CAREER · ${info.label} · ${stagesOf(cat).length} STAGES · CLASS D → C → B → A → S · 총 ★ ${totalStars()}/${STAGES.length * 3}`;
   const cr = $('stageCr'); if (cr) cr.textContent = fmtCR(garage.getCR());
   const gem = $('stageGem'); if (gem) gem.textContent = fmtCR(garage.getGEM());
   const clsBar = $('stageClsFilter');

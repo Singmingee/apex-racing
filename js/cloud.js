@@ -6,7 +6,7 @@
 //   1. Never PUT before the server GET has completed (stateSynced flag).
 //   2. Every save is conditional: X-Firebase-ETag: true + If-Match: <etag>. HTTP 412 => re-read server, adopt newer.
 //   3. Only dirty data is flushed on pagehide / visibilitychange (keepalive, If-Match).
-import * as garage from './garage.js?v=15';
+import * as garage from './garage.js?v=16';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const SESS_KEY = 'apex.session.v1';
@@ -418,8 +418,16 @@ export function logout() {
   gen += 1;
   clearTimeout(pushTimer);
   pushing = false; pushAgain = false; dirty = false; recordsDirty = false;
-  etagGarage = null; etagRecords = null; synced = false;
-  setAuth(null);
+  etagGarage = null; etagRecords = null; synced = false; applying = true;
+  // v15 ACCOUNT ISOLATION: wipe the previous account's entire local save (cars, CR, GEM, tuning, parts,
+  // career stars, tutorial state, cosmetics, pass) so the next login / signup / guest NEVER inherits a single item.
+  try {
+    setAuth(null);
+    try { localStorage.removeItem(SESS_KEY); localStorage.removeItem(SYNC_MARK_KEY); } catch (e) {}
+    try { garage.resetAll(); } catch (e) {}
+    try { hooks.applyRecords && hooks.applyRecords({}); } catch (e) {}
+    try { hooks.onWipe && hooks.onWipe(); } catch (e) {}
+  } finally { applying = false; }
   status = 'guest'; lastError = ''; lastSyncAt = 0;
   notify();
 }

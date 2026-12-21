@@ -1,18 +1,24 @@
-// APEX RACING — garage / economy / save module (localStorage persisted)
-// Credits (CR), Gems (GEM), 24 cars (DRIFT / STREET / F1 × 8), performance tuning and cosmetics.
-import { clamp } from './util.js?v=15';
-import { MODEL_DB } from './modeldb.js?v=15';
+// VELOCITY ZERO — garage / economy / save module (localStorage persisted)
+// Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
+import { clamp } from './util.js?v=16';
+import { MODEL_DB } from './modeldb.js?v=16';
 
 const SAVE_KEY = 'apex.garage.v1';
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 
 export const TUNE_MAX = 5;
 // cost to go from Lv.0->1, 1->2, 2->3, 3->4, 4->5
 export const TUNE_COSTS = [600, 1200, 2200, 3800, 6000];
 // v14 — every performance upgrade now also consumes matching tuning parts (tiered 1→5)
 export const TUNE_PART_NEEDS = [1, 2, 3, 4, 5];
-export const START_CR = 2500;
+// v15 tutorial economy: brand-new accounts start at 0 CR with no cars and drop straight into the
+// loaner tutorial (BMW M4 GT3 Evo). The tutorial pays up to 10,000 CR; the starter D-class
+// SUBARU IMPREZA WRX STI costs 7,500 CR → ~2,500 CR leftover for first tuning parts.
+export const START_CR = 0;
 export const START_GEM = 50;
+export const STARTER_ID = 'rh_boxer';
+export const STARTER_PRICE = 7500;
+export const TUTORIAL_LOANER_ID = 'tr_bmw_gt3';
 
 // v14 — tuning parts economy (CR + matching Upgrade Parts)
 export const PART_INFO = {
@@ -56,11 +62,15 @@ export const TUNE_PARTS = [
 ];
 
 export const CATEGORY_ORDER = ['drift', 'street', 'f1'];
+// v15 — the DRIFT car category becomes RALLY (internal id 'drift' is kept so saves, career stars and
+// leaderboards stay compatible; every visible label / icon / tuning is rally-spec).
 export const CATEGORY_INFO = {
-  drift: { id: 'drift', label: 'DRIFT', ko: '드리프트', color: '#ffb020', mode: 'drift' },
-  street: { id: 'street', label: 'STREET', ko: '일반', color: '#2ad8ff', mode: 'street' },
-  f1: { id: 'f1', label: 'F1', ko: '오픈휠', color: '#ff3a4c', mode: 'f1' },
+  drift: { id: 'drift', label: 'RALLY', ko: '랠리', color: '#ff8a1e', mode: 'drift', icon: 'rally' },
+  street: { id: 'street', label: 'STREET', ko: '스트리트', color: '#2ad8ff', mode: 'street', icon: 'street' },
+  f1: { id: 'f1', label: 'F1', ko: '오픈휠', color: '#ff3a4c', mode: 'f1', icon: 'f1' },
 };
+// accept 'rally' anywhere a category key is passed in
+export function normCat(cat) { return cat === 'rally' ? 'drift' : cat; }
 
 // ---------------------------------------------------------------------------
 // Cosmetic catalogues
@@ -165,8 +175,8 @@ export const COSMETICS = {
   plate: {
     label: '번호판', order: ['plate_none', 'plate_black', 'plate_gold', 'plate_neon', 'plate_xmas'],
     defs: {
-      plate_none: { id: 'plate_none', name: 'APEX-01', sub: '스탠다드', price: 0, cur: 'CR' },
-      plate_black: { id: 'plate_black', name: 'APEX-77', sub: '블랙 에디션', price: 3000, cur: 'CR' },
+      plate_none: { id: 'plate_none', name: 'VZ-01', sub: '스탠다드', price: 0, cur: 'CR' },
+      plate_black: { id: 'plate_black', name: 'VZ-77', sub: '블랙 에디션', price: 3000, cur: 'CR' },
       plate_gold: { id: 'plate_gold', name: 'GOLD-99', sub: '골드 플레이트', price: 6000, cur: 'CR' },
       plate_neon: { id: 'plate_neon', name: 'NEON-88', sub: '네온 글로우', price: 5000, cur: 'CR' },
       plate_xmas: { id: 'plate_xmas', name: 'XMAS-25', sub: '홀리데이 스페셜', price: 4500, cur: 'CR' },
@@ -192,31 +202,33 @@ export const DEFAULT_COSMETIC_OWNED = { title_rookie: 1, grad_none: 1, frame_non
 export const PASS_TIERS = 30;
 export const PASS_XP_PER_TIER = 800;
 export const PASS_PREMIUM_GEM = 300;
-// v14 — economy nerf: raw CR/GEM payouts cut ~55–65% across Tiers 1–30 (cosmetics, titles & cars stay exciting)
+// v15 — Battle Pass economy nerf: NO free car rewards (user: "자동차도 주지말고"), tiny CR/GEM payouts,
+// most tiers now grant modest tuning parts (engine / tire / brake / nitro ×1–2).
 const PASS_FREE = [
-  { cr: 800 }, { gem: 1 }, { cr: 1100 }, { cosmetic: ['grad_cyan', '닉네임 그라데이션 · 네온 시안'] }, { cr: 1400 },
-  { cr: 1700 }, { gem: 2 }, { cosmetic: ['title_apex', '칭호 · 에이펙스 레이서'] }, { cr: 2000 }, { gem: 3 },
-  { cr: 2600 }, { cosmetic: ['plate_xmas', '번호판 · XMAS-25'] }, { cr: 3200 }, { gem: 4 }, { cr: 3800 },
-  { cosmetic: ['frame_cyan', '프레임 · 시안 네온'] }, { cr: 4600 }, { gem: 5 }, { cr: 5400 }, { cr: 6200 },
-  { cosmetic: ['nitro_gold', '니트로 화염 · 골드'] }, { cr: 7200 }, { gem: 7 }, { cr: 9000 }, { car: ['camaro_19', '차량 · CAMARO 2019'] },
-  { cr: 10000 }, { gem: 9 }, { cr: 13000 }, { cosmetic: ['frame_gold', '프레임 · 골드 챔피언'] }, { cr: 16000, gem: 15 },
+  { cr: 300 }, { parts: { tire: 1 } }, { cr: 400 }, { cosmetic: ['grad_cyan', '닉네임 그라데이션 · 네온 시안'] }, { parts: { engine: 1 } },
+  { cr: 500 }, { parts: { brake: 1 } }, { cosmetic: ['title_apex', '칭호 · 에이펙스 레이서'] }, { cr: 600 }, { parts: { nitro: 1 } },
+  { cr: 700 }, { cosmetic: ['plate_xmas', '번호판 · XMAS-25'] }, { parts: { engine: 1, tire: 1 } }, { cr: 800 }, { cosmetic: ['frame_cyan', '프레임 · 시안 네온'] },
+  { parts: { brake: 2 } }, { cr: 900 }, { parts: { nitro: 2 } }, { cr: 1000 }, { gem: 3 },
+  { cosmetic: ['nitro_gold', '니트로 화염 · 골드'] }, { parts: { engine: 2, tire: 2 } }, { cr: 1200 }, { parts: { brake: 2, nitro: 2 } }, { gem: 5 },
+  { cr: 1500 }, { parts: { engine: 3 } }, { cosmetic: ['frame_gold', '프레임 · 골드 챔피언'] }, { cr: 2000 }, { gem: 8 },
 ];
 const PASS_PREM = [
-  { cr: 1600 }, { cr: 2200 }, { gem: 3 }, { cr: 2800 }, { cosmetic: ['title_xmas', '칭호 · 산타의 썰매꾼'] },
-  { cr: 3600 }, { cr: 4200 }, { gem: 5 }, { cr: 4800 }, { cosmetic: ['grad_gold', '닉네임 그라데이션 · 골드 러시'] },
-  { cr: 6000 }, { cr: 6600 }, { gem: 7 }, { cr: 7600 }, { cosmetic: ['nitro_emerald', '니트로 화염 · 에메랄드'] },
-  { cr: 8600 }, { cr: 9800 }, { gem: 9 }, { cr: 11000 }, { cosmetic: ['plate_gold', '번호판 · GOLD-99'] },
-  { cr: 12000 }, { cr: 14000 }, { gem: 11 }, { cr: 16000 }, { cosmetic: ['frame_crimson', '프레임 · 크림슨 레이서'] },
-  { cr: 19000 }, { gem: 14 }, { cr: 24000 }, { cosmetic: ['title_legend', '칭호 · 불멸의 레전드'] }, { cr: 30000, gem: 30, car: ['tr_f1_2025', '차량 · APEX F1 2025 PROTOTYPE'] },
+  { cr: 500 }, { parts: { engine: 1 } }, { gem: 2 }, { parts: { tire: 2 } }, { cosmetic: ['title_xmas', '칭호 · 산타의 썰매꾼'] },
+  { cr: 700 }, { parts: { brake: 1 } }, { gem: 3 }, { parts: { nitro: 1 } }, { cosmetic: ['grad_gold', '닉네임 그라데이션 · 골드 러시'] },
+  { cr: 900 }, { parts: { engine: 2 } }, { gem: 5 }, { parts: { tire: 2 } }, { cosmetic: ['nitro_emerald', '니트로 화염 · 에메랄드'] },
+  { cr: 1200 }, { parts: { brake: 2 } }, { gem: 6 }, { parts: { nitro: 2 } }, { cosmetic: ['plate_gold', '번호판 · GOLD-99'] },
+  { cr: 1500 }, { parts: { engine: 2, tire: 2 } }, { gem: 8 }, { parts: { brake: 2, nitro: 2 } }, { cosmetic: ['frame_crimson', '프레임 · 크림슨 레이서'] },
+  { cr: 2000 }, { gem: 10 }, { parts: { engine: 3, tire: 3 } }, { cosmetic: ['title_legend', '칭호 · 불멸의 레전드'] }, { gem: 15 },
 ];
 export const PASS_REWARDS = Array.from({ length: PASS_TIERS }, (_, i) => ({
-  tier: i + 1, free: PASS_FREE[i] || { cr: 1000 }, premium: PASS_PREM[i] || { cr: 2000 },
+  tier: i + 1, free: PASS_FREE[i] || { cr: 300 }, premium: PASS_PREM[i] || { parts: { tire: 1 } },
 }));
 export function passRewardLabel(r) {
   if (!r) return '';
   if (r.car) return r.car[1];
   if (r.cosmetic) return r.cosmetic[1];
   const parts = [];
+  if (r.parts) for (const [id, n] of Object.entries(r.parts)) { const pi = PART_INFO[id] || { icon: '🔧', name: id }; parts.push(`${pi.icon} ${pi.name} ×${n}`); }
   if (r.cr) parts.push(`${formatCR(r.cr)} CR`);
   if (r.gem) parts.push(`${r.gem} GEM`);
   return parts.join(' + ');
@@ -235,32 +247,32 @@ export const CARS = [
   // v10.1 — curated real .glb line-up (21 vehicles after quality audit), CLASS D -> S with strict PR bands.
   // ids/modelKeys unchanged so existing saves & cloud data keep working.
   {
-    id: 'rh_dmc', cat: 'drift', cls: 'D', modelKey: 'rh_dmc', name: 'DELOREAN DMC-12', brand: 'DELOREAN', model: 'DMC-12', price: 0, tier: 0, bodyKit: 'stock',
-    tagline: '브러시드 스틸 · 80s 클래식 쿠페 입문 드리프트', stats: { topSpeed: 50, accel: 48, grip: 54, boost: 50 }, accent: 0x11141c, decal: null,
+    id: 'rh_dmc', cat: 'drift', cls: 'D', modelKey: 'rh_dmc', name: 'DELOREAN DMC-12', brand: 'DELOREAN', model: 'DMC-12', price: 9800, tier: 0, bodyKit: 'stock',
+    tagline: '브러시드 스틸 · 80s 클래식 쿠페 랠리 스타일', stats: { topSpeed: 50, accel: 48, grip: 54, boost: 50 }, accent: 0x11141c, decal: null,
     defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'rm_f1', cat: 'f1', cls: 'D', modelKey: 'rm_f1', name: 'APEX F1 2022', brand: 'APEX', model: 'F1 2022', price: 0, tier: 0, bodyKit: 'stock',
+    id: 'rm_f1', cat: 'f1', cls: 'D', modelKey: 'rm_f1', name: 'VZ F1 2022', brand: 'VZ', model: 'F1 2022', price: 15000, tier: 0, bodyKit: 'stock',
     tagline: '스칼렛 레드 · 입문 오픈휠 그랑프리', stats: { topSpeed: 53, accel: 52, grip: 57, boost: 52 }, accent: 0xf2f4f8, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
   {
     id: 'rh_xke', cat: 'drift', cls: 'D', modelKey: 'rh_xke', name: 'JAGUAR XKE 1962', brand: 'JAGUAR', model: 'XKE 1962', price: 14000, tier: 1, bodyKit: 'stock',
-    tagline: '펄 화이트 · 60년대 클래식 GT 드리프트', stats: { topSpeed: 55, accel: 53, grip: 59, boost: 54 }, accent: 0x14161b, decal: null,
+    tagline: '펄 화이트 · 60년대 클래식 GT 랠리', stats: { topSpeed: 55, accel: 53, grip: 59, boost: 54 }, accent: 0x14161b, decal: null,
     defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'rh_boxer', cat: 'street', cls: 'D', modelKey: 'rh_boxer', name: 'SUBARU IMPREZA WRX STI', brand: 'SUBARU', model: 'WRX STI', price: 0, tier: 0, bodyKit: 'stock',
-    tagline: '월드 랠리 블루 · 매일 타는 스트리트 입문 스타터', stats: { topSpeed: 51, accel: 49, grip: 55, boost: 51 }, accent: 0xc6a030, decal: null,
+    id: 'rh_boxer', cat: 'street', cls: 'D', modelKey: 'rh_boxer', name: 'SUBARU IMPREZA WRX STI', brand: 'SUBARU', model: 'WRX STI', price: 7500, tier: 0, bodyKit: 'stock',
+    tagline: '월드 랠리 블루 · 매일 타는 스트리트 입문 스타터 (7,500 CR)', stats: { topSpeed: 51, accel: 49, grip: 55, boost: 51 }, accent: 0xc6a030, decal: null,
     defaults: { body: 'blue', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'rh_bulldog', cat: 'drift', cls: 'C', modelKey: 'rh_bulldog', name: 'APEX CLASSIC V8 SEDAN', brand: 'APEX', model: 'CLASSIC V8 SEDAN', price: 44000, tier: 1, bodyKit: 'stock',
-    tagline: '플레임 리버리 · 롱휠베이스 V8 드리프트', stats: { topSpeed: 62, accel: 60, grip: 66, boost: 62 }, accent: 0xe79527, decal: null,
+    id: 'rh_bulldog', cat: 'drift', cls: 'C', modelKey: 'rh_bulldog', name: 'VZ CLASSIC V8 SEDAN', brand: 'VZ', model: 'CLASSIC V8 SEDAN', price: 44000, tier: 1, bodyKit: 'stock',
+    tagline: '플레임 리버리 · 롱휠베이스 V8 랠리 세단', stats: { topSpeed: 62, accel: 60, grip: 66, boost: 62 }, accent: 0xe79527, decal: null,
     defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_v8_69', cat: 'street', cls: 'C', modelKey: 'tr_v8_69', name: "APEX V8 '69 MUSCLE", brand: 'APEX', model: "V8 '69 MUSCLE", price: 56000, tier: 1, bodyKit: 'stock',
+    id: 'tr_v8_69', cat: 'street', cls: 'C', modelKey: 'tr_v8_69', name: "VZ V8 '69 MUSCLE", brand: 'VZ', model: "V8 '69 MUSCLE", price: 56000, tier: 1, bodyKit: 'stock',
     tagline: '크림슨 · 69년식 V8 머슬카', stats: { topSpeed: 64, accel: 63, grip: 68, boost: 64 }, accent: 0xf2f4f8, decal: null,
     defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
@@ -270,12 +282,12 @@ export const CARS = [
     defaults: { body: 'black', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'APEX E-GT ELECTRIC', brand: 'APEX', model: 'E-GT ELECTRIC', price: 78000, tier: 2, bodyKit: 'stock',
+    id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'VZ E-GT ELECTRIC', brand: 'VZ', model: 'E-GT ELECTRIC', price: 78000, tier: 2, bodyKit: 'stock',
     tagline: '딥 틸 · 일렉트릭 그랜드 투어러', stats: { topSpeed: 67, accel: 66, grip: 72, boost: 67 }, accent: 0x2ad8ff, decal: null,
     defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
   {
-    id: 'cc_rally', cat: 'street', cls: 'B', modelKey: 'cc_rally', name: 'CONCEPT RALLY-RAID', brand: 'CONCEPT', model: 'RALLY-RAID', price: 150000, tier: 2, bodyKit: 'stock',
+    id: 'cc_rally', cat: 'drift', cls: 'B', modelKey: 'cc_rally', name: 'CONCEPT RALLY-RAID', brand: 'CONCEPT', model: 'RALLY-RAID', price: 150000, tier: 2, bodyKit: 'stock',
     tagline: '그래파이트 · 올터레인 랠리 레이드', stats: { topSpeed: 75, accel: 73, grip: 79, boost: 75 }, accent: 0xffb020, decal: null,
     defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
@@ -285,8 +297,8 @@ export const CARS = [
     defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'dg_macan', cat: 'street', cls: 'B', modelKey: 'dg_macan', name: 'PORSCHE MACAN 2022', brand: 'PORSCHE', model: 'MACAN 2022', price: 210000, tier: 2, bodyKit: 'stock',
-    tagline: '크림슨 레드 · 퍼포먼스 SUV', stats: { topSpeed: 75, accel: 73, grip: 80, boost: 76 }, accent: 0x111318, decal: null,
+    id: 'dg_macan', cat: 'drift', cls: 'B', modelKey: 'dg_macan', name: 'PORSCHE MACAN 2022', brand: 'PORSCHE', model: 'MACAN 2022', price: 210000, tier: 2, bodyKit: 'stock',
+    tagline: '크림슨 레드 · 랠리 레이드 퍼포먼스 SUV', stats: { topSpeed: 75, accel: 73, grip: 80, boost: 76 }, accent: 0x111318, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
@@ -295,7 +307,7 @@ export const CARS = [
     defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_lmdh', cat: 'f1', cls: 'B', modelKey: 'tr_lmdh', name: 'APEX LMDH ENDURANCE', brand: 'APEX', model: 'LMDH ENDURANCE', price: 320000, tier: 2, bodyKit: 'stock',
+    id: 'tr_lmdh', cat: 'f1', cls: 'B', modelKey: 'tr_lmdh', name: 'VZ LMDH ENDURANCE', brand: 'VZ', model: 'LMDH ENDURANCE', price: 320000, tier: 2, bodyKit: 'stock',
     tagline: '펄 화이트 · 르망 스타일 LMDh 프로토타입', stats: { topSpeed: 82, accel: 80, grip: 87, boost: 82 }, accent: 0x0095a6, decal: null,
     defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
@@ -335,7 +347,7 @@ export const CARS = [
     defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_vxr12', cat: 'street', cls: 'S', modelKey: 'tr_vxr12', name: 'APEX VXR-12 SUPERCAR', brand: 'APEX', model: 'VXR-12 SUPERCAR', price: 1700000, tier: 3, bodyKit: 'stock',
+    id: 'tr_vxr12', cat: 'street', cls: 'S', modelKey: 'tr_vxr12', name: 'VZ VXR-12 SUPERCAR', brand: 'VZ', model: 'VXR-12 SUPERCAR', price: 1700000, tier: 3, bodyKit: 'stock',
     tagline: '선셋 오렌지 · 미드엔진 V12 슈퍼카', stats: { topSpeed: 106, accel: 104, grip: 110, boost: 106 }, accent: 0x14161b, decal: null,
     defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
@@ -345,7 +357,7 @@ export const CARS = [
     defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
   {
-    id: 'tr_f1_2026', cat: 'f1', cls: 'S', modelKey: 'tr_f1_2026', name: 'APEX F1 2026 CONCEPT', brand: 'APEX', model: 'F1 2026 CONCEPT', price: 2000000, tier: 3, bodyKit: 'stock',
+    id: 'tr_f1_2026', cat: 'f1', cls: 'S', modelKey: 'tr_f1_2026', name: 'VZ F1 2026 CONCEPT', brand: 'VZ', model: 'F1 2026 CONCEPT', price: 2000000, tier: 3, bodyKit: 'stock',
     tagline: '스카이 블루 · 2026 F1 컨셉 프로토타입', stats: { topSpeed: 110, accel: 109, grip: 115, boost: 110 }, accent: 0xf9d300, decal: null,
     defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
@@ -361,7 +373,7 @@ export const CARS = [
     defaults: { body: 'white', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_f1_2025', cat: 'f1', cls: 'A', modelKey: 'tr_f1_2025', name: 'APEX F1 2025 PROTOTYPE', brand: 'APEX', model: 'F1 2025', price: 860000, tier: 3, bodyKit: 'stock',
+    id: 'tr_f1_2025', cat: 'f1', cls: 'A', modelKey: 'tr_f1_2025', name: 'VZ F1 2025 PROTOTYPE', brand: 'VZ', model: 'F1 2025', price: 860000, tier: 3, bodyKit: 'stock',
     tagline: '파파야 · 2025 오픈휠 프로토타입', stats: { topSpeed: 97, accel: 96, grip: 101, boost: 96 }, accent: 0x14161b, decal: null,
     defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
@@ -378,17 +390,17 @@ export const CARS = [
   },
   {
     id: 'dg_mx5', cat: 'drift', cls: 'C', modelKey: 'dg_mx5', name: 'MAZDA MX-5 MIATA', brand: 'MAZDA', model: 'MX-5 (ND)', price: 46000, tier: 1, bodyKit: 'stock',
-    tagline: '소울 레드 · 라이트웨이트 JDM 로드스터', stats: { topSpeed: 64, accel: 63, grip: 74, boost: 64 }, accent: 0x14161b, decal: null,
+    tagline: '소울 레드 · 라이트웨이트 JDM 랠리 로드스터', stats: { topSpeed: 64, accel: 63, grip: 74, boost: 64 }, accent: 0x14161b, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'dg_cx5', cat: 'street', cls: 'C', modelKey: 'dg_cx5', name: 'MAZDA CX-5 2020', brand: 'MAZDA', model: 'CX-5', price: 52000, tier: 1, bodyKit: 'stock',
-    tagline: '스노우 화이트 · 패밀리 스트리트 SUV', stats: { topSpeed: 62, accel: 60, grip: 66, boost: 62 }, accent: 0x14161b, decal: null,
+    id: 'dg_cx5', cat: 'drift', cls: 'C', modelKey: 'dg_cx5', name: 'MAZDA CX-5 2020', brand: 'MAZDA', model: 'CX-5', price: 52000, tier: 1, bodyKit: 'stock',
+    tagline: '스노우 화이트 · 랠리 레이드 스트리트 SUV', stats: { topSpeed: 62, accel: 60, grip: 66, boost: 62 }, accent: 0x14161b, decal: null,
     defaults: { body: 'white', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'dg_x5', cat: 'street', cls: 'B', modelKey: 'dg_x5', name: 'BMW X5 xDrive35i', brand: 'BMW', model: 'X5 F15', price: 220000, tier: 2, bodyKit: 'stock',
-    tagline: '카본 블랙 · 럭셔리 SAV', stats: { topSpeed: 75, accel: 74, grip: 79, boost: 76 }, accent: 0x14161b, decal: null,
+    id: 'dg_x5', cat: 'drift', cls: 'B', modelKey: 'dg_x5', name: 'BMW X5 xDrive35i', brand: 'BMW', model: 'X5 F15', price: 220000, tier: 2, bodyKit: 'stock',
+    tagline: '카본 블랙 · 랠리 레이드 럭셔리 SAV', stats: { topSpeed: 75, accel: 74, grip: 79, boost: 76 }, accent: 0x14161b, decal: null,
     defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
@@ -413,23 +425,18 @@ export const CARS = [
   },
   // ---------------- v14 additions — rich D/C starter ladder (game-rhyflitzer, CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
   {
-    id: 'rh_duck', cat: 'street', cls: 'D', modelKey: 'rh_duck', name: 'CITROEN 2CV', brand: 'CITROEN', model: '2CV', price: 7500, tier: 0, bodyKit: 'stock',
-    tagline: '버터스카치 옐로 · 60년대 프렌치 클래식 입문 세단', stats: { topSpeed: 48, accel: 46, grip: 55, boost: 49 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
-  },
-  {
     id: 'rh_beetle', cat: 'drift', cls: 'D', modelKey: 'rh_beetle', name: 'VOLKSWAGEN BEETLE', brand: 'VOLKSWAGEN', model: 'BEETLE CLASSIC', price: 9500, tier: 0, bodyKit: 'stock',
-    tagline: '민트 클래식 · 리어엔진 아이콘 입문 드리프트', stats: { topSpeed: 50, accel: 49, grip: 56, boost: 51 }, accent: 0xf2f4f8, decal: null,
+    tagline: '민트 클래식 · 리어엔진 아이콘 입문 랠리', stats: { topSpeed: 50, accel: 49, grip: 56, boost: 51 }, accent: 0xf2f4f8, decal: null,
     defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
-    id: 'rh_estate', cat: 'street', cls: 'D', modelKey: 'rh_estate', name: 'SKODA OCTAVIA COMBI', brand: 'SKODA', model: 'OCTAVIA COMBI', price: 9800, tier: 0, bodyKit: 'stock',
-    tagline: '스틸 그레이 · 2009 유럽 왜건 입문 스트리트', stats: { topSpeed: 52, accel: 50, grip: 57, boost: 52 }, accent: 0x14161b, decal: null,
+    id: 'rh_estate', cat: 'drift', cls: 'D', modelKey: 'rh_estate', name: 'SKODA OCTAVIA COMBI', brand: 'SKODA', model: 'OCTAVIA COMBI', price: 9800, tier: 0, bodyKit: 'stock',
+    tagline: '스틸 그레이 · 2009 유럽 랠리 왜건 입문', stats: { topSpeed: 52, accel: 50, grip: 57, boost: 52 }, accent: 0x14161b, decal: null,
     defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
     id: 'rh_mini', cat: 'drift', cls: 'D', modelKey: 'rh_mini', name: 'MINI COOPER CLASSIC', brand: 'MINI', model: 'COOPER CLASSIC', price: 12800, tier: 1, bodyKit: 'stock',
-    tagline: '시트러스 그린 · 미니 쿠퍼 입문 드리프트', stats: { topSpeed: 54, accel: 53, grip: 61, boost: 55 }, accent: 0x14161b, decal: null,
+    tagline: '시트러스 그린 · 몬테카를로 랠리 아이콘', stats: { topSpeed: 54, accel: 53, grip: 61, boost: 55 }, accent: 0x14161b, decal: null,
     defaults: { body: 'emerald', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
@@ -439,13 +446,34 @@ export const CARS = [
   },
   {
     id: 'rh_coupe', cat: 'drift', cls: 'C', modelKey: 'rh_coupe', name: 'BMW 1M COUPE', brand: 'BMW', model: '1M COUPE', price: 58000, tier: 1, bodyKit: 'stock',
-    tagline: '발렌시아 오렌지 · 트윈터보 6기통 드리프트 쿠페', stats: { topSpeed: 65, accel: 64, grip: 70, boost: 65 }, accent: 0x14161b, decal: null,
+    tagline: '발렌시아 오렌지 · 트윈터보 6기통 랠리 쿠페', stats: { topSpeed: 65, accel: 64, grip: 70, boost: 65 }, accent: 0x14161b, decal: null,
     defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
     id: 'rh_pony', cat: 'drift', cls: 'C', modelKey: 'rh_pony', name: 'FORD MUSTANG 1965', brand: 'FORD', model: 'MUSTANG 1965', price: 64000, tier: 1, bodyKit: 'stock',
-    tagline: '레이스 레드 · 65년식 V8 컨버터블 드리프트', stats: { topSpeed: 66, accel: 65, grip: 68, boost: 66 }, accent: 0xf2f4f8, decal: null,
+    tagline: '레이스 레드 · 65년식 V8 랠리 컨버터블', stats: { topSpeed: 66, accel: 65, grip: 68, boost: 66 }, accent: 0xf2f4f8, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  // ---------------- v15 RALLY additions — clean CC0 original rally-spec racers (zuujis-cc0 / free-game-assets-cars, CC0 1.0) ----------------
+  {
+    id: 'zz_quickstep', cat: 'drift', cls: 'C', modelKey: 'zz_quickstep', name: 'VELOCITY ZERO RX-2', brand: 'VELOCITY ZERO', model: 'RX-2 RALLY', price: 72000, tier: 1, bodyKit: 'stock',
+    tagline: '시안 틸 · 랠리 스테이지 2 컴팩트 RX', stats: { topSpeed: 67, accel: 66, grip: 72, boost: 67 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'teal', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'zz_windshift', cat: 'drift', cls: 'B', modelKey: 'zz_windshift', name: 'VELOCITY ZERO RS-1', brand: 'VELOCITY ZERO', model: 'RS-1 RALLY', price: 198000, tier: 2, bodyKit: 'stock',
+    tagline: '선셋 오렌지 · 랠리 스펙 그룹 B 쿠페', stats: { topSpeed: 82, accel: 80, grip: 86, boost: 82 }, accent: 0x2ad8ff, decal: null,
+    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'zz_bluehour', cat: 'drift', cls: 'A', modelKey: 'zz_bluehour', name: 'VELOCITY ZERO GT-RALLY', brand: 'VELOCITY ZERO', model: 'GT-RALLY EVO', price: 690000, tier: 3, bodyKit: 'stock',
+    tagline: '네온 시안 · 랠리크로스 프로토타입 EVO', stats: { topSpeed: 95, accel: 94, grip: 100, boost: 95 }, accent: 0xf2f4f8, decal: null,
+    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'zz_skipjack', cat: 'drift', cls: 'S', modelKey: 'zz_skipjack', name: 'VELOCITY ZERO HYPER RALLY', brand: 'VELOCITY ZERO', model: 'HYPER RALLY', price: 1680000, tier: 3, bodyKit: 'stock',
+    tagline: '레이싱 바이올렛 · 하이퍼 랠리 프로토타입', stats: { topSpeed: 104, accel: 103, grip: 108, boost: 104 }, accent: 0x2ad8ff, decal: null,
+    defaults: { body: 'violet', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
 ];
 
@@ -493,14 +521,8 @@ function defaultCarState(def) {
 }
 
 function freshData() {
-  const owned = {};
-  const equipped = {};
-  for (const cat of CATEGORY_ORDER) {
-    // v14: street starter is the Impreza (rh_boxer); drift/f1 keep their free starter
-    const starter = CARS.find((c) => c.cat === cat && c.price === 0 && c.id === ({ street: 'rh_boxer', drift: 'rh_dmc', f1: 'rm_f1' }[cat])) || CARS.find((c) => c.cat === cat && c.price === 0);
-    owned[starter.id] = defaultCarState(starter);
-    equipped[cat] = starter.id;
-  }
+  // v15 — brand-new accounts start with 0 CR and no owned cars; they drop directly into the loaner
+  // tutorial (BMW M4 GT3 Evo) and buy the 7,500 CR SUBARU IMPREZA WRX STI starter with tutorial earnings.
   return {
     v: SAVE_VERSION,
     cr: START_CR,
@@ -509,9 +531,9 @@ function freshData() {
     partsSeeded: true,
     tutorial: { completed: false, paid: false, cr: 0, skipped: false },
     daily: { date: '', creditRuns: 0, partsRuns: 0 },
-    owned,
-    equipped,
-    showcase: equipped.street || equipped.drift,
+    owned: {},
+    equipped: {},
+    showcase: TUTORIAL_LOANER_ID,
     races: 0,
     career: { stars: {} },
     pass: { xp: 0, premium: false, claimed: {} },
@@ -599,13 +621,8 @@ function sanitize(raw) {
       }
     }
   }
-  // v11: tr_gt retired — any saved/equipped reference falls back to the new street starter (rh_boxer)
-  for (const dead of ['tr_gt']) if (out.owned && out.owned[dead]) delete out.owned[dead];
-  // starters are always owned
-  for (const cat of CATEGORY_ORDER) {
-    const starter = CARS.find((c) => c.cat === cat && c.price === 0 && c.id === ({ street: 'rh_boxer', drift: 'rh_dmc', f1: 'rm_f1' }[cat])) || CARS.find((c) => c.cat === cat && c.price === 0);
-    if (!out.owned[starter.id]) out.owned[starter.id] = defaultCarState(starter);
-  }
+  // v11: tr_gt / v15: rh_duck (broken 2CV geometry) retired — any saved/equipped reference is dropped
+  for (const dead of ['tr_gt', 'rh_duck']) if (out.owned && out.owned[dead]) delete out.owned[dead];
   if (raw.owned && typeof raw.owned === 'object') {
     for (const def of CARS) {
       const src = raw.owned[def.id];
@@ -646,9 +663,26 @@ function sanitize(raw) {
       if (id && out.owned[id] && CAR_BY_ID[id] && CAR_BY_ID[id].cat === cat) out.equipped[cat] = id;
     }
   }
+  // v15 — equipped fallback: if the saved equipped car is gone/unowned, equip the best owned car of that category
+  for (const cat of CATEGORY_ORDER) {
+    const cur = out.equipped[cat];
+    if (cur && out.owned[cur]) continue;
+    const own = CARS.filter((c) => c.cat === cat && out.owned[c.id]);
+    if (!own.length) { delete out.equipped[cat]; continue; }
+    own.sort((a, b) => getStatsFrom(out, a.id).pr - getStatsFrom(out, b.id).pr);
+    out.equipped[cat] = own[0].id;
+  }
+  const anyOwned = CARS.find((c) => out.owned[c.id]);
   if (raw.showcase && out.owned[raw.showcase]) out.showcase = raw.showcase;
-  else out.showcase = out.equipped.street || out.equipped.drift;
+  else out.showcase = out.equipped.street || out.equipped.drift || (anyOwned ? anyOwned.id : TUTORIAL_LOANER_ID);
   return out;
+}
+// sanitize-time PR helper (uses an in-progress owned map without touching live data)
+function getStatsFrom(out, id) {
+  const def = CAR_BY_ID[id]; if (!def) return { pr: 0 };
+  const st = out.owned[id] || defaultCarState(def);
+  const b = def.stats;
+  return { pr: Math.round(b.topSpeed * 2.0 + b.accel * 1.5 + b.grip * 1.7 + b.boost * 1.3) };
 }
 
 export function load() {
@@ -1129,7 +1163,7 @@ export function grantReward(mode, res) {
 
 // v14 — brand emblems: crisp custom motorsport monogram SVG for every marque (no third-party logo files needed)
 export const BRAND_MONOGRAMS = {
-  APEX: { bg: '#ff8a1e', fg: '#120a00', mark: 'A' }, FERRARI: { bg: '#d81f2a', fg: '#fff6e8', mark: 'F' },
+  APEX: { bg: '#ff8a1e', fg: '#120a00', mark: 'A' }, VZ: { bg: '#0c1424', fg: '#7fe6ff', mark: 'V' }, FERRARI: { bg: '#d81f2a', fg: '#fff6e8', mark: 'F' },
   PORSCHE: { bg: '#b88a2e', fg: '#16100a', mark: 'P' }, BMW: { bg: '#1c7ed6', fg: '#ffffff', mark: 'M' },
   'MERCEDES-AMG': { bg: '#9aa6b8', fg: '#0a0d14', mark: 'AMG' }, 'MERCEDES-BENZ': { bg: '#9aa6b8', fg: '#0a0d14', mark: 'MB' },
   BUGATTI: { bg: '#1a3d8f', fg: '#ffffff', mark: 'B' }, MCLAREN: { bg: '#ff7a1a', fg: '#101216', mark: 'M' },
@@ -1141,7 +1175,7 @@ export const BRAND_MONOGRAMS = {
   CITROEN: { bg: '#b8a04a', fg: '#17130a', mark: 'C' }, 'ASTON MARTIN': { bg: '#1d5c45', fg: '#e8f2ec', mark: 'AM' },
 };
 export function brandBadgeHTML(brand, size = 22) {
-  const key = String(brand || 'APEX').toUpperCase();
+  const key = String(brand || 'VZ').toUpperCase();
   const b = BRAND_MONOGRAMS[key] || { bg: '#1a2233', fg: '#e8f1ff', mark: key.slice(0, 2) || 'A' };
   const txt = b.mark.length > 2 ? b.mark.slice(0, 2) : b.mark;
   const fs = txt.length > 1 ? (txt.length === 2 ? 13 : 11) : 21;
@@ -1264,8 +1298,8 @@ export function passClaim(tier, track) {
   const reward = track === 'prem' ? r.premium : r.free;
   if (reward.cr) data.cr += reward.cr;
   if (reward.gem) data.gem += reward.gem;
+  if (reward.parts) for (const [id, n] of Object.entries(reward.parts)) { if (id in data.parts) data.parts[id] = Math.min(9999, (data.parts[id] || 0) + Math.max(0, Math.floor(Number(n) || 0))); }
   if (reward.cosmetic) { const slot = Object.keys(COSMETICS).find((sl) => COSMETICS[sl].defs[reward.cosmetic[0]]); if (slot) grantCosmetic(slot, reward.cosmetic[0]); }
-  if (reward.car) grantOwnedCar(reward.car[0]);
   data.pass.claimed[key] = track === 'prem' ? 'prem' : 'free';
   notify();
   return { ok: true, reward, label: passRewardLabel(reward) };
@@ -1285,6 +1319,51 @@ export function grantOwnedCar(id) {
   data.owned[id] = defaultCarState(def);
   notify();
   return true;
+}
+// v15 — admin owned-car manager + account-isolation helpers
+export function makeCarState(id) { const def = CAR_BY_ID[id]; return def ? defaultCarState(def) : null; }
+function repairEquip() {
+  for (const cat of CATEGORY_ORDER) {
+    const cur = data.equipped[cat];
+    if (cur && data.owned[cur] && CAR_BY_ID[cur] && CAR_BY_ID[cur].cat === cat) continue;
+    const own = CARS.filter((c) => c.cat === cat && isOwned(c.id));
+    if (!own.length) { delete data.equipped[cat]; continue; }
+    own.sort((a, b) => getStats(b.id).pr - getStats(a.id).pr);
+    data.equipped[cat] = own[0].id;
+  }
+  const anyOwned = CARS.find((c) => isOwned(c.id));
+  if (!data.showcase || !isOwned(data.showcase)) data.showcase = data.equipped.street || data.equipped.drift || (anyOwned ? anyOwned.id : TUTORIAL_LOANER_ID);
+}
+// Grant or revoke one car on the signed-in save (admin console).
+export function adminSetOwned(id, owned) {
+  const def = CAR_BY_ID[id];
+  if (!def) return { ok: false, reason: 'unknown' };
+  if (owned) {
+    if (!data.owned[id]) data.owned[id] = defaultCarState(def);
+    else data.owned[id].owned = true;
+    if (!data.equipped[def.cat]) data.equipped[def.cat] = id;
+  } else {
+    delete data.owned[id];
+  }
+  repairEquip();
+  notify();
+  return { ok: true, owned: !!data.owned[id] };
+}
+// Reset owned cars to the safe starter fallback (SUBARU IMPREZA WRX STI) so the game never ends up car-less.
+export function resetOwnedCars() {
+  data.owned = {}; data.equipped = {}; data.showcase = TUTORIAL_LOANER_ID;
+  const starter = CAR_BY_ID[STARTER_ID] || CARS.find((c) => c.cat === 'street');
+  if (starter) { data.owned[starter.id] = defaultCarState(starter); data.equipped[starter.cat] = starter.id; data.showcase = starter.id; }
+  repairEquip();
+  notify();
+  return { owned: ownedIds(), showcase: data.showcase };
+}
+// v15 — full account wipe (logout / account switch): NOTHING from the previous account may survive.
+export function resetAll() {
+  data = freshData();
+  save();
+  notify();
+  return data;
 }
 
 // ---------------------------------------------------------------------------

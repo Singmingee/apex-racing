@@ -1,9 +1,9 @@
 // APEX RACING — v8 admin console + live config (car names / ticker) + activity log
 // Only the account whose login id is "singmingee" gets isAdmin() === true.
 // Uses ONLY the /racing/ namespace of the shared Firebase RTDB.
-import * as garage from './garage.js?v=15';
-import * as cloud from './cloud.js?v=15';
-import * as coupons from './coupons.js?v=15';
+import * as garage from './garage.js?v=16';
+import * as cloud from './cloud.js?v=16';
+import * as coupons from './coupons.js?v=16';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;
@@ -51,7 +51,8 @@ export function onConfigChange(fn) { cfgListeners.push(fn); return () => { cfgLi
 export function getConfig() { return cfg; }
 function applyConfig(data) {
   const d = data && typeof data === 'object' ? data : {};
-  cfg = { carNames: d.carNames && typeof d.carNames === 'object' ? d.carNames : null, ticker: d.ticker && typeof d.ticker === 'object' ? d.ticker : (typeof d.ticker === 'string' ? { text: d.ticker } : null) };
+  cfg = { carNames: d.carNames && typeof d.carNames === 'object' ? d.carNames : null, ticker: d.ticker && typeof d.ticker === 'object' ? d.ticker : (typeof d.ticker === 'string' ? { text: d.ticker } : null),
+    garageTheme: typeof d.garageTheme === 'string' ? d.garageTheme : (d.garageTheme && d.garageTheme.theme) || null };
   if (cfg.carNames) garage.applyCarNames(cfg.carNames);
   for (const fn of cfgListeners) { try { fn(cfg); } catch (e) {} }
 }
@@ -90,6 +91,14 @@ export async function saveTicker(text) {
   if (!t) { await del('/config/ticker'); applyConfig({ ...cfg, ticker: null }); return; }
   await put('/config/ticker', { text: t, at: Date.now() });
   applyConfig({ ...cfg, ticker: { text: t, at: Date.now() } });
+}
+// ADMIN-ONLY: global default garage/showroom theme for ALL players (/racing/config/garageTheme)
+export async function saveGarageTheme(theme) {
+  const t = ['vr_showroom', 'white_gallery', 'warm_garage', 'neon_bunker'].includes(theme) ? theme : 'vr_showroom';
+  await put('/config/garageTheme', JSON.stringify(t));
+  applyConfig({ ...cfg, garageTheme: t });
+  logActivity('theme', `showroom theme → ${t}`);
+  return t;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,6 +170,23 @@ export function initAdmin(hooks = {}) {
           await coupons.deleteCoupon(el.dataset.code);
           logActivity('couponDel', el.dataset.code);
           toast(`쿠폰 ${el.dataset.code} 삭제 완료`);
+          renderAdmin();
+        } else if (act === 'themeSet') {
+          await saveGarageTheme(el.dataset.theme);
+          toast(`전체 차고 테마 → ${el.dataset.theme}`);
+          renderAdmin();
+        } else if (act === 'ownedLoad') {
+          await adminLoadOwned();
+          renderAdmin();
+        } else if (act === 'ownedGrant') {
+          const carSel = document.getElementById('adminOwnedCar');
+          await adminOwnedMutate('grant', carSel ? carSel.value : '');
+          renderAdmin();
+        } else if (act === 'ownedRemove') {
+          await adminOwnedMutate('remove', el.dataset.car);
+          renderAdmin();
+        } else if (act === 'ownedReset') {
+          await adminOwnedMutate('reset');
           renderAdmin();
         } else if (act === 'refresh') {
           renderAdmin();
@@ -313,6 +339,7 @@ export async function renderAdmin() {
     else if (adminTab === 'mail') await renderMailCompose(body);
     else if (adminTab === 'coupons') await renderCoupons(body);
     else if (adminTab === 'names') await renderCarNames(body);
+    else if (adminTab === 'owned') { if (!ownedView.uid) { try { await adminLoadOwned(); } catch (e) {} } await renderOwned(body); }
     else if (adminTab === 'config') await renderConfigTab(body);
   } catch (e) {
     body.innerHTML = `<p class="adm-empty err">불러오지 못했어요: ${esc(e && e.message ? e.message : e)}</p>`;
@@ -376,7 +403,7 @@ async function renderMailCompose(body) {
 }
 
 async function renderCarNames(body) {
-  const cats = [['drift', 'DRIFT'], ['street', 'STREET'], ['f1', 'F1']];
+  const cats = [['drift', 'RALLY'], ['street', 'STREET'], ['f1', 'F1']];
   let html = `<div class="adm-sec-head"><b>차량 브랜드 · 모델명 편집</b><span>/racing/config/carNames — 저장 즉시 전 유저 반영</span></div>`;
   for (const [cat, label] of cats) {
     html += `<div class="adm-cat-title">${label}</div>`;
@@ -396,11 +423,127 @@ async function renderCarNames(body) {
   body.innerHTML = html;
 }
 
+// ---------------------------------------------------------------------------
+// ADMIN-ONLY: owned-car manager (grant / remove / reset for self or any player UID)
+// ---------------------------------------------------------------------------
+let ownedView = { uid: '', owned: {}, remote: false };
+async function reqEtag(path) {
+  const r = await fetch(url(path), { cache: 'no-store', headers: { 'X-Firebase-ETag': 'true' } });
+  const txt = await r.text();
+  if (!r.ok) throw new Error('firebase ' + r.status);
+  let data = null; try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
+  return { data, etag: r.headers ? r.headers.get('ETag') : null };
+}
+async function putEtag(path, body, etag) {
+  const headers = { 'Content-Type': 'application/json', 'X-Firebase-ETag': 'true' };
+  if (etag) headers['If-Match'] = etag;
+  const r = await fetch(url(path), { method: 'PUT', headers, body: JSON.stringify(body) });
+  const txt = await r.text();
+  if (!r.ok) throw new Error('firebase ' + r.status + (txt ? ' ' + txt.slice(0, 80) : ''));
+  return true;
+}
+async function adminLoadOwned() {
+  const inp = document.getElementById('adminOwnedUid');
+  const uid = String((inp && inp.value) || cloud.getId() || '').trim().replace(/^@+/, '').toLowerCase();
+  if (!uid) { toast('유저 UID를 입력하세요'); return; }
+  const self = uid === String(cloud.getId() || '').toLowerCase();
+  if (self) {
+    const own = garage.getState().owned || {};
+    ownedView = { uid, owned: Object.fromEntries(Object.keys(own).filter((id) => garage.isOwned(id)).map((id) => [id, true])), remote: false };
+  } else {
+    const g = await reqEtag(`/users/${enc(uid)}/garage`);
+    const d = g.data && typeof g.data === 'object' ? g.data : {};
+    const own = d.owned && typeof d.owned === 'object' ? d.owned : {};
+    ownedView = { uid, owned: Object.fromEntries(Object.entries(own).filter(([, v]) => v && v.owned).map(([k]) => [k, true])), remote: true, etag: g.etag, data: d };
+  }
+  toast(`@${uid} 보유 차량 ${Object.keys(ownedView.owned).length}대 불러옴`);
+}
+async function adminOwnedMutate(op, carId) {
+  const uid = ownedView.uid || String(cloud.getId() || '').toLowerCase();
+  if (!uid) { toast('먼저 유저를 불러오세요'); return; }
+  const self = String(uid) === String(cloud.getId() || '').toLowerCase();
+  if (self) {
+    if (op === 'grant') garage.adminSetOwned(carId, true);
+    else if (op === 'remove') garage.adminSetOwned(carId, false);
+    else if (op === 'reset') garage.resetOwnedCars();
+    try { await cloud.saveNow(); } catch (e) {}
+    const own = garage.getState().owned || {};
+    ownedView.owned = Object.fromEntries(Object.keys(own).filter((id) => garage.isOwned(id)).map((id) => [id, true]));
+    toast(op === 'grant' ? `지급 완료 · ${carId}` : op === 'remove' ? `회수 완료 · ${carId}` : '보유 차량 초기화 완료 (스타터 제공)');
+    logActivity('owned', `${uid} ${op} ${carId || ''}`);
+    return;
+  }
+  // remote player: edit /users/{uid}/garage with ETag
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const g = await reqEtag(`/users/${enc(uid)}/garage`);
+    const d = g.data && typeof g.data === 'object' ? g.data : {};
+    d.owned = d.owned && typeof d.owned === 'object' ? d.owned : {};
+    d.equipped = d.equipped && typeof d.equipped === 'object' ? d.equipped : {};
+    if (op === 'grant') {
+      const st = garage.makeCarState(carId); if (!st) { toast('알 수 없는 차량'); return; }
+      d.owned[carId] = st;
+      const def = garage.getCarDef(carId);
+      if (def && !d.equipped[def.cat]) d.equipped[def.cat] = carId;
+    } else if (op === 'remove') {
+      delete d.owned[carId];
+    } else if (op === 'reset') {
+      const st = garage.makeCarState(garage.STARTER_ID);
+      d.owned = st ? { [garage.STARTER_ID]: st } : {};
+      d.equipped = st ? { street: garage.STARTER_ID } : {};
+      d.showcase = st ? garage.STARTER_ID : garage.TUTORIAL_LOANER_ID;
+    }
+    if (op !== 'reset') {
+      const cats = garage.CATEGORY_ORDER || ['drift', 'street', 'f1'];
+      for (const cat of cats) {
+        const cur = d.equipped[cat];
+        if (cur && d.owned[cur]) continue;
+        const own = garage.CARS.filter((c) => c.cat === cat && d.owned[c.id]);
+        if (own.length) d.equipped[cat] = own[0].id; else delete d.equipped[cat];
+      }
+      const anyOwned = garage.CARS.find((c) => d.owned[c.id]);
+      if (!d.showcase || !d.owned[d.showcase]) d.showcase = d.equipped.street || d.equipped.drift || (anyOwned ? anyOwned.id : garage.TUTORIAL_LOANER_ID);
+    }
+    d.updatedAt = Date.now();
+    try {
+      await putEtag(`/users/${enc(uid)}/garage`, d, g.etag);
+      const own = d.owned || {};
+      ownedView.owned = Object.fromEntries(Object.entries(own).filter(([, v]) => v && v.owned).map(([k]) => [k, true]));
+      toast(op === 'grant' ? `@${uid} 에게 ${carId} 지급 완료` : op === 'remove' ? `@${uid} 에서 ${carId} 회수 완료` : `@${uid} 보유 차량 초기화 완료`);
+      logActivity('owned', `${uid} ${op} ${carId || ''}`);
+      return;
+    } catch (e) {
+      if (attempt === 1) throw e;
+    }
+  }
+}
+async function renderOwned(body) {
+  const me = String(cloud.getId() || '');
+  const uid = ownedView.uid || me;
+  const ownedIds = Object.keys(ownedView.owned || {});
+  const ownedSet = new Set(ownedIds);
+  const ordered = garage.CARS.filter((c) => ownedSet.has(c.id));
+  const chips = ordered.map((c) => `<span class="adm-owned-chip"><b>${c.cls}</b> ${esc(c.name)} <button class="adm-btn danger sm" type="button" data-act="ownedRemove" data-car="${esc(c.id)}">회수</button></span>`).join('');
+  const catLabel = { drift: 'RALLY', street: 'STREET', f1: 'F1' };
+  const opts = garage.CARS.map((c) => `<option value="${esc(c.id)}">[${c.cls}] ${catLabel[c.cat] || c.cat} · ${esc(c.name)} (${garage.formatCR(c.price)} CR)</option>`).join('');
+  body.innerHTML = `<div class="adm-sec-head"><b>차량 보유 관리</b><span>지급 · 회수 · 초기화 (본인 또는 대상 UID)</span></div>
+    <div class="adm-form">
+      <div class="adm-row"><label style="flex:1"><span>대상 유저 UID <em>(비우면 본인 @${esc(me)})</em></span><input class="adm-in" id="adminOwnedUid" value="${esc(uid)}" placeholder="예: ${esc(me)}" /></label><button class="adm-btn ok" type="button" data-act="ownedLoad">불러오기</button></div>
+      <div class="adm-owned-list"><span class="au-cur">보유 차량 <b>${ownedIds.length}</b>대</span><div class="adm-owned-chips">${chips || '<p class="adm-empty">보유 차량이 없어요.</p>'}</div></div>
+      <div class="adm-row"><label style="flex:1"><span>차량 선택 <em>(전체 로스터)</em></span><select class="adm-in" id="adminOwnedCar">${opts}</select></label><button class="adm-btn ok" type="button" data-act="ownedGrant">🚗 지급 / 추가</button></div>
+      <button class="adm-btn danger big" type="button" data-act="ownedReset">⚠️ 보유 차량 전체 초기화 (스타터만 남김)</button>
+    </div>`;
+}
+
 async function renderConfigTab(body) {
   const bugs = await req('/bugReports');
   const bugList = Object.entries(bugs || {}).map(([k, v]) => ({ k, ...(v || {}) })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 40);
   const bugHtml = bugList.map((b) => `<div class="adm-bug"><div><b>${esc(b.nick || b.uid || '?')}</b> <em>@${esc(b.uid || '')}</em><span>${fmtDate(b.at)}</span></div><p>${esc(b.text || '')}</p></div>`).join('');
-  body.innerHTML = `<div class="adm-sec-head"><b>실시간 공지 티커</b><span>/racing/config/ticker</span></div>
+  const curTheme = cfg.garageTheme || 'vr_showroom';
+  const themeBtns = [['vr_showroom', '⭐ VR 쇼룸 (기본 · 실사 GLB)'], ['white_gallery', '🏛 슬레이트 갤러리'], ['warm_garage', '🪵 웜 콘크리트 · 월넛'], ['neon_bunker', '🌃 웻 네온 벙커']].map(([id, label]) => `<button class="adm-btn ${curTheme === id ? 'ok' : ''}" type="button" data-act="themeSet" data-theme="${id}">${label}${curTheme === id ? ' ✓' : ''}</button>`).join('');
+  body.innerHTML = `<div class="adm-sec-head"><b>전체 차고 · 쇼룸 테마</b><span>/racing/config/garageTheme — 전 유저 실시간 반영</span></div>
+    <p class="acct-note" style="text-align:left;margin:0 0 8px">선택한 테마가 모든 플레이어의 홈 쇼룸 · 상점 · 차고 · 튜닝 배경에 자동 적용됩니다.</p>
+    <div class="adm-row" style="flex-wrap:wrap;gap:6px">${themeBtns}</div>
+    <div class="adm-sec-head" style="margin-top:14px"><b>실시간 공지 티커</b><span>/racing/config/ticker</span></div>
     <div class="adm-form">
       <label><span>홈 상단에 흐르는 공지 문구 <em>(비우면 끄기)</em></span><input class="adm-in" id="adminTicker" maxlength="200" value="${esc(cfg.ticker && cfg.ticker.text ? cfg.ticker.text : '')}" placeholder="예: v8 업데이트! 새 휠 10종과 관리자 우편이 열렸어요" /></label>
       <button class="adm-btn ok big" type="button" data-act="tickerSave">공지 저장</button>

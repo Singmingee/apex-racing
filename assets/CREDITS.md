@@ -1,10 +1,10 @@
-# APEX RACING v14 · Credits & Licenses
+# VELOCITY ZERO v15 · Credits & Licenses
 
 All third-party `.glb` models, recorded audio, props and track data used in APEX RACING are credited below under
 their original licenses. Models were texture-optimised (≤512px), normalised for in-game use (forward +Z, ground y=0,
 wheel rigging) and — where noted — trimmed of non-essential clutter before shipping; original licenses are preserved.
 
-## Vehicles (42 curated real `.glb` cars)
+## Vehicles (45 curated real `.glb` cars)
 
 | Model file | Size | Car in game | Class | Original title | Author | Source | License |
 |---|---|---|---|---|---|---|---|
@@ -95,3 +95,30 @@ meshoptimizer decoder (MIT) · Basis Universal transcoder (Apache-2.0) · Zstand
 - Total shipped vehicle models: **23** `.glb` files · lazy-loaded on demand (LRU cache: 2 source GLBs on desktop, **1 on iOS/iPadOS** for Safari Jetsam safety).
 - Procedural cars, tracks, textures, UI and WebAudio synth fallbacks are original © APEX RACING.
 - No affiliation with any vehicle manufacturer or motorsport series is claimed; car names are used descriptively for the real-world models depicted.
+
+
+---
+
+## v15 · VELOCITY ZERO additions & changes
+
+### Showroom environment
+| File | Title | Author | Source | License | Notes |
+|---|---|---|---|---|---|
+| `assets/models/showroom_vr.glb` | Garage/Showroom VR ready | matteo.pascale | https://sketchfab.com/3d-models/garageshowroom-vr-ready-6a9653d1b1f84accb7e28a65b9c77fb9 | CC BY 4.0 | 3.4 MB. Re-materialed to the VELOCITY ZERO obsidian/slate palette, shifted in-engine so the car bay sits at y = 0, VZ wall signage added. Default showroom theme (also used by Shop / Garage / Tune). |
+
+### Vehicles added in v15 (4) — CC0 1.0, no attribution required (credited with thanks)
+| Model file | Size | Car in game | Class | Original title | Author | Source | License |
+|---|---|---|---|---|---|---|---|
+| `assets/models/zz_quickstep.glb` | 0.66 MB | VELOCITY ZERO RX-2 | CLASS C | Zuujis Quickstep (original rally racer) | Zuujis / Codex | github.com/zuujis-cc0/free-game-assets-cars | CC0 1.0 |
+| `assets/models/zz_windshift.glb` | 0.70 MB | VELOCITY ZERO RS-1 | CLASS B | Zuujis Windshift (original rally racer) | Zuujis / Codex | github.com/zuujis-cc0/free-game-assets-cars | CC0 1.0 |
+| `assets/models/zz_bluehour.glb` | 0.76 MB | VELOCITY ZERO GT-RALLY | CLASS A | Zuujis Blue Hour (original rally-spec prototype) | Zuujis / Codex | github.com/zuujis-cc0/free-game-assets-cars | CC0 1.0 |
+| `assets/models/zz_skipjack.glb` | 0.70 MB | VELOCITY ZERO HYPER RALLY | CLASS S | Zuujis Skipjack (original hyper rally prototype) | Zuujis / Codex | github.com/zuujis-cc0/free-game-assets-cars | CC0 1.0 |
+
+### Removed in v15
+- `rh_duck` (Citroen 2CV) — retired: broken see-through body geometry made it unusable as the tutorial starter. The `CLASS D` starter is now the **SUBARU IMPREZA WRX STI (`rh_boxer`)** at 7,500 CR.
+
+### Category update
+- The former `DRIFT` car category is now **RALLY** (internal save id `drift` kept for compatibility). Existing rally/off-road/hatch/coupe models were re-assigned across `CLASS D → S` (e.g. `rh_mini`, `rh_beetle`, `rh_estate`, `dg_cx5`, `dg_macan`, `dg_x5`, `cc_rally`, plus the 4 CC0 additions above). The in-race `DRIFT` button mechanic is unchanged.
+
+### PWA icons (v15)
+- `assets/icons/icon-512.png`, `icon-192.png`, `icon-180.png`, `apple-touch-icon.png`, `favicon-64.png` — dark hypercar LED-headlight artwork supplied by the project owner for VELOCITY ZERO (original project asset).

@@ -4,7 +4,7 @@
 //   /racing/rooms/{CODE}/live/{pid}     { x, z, yaw, speed, steer, boost, drift, s, d, lap, finished, t }
 //   /racing/rooms/{CODE}/results/{pid}  { pid, name, place, finishTime, carId, carName, at }
 // No geolocation / distance limits: join with a 6-char code or from the open room list, from anywhere.
-import * as garage from './garage.js?v=15';
+import * as garage from './garage.js?v=16';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -117,8 +117,50 @@ function genCode() {
 export function validCode(c) { return /^[A-Z2-9]{6}$/.test(c) && !/[O0I1]/.test(c); }
 export function normCode(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); }
 
+// v15 — LOBBY CAR SELECTOR: each player picks any owned car of the room's mode (synced to every peer)
+let selectedCarId = null;
+export const MODE_MAPS = {
+  drift: ['touge', 'harbor', 'canyon', 'rain', 'metro'],
+  street: ['rain', 'canyon', 'harbor', 'monaco', 'metro'],
+  f1: ['apexgp', 'monaco', 'metro', 'rain'],
+};
+function pickCarForMode(mode) {
+  const sel = selectedCarId ? garage.getCarDef(selectedCarId) : null;
+  if (sel && garage.isOwned(sel.id) && sel.cat === mode) return sel;
+  const ownedInMode = garage.CARS.filter((c) => c.cat === mode && garage.isOwned(c.id));
+  if (ownedInMode.length) {
+    ownedInMode.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+    return ownedInMode[0];
+  }
+  const anyOwned = garage.CARS.filter((c) => garage.isOwned(c.id));
+  if (anyOwned.length) return anyOwned[0];
+  // brand-new account / guest with no owned car yet: lobby preview uses the starter (never grants it)
+  return garage.getCarDef(garage.STARTER_ID) || garage.getEquippedDef(mode) || garage.CARS[0];
+}
+export function getSelectedCarId() { return selectedCarId; }
+export function setSelectedCarId(id) {
+  const def = id ? garage.getCarDef(id) : null;
+  if (!def || !garage.isOwned(def.id)) return false;
+  selectedCarId = def.id;
+  return true;
+}
+export async function setRoomCar(carId) {
+  const def = carId ? garage.getCarDef(carId) : null;
+  if (!def || !garage.isOwned(def.id)) return false;
+  if (room && room.mode && def.cat !== room.mode) return false;
+  selectedCarId = def.id;
+  if (!room || !roomCode) return true;
+  const look = garage.getAppearance(def.id);
+  try { await patch(`/rooms/${enc(roomCode)}`, { [`players/${pid}/carId`]: def.id, [`players/${pid}/carName`]: def.name, [`players/${pid}/look`]: look, updatedAt: Date.now() }); } catch (e) {}
+  if (room.players && room.players[pid]) room.players[pid] = { ...room.players[pid], carId: def.id, carName: def.name, look };
+  notify();
+  return true;
+}
+export function myCarDef(mode) { return pickCarForMode(mode); }
+export function getLobbyMapId() { return room && room.trackId ? room.trackId : null; }
+
 function myPlayer(mode, now) {
-  const def = garage.getEquippedDef(mode);
+  const def = pickCarForMode(mode);
   const look = def ? garage.getAppearance(def.id) : null;
   return { pid, name: getRacerName(), carId: def ? def.id : null, carName: def ? def.name : '', look, joinedAt: now, lastSeen: now };
 }
@@ -246,7 +288,7 @@ export async function createRoom(mode, isPublic) {
   const me = myPlayer(mode, now);
   const rec = {
     code, mode, isPublic: !!isPublic, hostId: pid, createdAt: now, updatedAt: now,
-    state: 'lobby', startAt: 0, raceId: 0, maxPlayers: MAX_PLAYERS,
+    state: 'lobby', startAt: 0, raceId: 0, maxPlayers: MAX_PLAYERS, trackId: null,
     players: { [pid]: me }, live: null, results: null,
   };
   await put(`/rooms/${enc(code)}`, rec);
@@ -293,9 +335,13 @@ export async function startRace() {
   const now = serverNow();
   const startAt = now + countdownMs();
   const raceId = (Number(room.raceId) || 0) + 1;
-  await patch(`/rooms/${enc(roomCode)}`, { state: 'countdown', startAt, raceId, results: null, live: null, updatedAt: Date.now() });
+  // v15 — RANDOM MAP ROULETTE: the host rolls a track from the mode's map pool and syncs it to all members
+  const pool = MODE_MAPS[room.mode] || MODE_MAPS.street;
+  let trackId = pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length > 1 && trackId === room.trackId) trackId = pool[(pool.indexOf(trackId) + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length];
+  await patch(`/rooms/${enc(roomCode)}`, { state: 'countdown', startAt, raceId, trackId, results: null, live: null, updatedAt: Date.now() });
   // reflect immediately for the host; the poll will confirm
-  room = { ...room, state: 'countdown', startAt, raceId, results: null, live: null };
+  room = { ...room, state: 'countdown', startAt, raceId, trackId, results: null, live: null };
   raceIdSeen = raceId;
   notify();
   hooks.onStart(room);
@@ -411,7 +457,7 @@ export function getDebug() {
   return {
     pid, code: roomCode, status, isHost: isHostFlag, error: lastError,
     state: room ? room.state : null, mode: room ? room.mode : null, isPublic: room ? room.isPublic : null,
-    hostId: room ? room.hostId : null, startAt: room ? room.startAt : 0, raceId: room ? room.raceId : 0,
+    hostId: room ? room.hostId : null, startAt: room ? room.startAt : 0, raceId: room ? room.raceId : 0, trackId: room ? room.trackId : null, selectedCarId,
     serverOffset, countdownMs: countdownMs(),
     players: room && room.players ? Object.values(room.players).map((p) => ({ pid: p.pid, name: p.name, carId: p.carId, carName: p.carName, tier: p.look ? p.look.tier : 0, isHost: p.pid === room.hostId, me: p.pid === pid })) : [],
     live: room && room.live ? Object.fromEntries(Object.entries(room.live).map(([k, v]) => [k, { x: v.x, z: v.z, s: v.s, d: v.d, speed: v.speed, fin: !!v.finished, t: v.t }])) : {},

@@ -433,7 +433,7 @@ export class RaceAudio {
   setMuted(m) {
     this.muted = !!m;
     try { localStorage.setItem('apex.muted', this.muted ? '1' : '0'); } catch (e) {}
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.86, this.ctx.currentTime, 0.03);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 1.0, this.ctx.currentTime, 0.03);
   }
 
   _params(mode) {
@@ -442,6 +442,14 @@ export class RaceAudio {
     const out = { ...base, f0: base.f0 * cp.f0Mul, span: base.span * cp.spanMul, vol: base.vol * cp.volMul, gSub: base.gSub * cp.subMul,
       turbo: base.turbo ? { ...base.turbo, vol: base.turbo.vol * cp.turboMul } : base.turbo };
     if (this.carClass === 'S' && mode !== 'f1') { out.gSub = base.gSub * cp.subMul * 1.08; out.drive = (base.drive || 2.4) * 1.08; }
+    // v15 AUDIO MIX: engine/exhaust clearly audible over the trimmed BGM (phone/iPad speakers)
+    out.vol = out.vol * 1.55;
+    out.gMid = (out.gMid || 0) * 1.35;
+    out.gPunch = (out.gPunch || 0) * 1.3;
+    out.noise = (out.noise || 0) * 1.3;
+    if (out.skid) out.skid = { ...out.skid, vol: out.skid.vol * 1.35 };
+    if (out.wind) out.wind = { ...out.wind, vol: out.wind.vol * 1.12 };
+    if (out.turbo) out.turbo = { ...out.turbo, vol: out.turbo.vol * 1.45 };
     return out;
   }
 
@@ -549,11 +557,31 @@ export class RaceAudio {
     this._lastGear = 0;
     if (on) {
       this.finishMix = false;
+      // v15 RETRY AUDIO FIX: always resume a suspended context, cancel any scheduled finish-mute ramps and
+      // re-attach every race bus so "다시 시작" after a finish / pause / crash is never silent again.
+      try { if (this.ctx.state === 'suspended' && this.ctx.resume) { const pr = this.ctx.resume(); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) {}
+      this._suspendedByBg = false;
       this._reconnect();
+      try {
+        const t = this.ctx.currentTime;
+        for (const g of [this.eng.out, this.eng.noiseGain, this.skid && this.skid.gain, this.skid && this.skid.sample && this.skid.sample.gain, this.wind && this.wind.gain, this.drs && this.drs.gain, this.turbo && this.turbo.gain, this.nitro && this.nitro.gain, this.rival && this.rival.out, this.stem && this.stem.out, this.ev && this.ev.out]) {
+          const a = g && (g.gain ? (g.gain.gain !== undefined ? g.gain : g) : g);
+          if (a && a.gain) { try { a.gain.cancelScheduledValues(t); } catch (e) {} try { a.gain.setTargetAtTime(0.0001, t, 0.02); } catch (e) {} }
+        }
+      } catch (e) {}
+      if (this.skid) { this._lastSkid = 0; }
       this._loadRaceSamples();     // v12: lazy recorded skid / nitro / crash samples
     } else {
       this.stopRace();
     }
+  }
+
+  // v15 — intro flyover ambience: idle/rev the engine softly while the 5s map flyover plays (no silent intro)
+  introAmbience(t) {
+    if (!this.eng || !this.ctx) return;
+    if (!this.eng.on) { this.eng.on = true; this.finishMix = false; this._reconnect(); try { if (this.ctx.state === 'suspended' && this.ctx.resume) this.ctx.resume(); } catch (e) {} }
+    const rev = 0.34 + 0.26 * Math.max(0, Math.sin(t * 2.3)) + 0.12 * Math.max(0, Math.sin(t * 5.7));
+    this.update({ rpm: Math.min(1, rev), throttle: 0.55, skid: 0, boost: 0, speed: 0.02, gear: 1, drs: 0, active: true });
   }
 
   // v14 — starting-grid revving chorus: all 8 cars rev together during 3·2·1 (staggered layers + rev flares)
@@ -572,7 +600,7 @@ export class RaceAudio {
         o.frequency.exponentialRampToValueAtTime(f * 1.55, t0 + i * 0.022 + 0.16);
         o.frequency.exponentialRampToValueAtTime(f * 0.88, t0 + i * 0.022 + 0.42);
         g.gain.setValueAtTime(0.0001, t0 + i * 0.022);
-        g.gain.exponentialRampToValueAtTime(0.045 + (i % 3) * 0.012, t0 + i * 0.022 + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.075 + (i % 3) * 0.018, t0 + i * 0.022 + 0.06);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.022 + 0.46);
         o.connect(lp); lp.connect(g);
         if (p) { p.pan.value = pan; g.connect(p); p.connect(this.master); } else g.connect(this.master);
@@ -621,8 +649,8 @@ export class RaceAudio {
       }
       this._rivalDist = r.dist;
       const att = Math.max(0, 1 - r.dist / 95);
-      const g = Math.pow(att, 1.15) * (0.68 + 0.42 * Math.min(1, r.throttle || 0) + (r.boost ? 0.34 : 0));
-      rv.out.gain.setTargetAtTime(Math.min(1.55, g), t, 0.06);
+      const g = Math.pow(att, 1.15) * (0.68 + 0.42 * Math.min(1, r.throttle || 0) + (r.boost ? 0.34 : 0)) * 1.35;
+      rv.out.gain.setTargetAtTime(Math.min(1.95, g), t, 0.06);
       const dop = Math.max(0.72, Math.min(1.35, r.doppler || 1));
       const f = 62 + (r.rpm || 0.3) * 300;
       rv.ro1.frequency.setTargetAtTime(f * dop, t, 0.05);
@@ -729,7 +757,7 @@ export class RaceAudio {
       this._lastGear = gear;
       const active = v.active === false ? 0.45 : 1;
       const cutting = t < this._cutUntil;
-      const mix = this.finishMix ? 0.045 : 1;      // finish cinematic: whisper-level engine (<= 0.06)
+      const mix = this.finishMix ? 0.085 : 1;     // v15 finish cinematic: engine fades to ~0.08, BGM swells to ~0.85
       // ---- v11 REAL RECORDED ENGINE STEMS (Open-Grid CC BY 3.0) or EV INVERTER WHINE ----
       const st = this.stem, ev = this.ev;
       if (this._evMode && ev) {
@@ -762,12 +790,12 @@ export class RaceAudio {
           n.src.playbackRate.setTargetAtTime(rate, t, 0.05);
           n.g.gain.setTargetAtTime(wsum[i] / tw, t, 0.05);
         }
-        const sVol = (0.62 * (0.5 + 0.5 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.08 : 0)) * mix;
+        const sVol = (0.88 * (0.5 + 0.5 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.11 : 0)) * mix;
         st.out.gain.setTargetAtTime(sVol * (cutting ? 0.22 : 1), t, cutting ? 0.01 : 0.045);
       } else if (st && !this._evMode) st.out.gain.setTargetAtTime(0, t, 0.05);
       let vol = (p.vol * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.04 : 0)) * mix;
       if (cutting) vol *= 0.24;
-      if (stemActive) vol *= 0.24;      // recorded stems carry the engine; the synth only adds low-end cohesion
+      if (stemActive) vol *= 0.20;      // recorded stems carry the engine; the synth only adds low-end cohesion
       if (!this._evMode) {
         e.out.gain.setTargetAtTime(vol, t, cutting ? 0.008 : 0.045);
         e.noiseGain.gain.setTargetAtTime(p.noise * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1) * mix * (stemActive ? 0.25 : 1), t, 0.045);
