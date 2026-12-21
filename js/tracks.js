@@ -4,8 +4,8 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=19';
-import { NORD_DATA } from './norddata.js?v=19';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=20';
+import { NORD_DATA } from './norddata.js?v=20';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -145,6 +145,26 @@ export const TRACK_DEFS = {
       ['S', 190], ['L', 22, 90], ['S', 170], ['R', 35, 70], ['S', 150], ['L', 14, 110], ['S', 210],
       ['R', 30, 80], ['S', 170], ['L', 26, 75], ['S', 140], ['R', 18, 95], ['S', 180],
       ['L', 24, 85], ['S', 130], ['R', 12, 120], ['S', 200],
+    ],
+  },
+  // 9) v19 COAST TUNNEL SPRINT — A→B point-to-point sprint through the CC BY 4.0 drone scan (tunnel → coastline vista)
+  coast: {
+    id: 'coast', name: 'COAST TUNNEL SPRINT', theme: 'coast',
+    width: 12.6, laps: 1, drs: false, wallMargin: 0.85, sprint: true,
+    elev: [[0, 2], [0.14, 8], [0.3, 14], [0.46, 10], [0.62, 16], [0.78, 8], [0.9, 3], [1, 0]],
+    segs: [
+      ['S', 150], ['R', 55, 62], ['S', 90], ['L', 95, 54], ['S', 120], ['R', 75, 48], ['S', 80],
+      ['L', 60, 66], ['S', 150], ['R', 88, 52], ['S', 60], ['L', 70, 58], ['S', 140], ['R', 40, 80], ['S', 120],
+    ],
+  },
+  // 10) v19 COAST ROCKS SPRINT — A→B cliffside ocean-road sprint over sweeping S-bends
+  coast_rocks: {
+    id: 'coast_rocks', name: 'COAST ROCKS SPRINT', theme: 'coast_rocks',
+    width: 12.2, laps: 1, drs: false, wallMargin: 0.9, sprint: true,
+    elev: [[0, 3], [0.14, 10], [0.3, 17], [0.45, 12], [0.6, 20], [0.74, 13], [0.88, 6], [1, 0]],
+    segs: [
+      ['S', 160], ['L', 70, 55], ['S', 100], ['R', 110, 46], ['S', 90], ['L', 80, 50], ['S', 120],
+      ['R', 60, 70], ['S', 140], ['L', 95, 52], ['S', 70], ['R', 75, 58], ['S', 130], ['L', 45, 85], ['S', 110],
     ],
   },
 };

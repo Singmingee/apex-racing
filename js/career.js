@@ -1,8 +1,8 @@
-// VELOCITY ZERO v15 — full-screen Season / Stage Select with D→S class requirements + class-only events
+// SPRINT v15 — full-screen Season / Stage Select with D→S class requirements + class-only events
 // v15: 3 categories × 20 stages (60 stages, D→S ladder + A→B sprints) + 5 CLASS-ONLY events.
-import * as garage from './garage.js?v=19';
-import * as admin from './admin.js?v=19';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=19';
+import * as garage from './garage.js?v=20';
+import * as admin from './admin.js?v=20';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=20';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {
@@ -77,14 +77,20 @@ export const STAGES = [
   { id: 'drift-19', cat: 'drift', idx: 19, cls: 'A', name: 'MIDNIGHT YOKOHAMA', map: 'rain', rule: 'time', laps: 2, cutSpeeds: [29, 33, 37], aiCount: 0, reward: R_A, pr: 628, blurb: '야간 도심 랠리 타임 어택' },
   { id: 'drift-20', cat: 'drift', idx: 20, cls: 'A', name: 'ALPINE SPRINT', map: 'touge', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.02, reward: R_A, pr: 640, blurb: '고갯길 A→B 스프린트 타임 배틀' },
   { id: 'drift-21', cat: 'drift', idx: 21, cls: 'S', name: 'GREEN HELL OUTBREAK', map: 'nord', rule: 'infection', laps: 1, aiCount: 7, aiSkill: 0.98, reward: R_S, pr: 705, blurb: '그린 헬 20.7km 감염 서바이벌' },
-  { id: 'drift-22', cat: 'drift', idx: 22, cls: 'S', name: 'SKYLINE SIEGE', map: 'metro', rule: 'elimination', koInterval: 18, aiCount: 7, aiSkill: 1.04, reward: R_S, pr: 725, blurb: '고가도로 3랩 최후의 생존자전' },
+  { id: 'drift-22', cat: 'drift', idx: 22, cls: 'S', name: 'SKYLINE SIEGE', map: 'touge', rule: 'elimination', koInterval: 18, aiCount: 7, aiSkill: 1.04, reward: R_S, pr: 725, blurb: '고가도로 3랩 최후의 생존자전' },
   { id: 'drift-23', cat: 'drift', idx: 23, cls: 'S', name: 'MONACO RALLY TIME', map: 'monaco', rule: 'time', laps: 2, cutSpeeds: [31, 35, 39], aiCount: 0, reward: R_S, pr: 735, blurb: '해안 시가지 타임 어택' },
   { id: 'drift-24', cat: 'drift', idx: 24, cls: 'S', name: 'WORLD RALLY FINAL', map: 'nord', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.06, reward: R_S, pr: 748, blurb: '그린 헬 최종 챔피언십 스프린트' },
+  // v19 — NEW A→B COAST SPRINT STAGES (drone maps)
+  { id: 'street-25', cat: 'street', idx: 25, cls: 'B', name: 'COAST TUNNEL SPRINT', map: 'coast', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.95, reward: R_B, pr: 520, blurb: '해안 터널 → 오션 비스타 A→B 스프린트' },
+  { id: 'street-26', cat: 'street', idx: 26, cls: 'A', name: 'COAST ROCKS SPRINT', map: 'coast_rocks', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 612, blurb: '절벽 해안도로 S-벤드 A→B 스프린트' },
+  { id: 'drift-25', cat: 'drift', idx: 25, cls: 'B', name: 'COAST TUNNEL RALLY', map: 'coast', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.94, reward: R_B, pr: 524, blurb: '해안 터널 랠리 A→B 스프린트' },
+  { id: 'drift-26', cat: 'drift', idx: 26, cls: 'A', name: 'COAST ROCKS RALLY', map: 'coast_rocks', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.01, reward: R_A, pr: 616, blurb: '해안 절벽 랠리 A→B 스프린트' },
+  { id: 'f1-25', cat: 'f1', idx: 25, cls: 'A', name: 'COAST VISTA SPRINT', map: 'coast_rocks', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 618, blurb: '해안 오픈휠 A→B 스프린트' },
   // STREET
   { id: 'street-13', cat: 'street', idx: 13, cls: 'D', name: 'CITY LIGHTS DUSK', map: 'monaco', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.86, reward: R_D, pr: 345, blurb: '해안 시가지 입문 스트리트' },
   { id: 'street-14', cat: 'street', idx: 14, cls: 'C', name: 'HARBOR SPRINT C', map: 'harbor', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 440, blurb: '항만 A→B 스프린트' },
   { id: 'street-15', cat: 'street', idx: 15, cls: 'C', name: 'TOUGE KNOCKOUT', map: 'touge', rule: 'elimination', koInterval: 20, aiCount: 7, aiSkill: 0.93, reward: R_C, pr: 452, blurb: '산악 도로 서바이벌' },
-  { id: 'street-16', cat: 'street', idx: 16, cls: 'B', name: 'EXPRESS OUTBREAK', map: 'metro', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 0.96, reward: R_B, pr: 535, blurb: '고가도로 감염 모드' },
+  { id: 'street-16', cat: 'street', idx: 16, cls: 'B', name: 'EXPRESS OUTBREAK', map: 'rain', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 0.96, reward: R_B, pr: 535, blurb: '고가도로 감염 모드' },
   { id: 'street-17', cat: 'street', idx: 17, cls: 'B', name: 'RAINY NIGHT SPRINT', map: 'rain', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.97, reward: R_B, pr: 550, blurb: '빗길 도심 A→B 스프린트' },
   { id: 'street-18', cat: 'street', idx: 18, cls: 'A', name: 'CANYON TIME ATTACK', map: 'canyon', rule: 'time', laps: 2, cutSpeeds: [30, 34, 38], aiCount: 0, reward: R_A, pr: 610, blurb: '협곡 타임 어택' },
   { id: 'street-19', cat: 'street', idx: 19, cls: 'A', name: 'PRINCIPALITY SPRINT', map: 'monaco', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.01, reward: R_A, pr: 628, blurb: '모나코 해안 A→B 스프린트' },
@@ -101,7 +107,7 @@ export const STAGES = [
   { id: 'f1-17', cat: 'f1', idx: 17, cls: 'B', name: 'RAIN MASTER GP', map: 'rain', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 0.97, reward: R_B, pr: 550, blurb: '빗길 시가지 3랩 그랑프리' },
   { id: 'f1-18', cat: 'f1', idx: 18, cls: 'A', name: 'PODIUM SPRINT', map: 'apexgp', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 612, blurb: '그랑프리 서킷 A→B 스프린트' },
   { id: 'f1-19', cat: 'f1', idx: 19, cls: 'A', name: 'INFECTION GP', map: 'monaco', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 630, blurb: '모나코 감염 모드 그랑프리' },
-  { id: 'f1-20', cat: 'f1', idx: 20, cls: 'A', name: 'EXPRESS ELIMINATION', map: 'metro', rule: 'elimination', koInterval: 18, aiCount: 7, aiSkill: 1.02, reward: R_A, pr: 645, blurb: '고가도로 최후의 생존자전' },
+  { id: 'f1-20', cat: 'f1', idx: 20, cls: 'A', name: 'EXPRESS ELIMINATION', map: 'monaco', rule: 'elimination', koInterval: 18, aiCount: 7, aiSkill: 1.02, reward: R_A, pr: 645, blurb: '고가도로 최후의 생존자전' },
   { id: 'f1-21', cat: 'f1', idx: 21, cls: 'S', name: 'NORDSCHLEIFE SPRINT', map: 'nord', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_S, pr: 712, blurb: '그린 헬 20.7km A→B 스프린트' },
   { id: 'f1-22', cat: 'f1', idx: 22, cls: 'S', name: 'GRAND PRIX CONTAGION', map: 'apexgp', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 1.03, reward: R_S, pr: 728, blurb: '그랑프리 서킷 감염 모드' },
   { id: 'f1-23', cat: 'f1', idx: 23, cls: 'S', name: 'PRINCIPALITY TIME', map: 'monaco', rule: 'time', laps: 2, cutSpeeds: [33, 37, 41], aiCount: 0, reward: R_S, pr: 738, blurb: '모나코 타임 어택' },

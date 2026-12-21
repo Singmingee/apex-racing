@@ -30,7 +30,7 @@ export const MODEL_DB = {
   },
   ferrari_laferrari: {
     file: 'ferrari_laferrari.glb', len: 4.70, tris: 266331, yaw: Math.PI, eng: 'v12', yLift: 0.162,
-    matFix: { 'rim.001': { metallic: 0.82, roughness: 0.34, envMapIntensity: 0.72 }, 'rim.002': { metallic: 0.82, roughness: 0.34, envMapIntensity: 0.72 }, 'rim.003': { metallic: 0.82, roughness: 0.34, envMapIntensity: 0.72 }, 'rim.004': { metallic: 0.82, roughness: 0.34, envMapIntensity: 0.72 }, 'disc.003': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.004': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.005': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.006': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 },
+    matFix: {             'rim.001': { color: 0x2a2e35, metallic: 0.86, roughness: 0.3, envMapIntensity: 1.1 }, 'rim.002': { color: 0x2a2e35, metallic: 0.86, roughness: 0.3, envMapIntensity: 1.1 }, 'rim.003': { color: 0x2a2e35, metallic: 0.86, roughness: 0.3, envMapIntensity: 1.1 }, 'rim.004': { color: 0x2a2e35, metallic: 0.86, roughness: 0.3, envMapIntensity: 1.1 }, 'disc.003': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.004': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.005': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 }, 'disc.006': { color: 0x4d5158, metallic: 0.72, roughness: 0.42 },
       // v15 — IMG_0980: tire rubber ring glowed white/silver → force deep matte dark rubber (rims untouched)
       'material': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 },
       'tread.001': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.22, emissiveIntensity: 0 },
@@ -42,24 +42,18 @@ export const MODEL_DB = {
   },
   // ---------------- three.js examples ----------------
   fr_458: {
-    file: 'fr_458.glb', len: 4.53, tris: 358788, yaw: Math.PI, eng: 'v8flat',
-    paint: ['Body_Color'], accent: ['Ferrari_Yellow'], rim: ['metal_gray'], head: ['Projector_Glass'], tail: ['Taillight_Glass'],
-    // v15 — IMG_0972: 458 faced backwards in the studio (native nose = -Z) → yaw π; and its raw PBR values blew
-    // out the white interior carpet + flat matte red paint + rims → rich, realistic satin red & dark cabin.
+    file: 'fr_458.glb', len: 4.53, tris: 25515, yaw: 0, eng: 'v8flat',
+    paint: ['paint'], accent: ['mirrors'], rim: ['rim'], head: [], tail: ['taillight'],
     matFix: {
-      'Body_Color': { metallic: 0.42, roughness: 0.30, envMapIntensity: 1.05 },
-      'metal_gray': { metallic: 0.86, roughness: 0.30, envMapIntensity: 0.85 },
-      'Carpet': { color: 0x14161b, metallic: 0.02, roughness: 0.92 },
-      'Interior_light': { color: 0x1d2028, metallic: 0.05, roughness: 0.82 },
-      'Interior_dark': { color: 0x15171d, metallic: 0.04, roughness: 0.86 },
-      'Leather': { color: 0x17191f, metallic: 0.04, roughness: 0.82 },
-      'Leather_red': { color: 0x5a1418, metallic: 0.05, roughness: 0.78 },
-      'plastic_gray': { color: 0x2a2d34, metallic: 0.1, roughness: 0.72 },
-      'Carbon_Fiber': { color: 0x1a1d23, metallic: 0.35, roughness: 0.42 },
-      'Glass_Gray': { color: 0x0e141d, metallic: 0.55, roughness: 0.08 },
-      'Tires': { color: 0x181a1f, metallic: 0.04, roughness: 0.86, envMapIntensity: 0.25 },
+      'paint': { metallic: 0.5, roughness: 0.2, envMapIntensity: 1.35 },
+      'rim': { color: 0x1a1c20, metallic: 0.86, roughness: 0.28, envMapIntensity: 1.2 },
+      'tire_rubber': { color: 0x141518, metallic: 0.02, roughness: 0.9, envMapIntensity: 0.25 },
+      'windows': { color: 0x0b1018, metallic: 0.45, roughness: 0.08, opacity: 0.42, transparent: true, envMapIntensity: 1.4 },
+      'glass': { color: 0x0c121c, metallic: 0.5, roughness: 0.06, opacity: 0.5, transparent: true, envMapIntensity: 1.4 },
+      'trim_dark': { color: 0x0c0d10, metallic: 0.3, roughness: 0.5 },
+      'interior': { color: 0x15171c, metallic: 0.05, roughness: 0.86 },
     },
-    credit: { title: 'Ferrari 458 Italia', author: 'three.js examples contributors', source: 'github.com/mrdoob/three.js', license: 'MIT' },
+    credit: { title: 'Ferrari 458 Italia', author: 'Sketchfab CC BY 4.0 asset pack', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   // ---------------- game-rhyflitzer (MIT code; models CC BY 4.0) ----------------
   // ---------------- drcollect/collect-cars (CC BY 4.0) ----------------
@@ -76,8 +70,9 @@ export const MODEL_DB = {
     credit: { title: '2019 Chevrolet Camaro', author: 'neon1llc', source: 'github.com/neon1llc/neon1-site', license: 'CC BY 4.0' },
   },
   bmw_m4: {
-    file: 'bmw_m4.glb', len: 4.79, tris: 179033, yaw: 0, eng: 'tti6',
+    file: 'bmw_m4.glb', len: 4.79, tris: 179033, yaw: 0, eng: 'tti6', defaultWheelPack: 'oem-q50',
     paint: ['Meshesbody151Mtl'], accent: ['Caliper1Mtl'], rim: ['Meshesm8rim1Mtl', 'Meshesm8rim0011Mtl'], head: ['Meshesheadlight51Mtl'], tail: ['Meshesredlight1Mtl'],
+    matFix: { 'Meshesm8rim1Mtl': { color: 0x23262c, metallic: 0.88, roughness: 0.26 }, 'Meshesm8rim0011Mtl': { color: 0x141518, metallic: 0.05, roughness: 0.88 }, 'Mesheszx1Mtl': { color: 0xb9c2cf, metallic: 0.45, roughness: 0.28 } },
     credit: { title: 'BMW M4 Competition (M Package)', author: 'Vidheendu / AutoVerse', source: 'github.com/Vidheendu/AutoVerse', license: 'CC BY 4.0' },
   },
   dg_macan: {
@@ -90,21 +85,23 @@ export const MODEL_DB = {
   // ---------------- v13 rescued high-poly real-world cars (decimated to 37k~177k tris, textures <=640px) ----------------
   dg_w202: {
     file: 'dg_w202.glb', len: 4.50, tris: 133644, yaw: 0, eng: 'tti6',
-    paint: ['carpaint'], accent: ['stripe_paint', 'roof_paint', 'mirror_cap', 'door_handle_trim'], rim: ['material'], head: ['headlight_lens'], tail: ['redglass'],
+    paint: ['carpaint', 'roof_paint', 'stripe_paint', 'stripe_roof'], accent: ['mirror_cap', 'door_handle_trim'], rim: ['material'],
+    matFix: { 'material': { color: 0x353a43, metallic: 0.86, roughness: 0.28 }, 'tire': { color: 0x141518, metallic: 0.02, roughness: 0.9 } }, head: ['headlight_lens'], tail: ['redglass'],
     credit: { title: 'Mercedes-Benz C-Class (W202) sedan', author: 'Nieve5677 (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
   },
   dg_mx5: {
-    file: 'dg_mx5.glb', len: 3.98, tris: 129643, yaw: 0, eng: 'tti6',
-    paint: ['carpaint', 'carpaint_second'], accent: ['stripe_paint', 'mirror_cap', 'door_handle'], rim: ['material'], head: ['headlight_lens'], tail: ['redglass'],
+    file: 'dg_mx5.glb', len: 3.98, tris: 129643, yaw: 0, defaultWheelPack: 'oem-mx5', eng: 'tti6',
+    paint: ['carpaint', 'carpaint_second', 'roof_paint', 'stripe_paint', 'stripe_roof'], accent: ['mirror_cap', 'door_handle'], rim: ['material'],
+    matFix: { 'material': { color: 0x353a43, metallic: 0.86, roughness: 0.28 } }, head: ['headlight_lens'], tail: ['redglass'],
     credit: { title: 'Mazda MX-5 (ND) 2014', author: 'Nieve5677 (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
   },
   dg_mazda3: {
     file: 'dg_mazda3.glb', len: 4.46, tris: 127286, yaw: 0, eng: 'tti6',
-    paint: ['Mazda_3MI_1218030001_089'], accent: ['mirror_cap', 'door_handle', 'roof_paint', 'stripe_paint'], rim: ['Mazda_3MI_Rim_018'], head: ['Mazda_3MI_Light_286', 'headlight_lens'], tail: ['taillight_lens', 'Mazda_3MI_Show_Glass_Out_068'],
+    paint: ['Mazda_3MI_1218030001_089', 'roof_paint', 'stripe_paint', 'stripe_roof'], accent: ['mirror_cap', 'door_handle'], rim: ['Mazda_3MI_Rim_018'], head: ['Mazda_3MI_Light_286', 'headlight_lens'], tail: ['taillight_lens', 'Mazda_3MI_Show_Glass_Out_068'],
     credit: { title: '2020 Mazda 3 Hatchback', author: 'Ddiaz Design (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY-NC-SA 4.0' },
   },
   dg_cx5: {
-    file: 'dg_cx5.glb', len: 4.55, tris: 123688, yaw: 0, eng: 'tti6',
+    file: 'dg_cx5.glb', len: 4.55, tris: 123688, yaw: 0, eng: 'tti6', defaultWheelPack: 'oem-mx5',
     paint: ['Paint_Color'], accent: ['mirror_cap', 'roof_paint', 'stripe_paint', 'stripe_roof'], rim: ['rim'], head: ['headlight_lens'], tail: ['taillight_lens'],
     credit: { title: 'Mazda CX-5 2020', author: 'ItsDiyor (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
   },
@@ -128,7 +125,7 @@ export const MODEL_DB = {
 
   // ---------------- v16 — 16 new real CC BY 4.0 cars (baked & wheel-rigged, nose +Z) ----------------
   koenigsegg_jesko: {
-    file: 'koenigsegg_jesko.glb', len: 4.61, tris: 31297, yaw: 0, eng: 'v8cross',
+    file: 'koenigsegg_jesko.glb', len: 4.61, tris: 31297, yaw: 0, eng: 'v8cross', defaultWheelPack: 'oem-q50',
     paint: ['Material.002'], accent: ['chassis_pivot_carpaint_custom_A__0'], rim: ['Material.001'], head: [], tail: [],
     credit: { title: 'Koenigsegg Jesko', author: 'JUSTGAME', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
@@ -158,7 +155,7 @@ export const MODEL_DB = {
     credit: { title: '2024 Hyundai Ioniq 5 N', author: '007 / tangwang920', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   kia_stinger: {
-    file: 'kia_stinger.glb', len: 4.83, tris: 262269, yaw: 0, eng: 'v6tt',
+    file: 'kia_stinger.glb', len: 4.83, tris: 262269, yaw: 0, eng: 'v6tt', defaultWheelPack: 'oem-q50',
     paint: ['BODY'], accent: ['black_gloss'], rim: ['material', 'rim_blur'], head: ['flight_daylight', 'light_glass'], tail: ['tlight_glass_red', 'tlight_tex_bulk', 'tglass_line'],
     credit: { title: 'Kia Stinger (2018)', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
@@ -173,7 +170,7 @@ export const MODEL_DB = {
     credit: { title: '2023 Hyundai N Vision 74', author: 'Vishnushankar Sajan', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   aston_vantage_gt3: {
-    file: 'aston_vantage_gt3.glb', len: 4.46, tris: 413759, yaw: 0, eng: 'v12',
+    file: 'aston_vantage_gt3.glb', len: 4.46, tris: 413759, yaw: 0, eng: 'v12', defaultWheelPack: 'oem-mustang',
     paint: [], accent: ['mat_211'], rim: [], head: ['AR3DMat_PBR_Light_Cool_White'], tail: ['Glowing_red'],
     credit: { title: 'Aston Martin V12 Vantage GT3', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
@@ -229,7 +226,7 @@ export const MODEL_DB = {
     credit: { title: 'Lamborghini Revuelto', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   bugatti_bolide: {
-    file: 'bugatti_bolide.glb', len: 4.76, tris: 100213, yaw: 0, eng: 'v8cross', flipU: false,
+    file: 'bugatti_bolide.glb', len: 4.76, tris: 100213, yaw: 0, eng: 'v8cross', flipU: false, defaultWheelPack: 'oem-gt43',
     paint: ['paint'], accent: ['coloured'], rim: [], head: [], tail: ['taillight'],
     credit: { title: 'Bugatti Bolide', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
@@ -252,6 +249,50 @@ export const MODEL_DB = {
     livery: 'livery', file: 'f1_mclaren_mcl60.glb', len: 5.40, tris: 741712, yaw: 0, eng: 'f1',
     paint: [], accent: [], rim: [], head: [], tail: [],
     credit: { title: 'McLaren MCL60 F1 2023', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  // ---------------- v19 — 4 new verified CC BY 4.0 cars + studio/turntable showrooms ----------------
+  lamborghini_veneno: {
+    file: 'lamborghini_veneno.glb', len: 4.92, tris: 919576, yaw: 0, eng: 'v12',
+    paint: ['paint', 'veneno2'], accent: ['carbon_fiber'], rim: ['rim'], head: ['headlight_emitter', 'headlight_glass_light', 'front_light_bar'], tail: ['brake_lights'],
+    matFix: {
+      'rim': { color: 0x1b1d22, metallic: 0.88, roughness: 0.26, envMapIntensity: 1.25 },
+      'tire_rubber': { color: 0x141518, metallic: 0.02, roughness: 0.9, envMapIntensity: 0.25 },
+      'paint': { metallic: 0.62, roughness: 0.2, envMapIntensity: 1.35 },
+      'veneno2': { metallic: 0.62, roughness: 0.22, envMapIntensity: 1.35 },
+      'glass': { color: 0x0b1018, metallic: 0.5, roughness: 0.06, opacity: 0.55, transparent: true, envMapIntensity: 1.5 },
+    },
+    credit: { title: 'Lamborghini Veneno 2013', author: 'Sketchfab CC BY 4.0 asset pack', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  hyundai_ioniq_6: {
+    file: 'hyundai_ioniq_6.glb', len: 4.85, tris: 502431, yaw: 0, eng: 'ev',
+    paint: ['M_2023_Hyundai_Ioniq_6_car_paint'], accent: [], rim: ['M_2023_Hyundai_Ioniq_6_E_XoXoX_RimFace_Metal_Trimcolor_10'], head: ['M_2023_Hyundai_Ioniq_6_led_light', 'M_2023_Hyundai_Ioniq_6_led'], tail: ['M_2023_Hyundai_Ioniq_6_brake_light', 'M_2023_Hyundai_Ioniq_6_brake_light_02'],
+    matFix: {
+      'M_2023_Hyundai_Ioniq_6_car_paint': { metallic: 0.62, roughness: 0.2, envMapIntensity: 1.35 },
+      'M_2023_Hyundai_Ioniq_6_Tires': { color: 0x141518, metallic: 0.02, roughness: 0.9, envMapIntensity: 0.25 },
+      'M_2023_Hyundai_Ioniq_6_E_XoXoX_RimFace_Metal_Trimcolor_10': { color: 0x1e2025, metallic: 0.86, roughness: 0.28, envMapIntensity: 1.2 },
+      'M_2023_Hyundai_Ioniq_6_E_XoXoX_RimFace_Metal_Trimcolor_6': { color: 0x1e2025, metallic: 0.86, roughness: 0.28, envMapIntensity: 1.2 },
+    },
+    credit: { title: '2023 Hyundai Ioniq 6', author: 'Sketchfab CC BY 4.0 asset pack', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  tesla_model_3: {
+    file: 'tesla_model_3.glb', len: 4.69, tris: 176689, yaw: 0, eng: 'ev',
+    paint: ['paint'], accent: [], rim: [], head: [], tail: [],
+    matFix: {
+      'paint': { metallic: 0.6, roughness: 0.22, envMapIntensity: 1.35 },
+      'body_atlas': { roughness: 0.62, metalness: 0.2 },
+      'body_atlas2': { roughness: 0.5, metalness: 0.3 },
+    },
+    credit: { title: 'Tesla Model 3 (2020)', author: 'Sketchfab CC BY 4.0 asset pack', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  toyota_corolla_2020: {
+    file: 'toyota_corolla_2020.glb', len: 4.63, tris: 188000, yaw: 0, eng: 'tti6',
+    paint: ['paint'], accent: [], rim: [], head: [], tail: [],
+    matFix: {
+      'paint': { metallic: 0.58, roughness: 0.24, envMapIntensity: 1.3 },
+      'Index_0_1': { roughness: 0.62, metalness: 0.2 },
+      'Index_1_1': { roughness: 0.55, metalness: 0.25 },
+    },
+    credit: { title: 'Toyota Corolla (2020)', author: 'Sketchfab CC BY 4.0 asset pack', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
 };
 

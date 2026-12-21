@@ -1,15 +1,15 @@
 {
-  "name": "VELOCITY ZERO — 3D 랠리 · F1 · 스트리트",
-  "short_name": "VELOCITY ZERO",
-  "description": "VELOCITY ZERO — 3모드 3D 웹 아케이드 레이싱: 랠리 스테이지, F1 그랑프리(DRS), 스트리트 서킷.",
+  "name": "SPRINT — 3D 랠리 · F1 · 스트리트",
+  "short_name": "SPRINT",
+  "description": "SPRINT — 3모드 3D 웹 아케이드 레이싱: 랠리 스테이지, F1 그랑프리(DRS), 스트리트 서킷.",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "landscape",
-  "background_color": "#060810",
-  "theme_color": "#070910",
+  "background_color": "#05060a",
+  "theme_color": "#05060a",
   "categories": [
     "games",
     "racing"

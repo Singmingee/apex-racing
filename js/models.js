@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=19';
-import { IS_IOS } from './util.js?v=19';
+import { MODEL_DB } from './modeldb.js?v=20';
+import { IS_IOS } from './util.js?v=20';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -24,7 +24,7 @@ export function prefetchModelBytes(modelKey) {
   const def = MODEL_DB[modelKey];
   if (!def || cache.has(modelKey) || byteCache.has(modelKey)) return;
   try {
-    const url = 'assets/models/' + def.file + '?v=19';
+    const url = 'assets/models/' + def.file + '?v=20';
     fetch(url, { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b || cache.has(modelKey)) return;
       byteCache.set(modelKey, b);
@@ -92,7 +92,7 @@ function loadGLTF(modelKey) {
       if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
       progressMap.set(modelKey, cur);
     };
-    const src = 'assets/models/' + def.file + '?v=19';
+    const src = 'assets/models/' + def.file + '?v=20';
     const onLoad = (gltf) => { stats.loaded++; progressMap.set(modelKey, { frac: 1, done: true, failed: false }); resolve(gltf); };
     const onErr = (err) => {
       stats.failed++; cache.delete(modelKey);
@@ -213,6 +213,12 @@ function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, fixMap,
     if (fx.emissiveIntensity != null && 'emissiveIntensity' in c) c.emissiveIntensity = fx.emissiveIntensity;
     if (fx.opacity != null) { c.opacity = fx.opacity; c.transparent = fx.opacity < 1; c.depthWrite = false; }
     c.needsUpdate = true;
+  }
+  // ===== v19 WHEEL HARDENING: role rims are always crisp metallic alloy (never matte pale discs) =====
+  if (rimSet.has(mk)) {
+    if ('metalness' in c) c.metalness = 0.88;
+    if ('roughness' in c) c.roughness = 0.27;
+    c.envMapIntensity = 1.3;
   }
   // ===== v14/v15 HARD MATERIAL AUDIT: synthetic default 0.8-grey tires & white glass =====
   // 1) Tires → matte dark rubber (never override alloy rims / paint / accents)
@@ -932,6 +938,7 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
     try { car.wheels = setupWheels(inst, group, box); } catch (e) { car.wheels = []; }
     // v11: mount the selected real OEM wheel pack (if any) once the pivots exist
     if (wheelStyleCur && wheelStyleCur !== 'stock') mountWheelStyle(wheelStyleCur);
+    else if (def && def.defaultWheelPack) { car.wheelStyleAllowed = true; mountWheelStyle(def.defaultWheelPack); }   // v19: clean alloy + rubber wheels for disc-wheel sources
     RIG_REPORT[modelKey] = { split: car.splitWheels, wheels: car.wheels.length, front: car.wheels.filter((w) => w.isFront).length, quads: car.wheels.map((w) => w.quad).join(''), size: size.toArray().map((n) => Math.round(n * 100) / 100), wheelsNodes: car.wheels.map((w) => w.spin ? w.spin.children.length : 0), maxDelta: Math.round((setupWheels.lastMaxDelta || 0) * 100000) / 100000 };
     if (!car.wheels.length) {
       // some models parent wheel meshes under nodes not caught by name: try a looser material-only pass already included above

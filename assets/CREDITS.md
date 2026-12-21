@@ -174,3 +174,36 @@ All four are real-world CC diorama assets supplied by the project owner (`v17-as
 
 ### Retired in v18
 - `av_911.glb` (PORSCHE 911 CARRERA — melted bumper/UV) and `ferrari_sf90.glb` (duplicate Class S FERRARI SF90 SPIDER — replaced by the cleaner `ferrari_sf90_stradale.glb`, saves auto-migrate).
+
+
+## v19 · SPRINT — new credits
+
+### New vehicles — CC BY 4.0 (baked to Draco `.glb`, credited with thanks)
+| Model file | Car in game | Class | Source package | License |
+|---|---|---|---|---|
+| `assets/models/ferrari_458_italia.glb` → `fr_458.glb` | FERRARI 458 ITALIA (re-baked, 25.5k tris, 5-spoke wheels) | A | CC BY 4.0 Sketchfab asset pack (`v19-assets/ferrari_458_italia.glb`) | CC BY 4.0 |
+| `assets/models/lamborghini_veneno.glb` | LAMBORGHINI VENENO | S | "3D model Lamborghini Veneno 2013" — CC BY 4.0 Sketchfab pack (`v19-assets/`) | CC BY 4.0 |
+| `assets/models/hyundai_ioniq_6.glb` | HYUNDAI IONIQ 6 2023 | B | "2023 Hyundai Ioniq 6" — CC BY 4.0 Sketchfab pack (`v19-assets/`) | CC BY 4.0 |
+| `assets/models/tesla_model_3.glb` | TESLA MODEL 3 2020 | C | "Tesla Model 3 2020" — CC BY 4.0 Sketchfab pack (`v19-assets/`) | CC BY 4.0 |
+| `assets/models/toyota_corolla_2020.glb` | TOYOTA COROLLA 2020 | D | "Toyota Corolla 2020" — CC BY 4.0 Sketchfab pack (`v19-assets/`) | CC BY 4.0 |
+
+### New drone maps — CC BY 4.0 (gentle Draco bake, full geometry preserved)
+| Model file | Used for | Source | License |
+|---|---|---|---|
+| `assets/models/env/coast_tunnel.glb` | `COAST TUNNEL SPRINT` A→B map diorama | `v19-assets/coast_road_tunnel_and_rock.glb` (drone photogrammetry) | CC BY 4.0 |
+| `assets/models/env/coast_rocks.glb` | `COAST ROCKS SPRINT` A→B map diorama | `v19-assets/coast_road_and_rocks.glb` (drone photogrammetry) | CC BY 4.0 |
+
+### New showrooms — CC BY 4.0
+| Model file | Showroom | Author | License |
+|---|---|---|---|
+| `assets/models/showroom_studio_v1.glb` | **STUDIO V1** (`studio_v1`, new default) — black reflective tiled tunnel with LED ribs, compressed to 0.14 MB | Velocity Motion | CC BY 4.0 |
+| `assets/models/showroom_blue_turntable.glb` | **BLUE TURNTABLE** (`blue_turntable`) — built-in display car stripped, compressed to 1.1 MB | JalenJacobson | CC BY 4.0 |
+| `assets/models/showroom_cinematic_garage.glb` | CINEMATIC GARAGE — remaining foreground pillars carved out (0.87 MB) | Sagar Modi | CC BY 4.0 |
+
+### New sound effects — CC0 1.0 (no attribution required, credited with thanks)
+| Pack | Files used | License |
+|---|---|---|
+| **HoaKit UI SFX Pack** (293 files) | 23 sounds → `assets/audio/sfx/v19/*.mp3` (ui_click_hard/glass, ui_switch_flip, ui_checkbox_tick, ui_back_swish, ui_confirm_chime/soft/bell, popup_open/close, powerup_rise/charge, notify_bell/message_pop, countdown_beep/go, ui_accept_triad, coin_bright, whoosh_card, hit_metal, explosion_short_01/02, ui_deny_double) | CC0 1.0 |
+| **QuietStack CC0 SFX Starter** (14 files) | 3 sounds → `assets/audio/sfx/v19/` (seedsfx-impact-02, seedsfx-impact-04, seedsfx-whoosh-01) | CC0 1.0 |
+
+All 26 v19 SFX are converted to mono 44.1 kHz MP3 128 kbps (`ffmpeg -codec:a libmp3lame`) for full iOS Safari WebAudio compatibility.

@@ -4,8 +4,8 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=19';
-import { MODEL_DB } from './modeldb.js?v=19';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=20';
+import { MODEL_DB } from './modeldb.js?v=20';
 
 let shared = null;
 let savedRenderer = null;
@@ -2314,6 +2314,74 @@ export function buildAILodPack(kind, count, colors = [0xff8a1e], opts = {}) {
 // Shared geometry (zero ×7 VRAM spike) + per-instance liveries = sleek real cars, only ~3 draw calls per model.
 // v15: works for ANY roster model (F1 · STREET · RALLY) and accepts `opts.slots` so several models
 // can be combined into one mixed 7-car grid (composite pack built in game.js).
+
+// v19 — rig LOD wheel meshes (merged per material across 4 corners) into 4 rotating/steering pivots on the template before cloning.
+function rigLodWheelTemplate(norm, templateSize) {
+  norm.updateMatrixWorld(true);
+  const invNorm = new THREE.Matrix4().copy(norm.matrixWorld).invert();
+  const box = new THREE.Box3().setFromObject(norm);
+  const ctr = box.getCenter(new THREE.Vector3());
+  const wheelMeshes = [];
+  norm.traverse((o) => {
+    if (!o.isMesh) return;
+    const nm = String(o.name || '') + ' ' + String((o.material && o.material.name) || '');
+    if (/wheel|tire|tyre/i.test(nm) && !/trim|steer/i.test(nm)) wheelMeshes.push(o);
+  });
+  if (!wheelMeshes.length) return [];
+  const buckets = { FL: [], FR: [], RL: [], RR: [] };
+  const v = new THREE.Vector3();
+  for (const o of wheelMeshes) {
+    const geo = o.geometry, pos = geo.attributes.position, idx = geo.index;
+    if (!pos) continue;
+    const tri = idx ? idx.count / 3 : pos.count / 3;
+    const rel = new THREE.Matrix4().multiplyMatrices(invNorm, o.matrixWorld);
+    for (let t = 0; t < tri; t++) {
+      let x = 0, y = 0, z = 0;
+      for (let k = 0; k < 3; k++) { const ii = idx ? idx.getX(t * 3 + k) : t * 3 + k; v.fromBufferAttribute(pos, ii).applyMatrix4(rel); x += v.x; y += v.y; z += v.z; }
+      x /= 3; y /= 3; z /= 3;
+      buckets[(z > ctr.z ? 'F' : 'R') + (x > ctr.x ? 'L' : 'R')].push({ o, t, rel });
+    }
+  }
+  const meta = [];
+  for (const q of ['FL', 'FR', 'RL', 'RR']) {
+    const items = buckets[q]; if (items.length < 8) continue;
+    const bb = new THREE.Box3(); const cen = new THREE.Vector3(); let n = 0;
+    const bySrc = new Map();
+    for (const it of items) {
+      const geo = it.o.geometry, pos = geo.attributes.position, idx = geo.index;
+      for (let k = 0; k < 3; k++) { const ii = idx ? idx.getX(it.t * 3 + k) : it.t * 3 + k; v.fromBufferAttribute(pos, ii).applyMatrix4(it.rel); bb.expandByPoint(v); cen.add(v); n++; }
+      if (!bySrc.has(it.o)) bySrc.set(it.o, { rel: it.rel, tris: [] });
+      bySrc.get(it.o).tris.push(it.t);
+    }
+    cen.multiplyScalar(1 / Math.max(1, n));
+    const sz = bb.getSize(new THREE.Vector3());
+    const pivot = new THREE.Group(); pivot.name = 'aiPivot_' + q; pivot.position.copy(cen);
+    const spin = new THREE.Group(); spin.name = 'aiSpin_' + q; pivot.add(spin);
+    for (const [srcO, info] of bySrc) {
+      const geo = srcO.geometry, pos = geo.attributes.position, idx = geo.index;
+      const remap = new Map(); const order = []; const newIdx = [];
+      for (const t of info.tris) for (let k = 0; k < 3; k++) { const old = idx ? idx.getX(t * 3 + k) : t * 3 + k; let ni = remap.get(old); if (ni === undefined) { ni = order.length; remap.set(old, ni); order.push(old); } newIdx.push(ni); }
+      const ng = new THREE.BufferGeometry();
+      for (const an of Object.keys(geo.attributes)) {
+        const attr = geo.attributes[an]; const is = attr.itemSize; const arr = new Float32Array(order.length * is);
+        for (let i = 0; i < order.length; i++) for (let k = 0; k < is; k++) arr[i * is + k] = attr.array[order[i] * is + k];
+        ng.setAttribute(an, new THREE.BufferAttribute(arr, is));
+      }
+      const m = new THREE.Matrix4().makeTranslation(-cen.x, -cen.y, -cen.z).premultiply(info.rel);
+      ng.applyMatrix4(m);
+      ng.computeBoundingSphere();
+      const mesh = new THREE.Mesh(ng, srcO.material);
+      mesh.name = String(srcO.name || 'wheel') + '_' + q;
+      mesh.frustumCulled = true;
+      spin.add(mesh);
+    }
+    for (const srcO of bySrc.keys()) { if (srcO.parent) srcO.parent.remove(srcO); }
+    norm.add(pivot);
+    meta.push({ q, pivot, spin, isFront: q[0] === 'F', radius: Math.max(0.22, Math.min(0.5, sz.y * 0.5)) });
+  }
+  return meta;
+}
+
 export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   const def = MODEL_DB[modelKey]; if (!def) throw new Error('unknown AI model ' + modelKey);
   count = Math.max(1, count | 0);
@@ -2334,6 +2402,10 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   box = new THREE.Box3().setFromObject(norm); const ctr = box.getCenter(new THREE.Vector3());
   norm.position.x -= ctr.x; norm.position.z -= ctr.z; norm.position.y -= box.min.y;
   norm.updateMatrixWorld(true);
+  { const s2 = box.getSize(new THREE.Vector3()); size = s2; }
+  // v19 — rig the four LOD wheels so every rival spins its wheels, steers into corners and drifts
+  let wheelMeta = [];
+  try { wheelMeta = rigLodWheelTemplate(norm, size); } catch (e) { wheelMeta = []; }
   // v16 — CLEAN REAL-CAR RIVALS: clone the real GLB scene per rival (shared geometry, zero extra VRAM) and swap in a tiny set of
   // lightweight MeshStandardMaterials (team paint / accent / dark trim+tyres / smoked glass / lights). No merged blobs, no clearcoat,
   // no weird melty geometry — every rival now reads as a real, crisp car with correct silhouette & livery colour.
@@ -2348,6 +2420,7 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d, toneMapped: false });
   const paintMats = [];
   const cars = [];
+  const rigs = [], flames = [], brakes = [];
   for (let li = 0; li < count; li++) {
     const gi = slots ? slots[li] : li;
     const cg = norm.clone(true);
@@ -2370,6 +2443,14 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
       const disc = new THREE.Mesh(sh.shadowGeo, sh.shadowMat);
       disc.position.y = 0.02; disc.scale.set(2.45, 1, 5.0); disc.renderOrder = 1; cg.add(disc);
     }
+    // v19 rival FX: pooled boost flame + brake-light flare sprites
+    const flameMat = new THREE.SpriteMaterial({ map: sh.glowTex, color: 0x66d8ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const flame = new THREE.Sprite(flameMat); flame.position.set(0, size.y * 0.32, -(size.z * 0.5) - 0.22); flame.scale.setScalar(1.05); flame.visible = false; cg.add(flame);
+    const brakeMat = new THREE.SpriteMaterial({ map: sh.glowTex, color: 0xff2a1c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const brakeS = new THREE.Sprite(brakeMat); brakeS.position.set(0, size.y * 0.62, -(size.z * 0.5) - 0.04); brakeS.scale.set(size.x * 1.15, 0.85, 1); brakeS.visible = false; cg.add(brakeS);
+    const rig = {};
+    for (const w of wheelMeta) { const pv = cg.getObjectByName('aiPivot_' + w.q); const sp = cg.getObjectByName('aiSpin_' + w.q); if (pv && sp) rig[w.q] = { pivot: pv, spin: sp, isFront: w.isFront }; }
+    rigs.push(rig); flames.push({ sp: flame, mat: flameMat }); brakes.push({ sp: brakeS, mat: brakeMat });
     cg.visible = false; group.add(cg); cars.push(cg);
   }
   const proxy = {
@@ -2383,11 +2464,21 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
       cg.visible = true;
       cg.position.set(c.x, c.y || 0, c.z);
       cg.rotation.set(c.pitch || 0, c.yaw || 0, c.roll || 0);
+      const rig = rigs[li];
+      if (rig) {
+        const spin = c.spin || 0, st = -(c.steer || 0) * 0.42;
+        for (const q of ['FL', 'FR', 'RL', 'RR']) { const w = rig[q]; if (!w) continue; w.spin.rotation.x = spin; if (w.isFront) w.pivot.rotation.y = st; }
+      }
+      const fl = flames[li], br = brakes[li], tt = c.t || 0;
+      if (fl) { const on = !!c.boost; fl.sp.visible = on; if (on) { fl.mat.opacity = 0.72 + 0.22 * Math.sin(tt * 42 + li); fl.mat.color.setHex(c.infected ? 0xff4fd8 : (Math.sin(tt * 27 + li) > 0 ? 0x66d8ff : 0xff9a3c)); fl.sp.scale.setScalar(0.9 + 0.18 * Math.sin(tt * 55 + li * 2)); } }
+      if (br) { const on = !!c.brake; br.sp.visible = on; if (on) br.mat.opacity = 0.62 + 0.28 * Math.sin(tt * 30 + li); }
     },
     finish() {},
     dispose() {
       for (const m of paintMats) { try { m.dispose(); } catch (e) {} }
       for (const m of [darkMat, accentMat, glassMat, lightMat, tailMat]) { try { m.dispose(); } catch (e) {} }
+      for (const f of flames) { try { f.mat.dispose(); } catch (e) {} }
+      for (const b of brakes) { try { b.mat.dispose(); } catch (e) {} }
       if (group.parent) group.parent.remove(group);
       try { unpinGLTF(modelKey); } catch (e) {}
     },

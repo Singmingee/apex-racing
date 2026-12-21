@@ -71,6 +71,9 @@ const V16_SFX = {
   confirm_chime: 'confirm_chime', notify: 'notify', flip: 'flip',
 };
 export const V16_SFX_CREDITS = 'Sound: Blipforge Free SFX Sampler (CC0) · Kenney Interface Sounds (CC0)';
+// v19 — HEAVY PUNCHY CC0 SFX PACK: HoaKit UI SFX Pack + QuietStack CC0 SFX Starter (MP3 128k mono → 100% iOS Safari safe)
+const V19_SFX = ['click', 'click_glass', 'switch', 'tick', 'back', 'confirm', 'confirm_chime', 'pop', 'close', 'boost', 'nitro', 'checkpoint', 'notify', 'countdown', 'go', 'buy', 'prestige', 'coin', 'flip', 'hit', 'crash0', 'crash1', 'deny', 'impact', 'impact2', 'whoosh'];
+export const V19_SFX_CREDITS = 'Sound: HoaKit UI SFX Pack (CC0 1.0) · QuietStack CC0 SFX Starter (CC0 1.0)';
 
 export class RaceAudio {
   constructor() {
@@ -355,6 +358,8 @@ export class RaceAudio {
         }
         this._v16Buf = this._v16Buf || {};
         for (const [k, f] of Object.entries(V16_SFX)) jobs.push(this._decodeUrl('assets/audio/sfx/v16/' + f + '.mp3').then((b) => { if (b) this._v16Buf[k] = b; }));
+        this._v19Buf = this._v19Buf || {};
+        for (const k of V19_SFX) jobs.push(this._decodeUrl('assets/audio/sfx/v19/' + k + '.mp3').then((b) => { if (b) this._v19Buf[k] = b; }));
         jobs.push(this._decodeUrl('assets/audio/engines/exhaust_backfire_pop.ogg').then((b) => { this._popBuf = b; }));
         jobs.push(this._decodeUrl('assets/audio/engines/turbo_flutter_bov.ogg').then((b) => { this._bovBuf = b; }));
         await Promise.all(jobs);
@@ -674,7 +679,7 @@ export class RaceAudio {
   // v16 — play a named CC0 v16 SFX buffer (MP3 decoded via WebAudio → works on iOS Safari). Returns true when played.
   vz(name, vol = 1, rate = 1, delay = 0) {
     if (!this.ctx || this.muted) return false;
-    const b = (this._v16Buf || {})[name];
+    const b = (this._v19Buf || {})[name] || (this._v16Buf || {})[name];
     if (!b) return false;
     try { this._playBuf(b, vol, rate, delay); return true; } catch (e) { return false; }
   }
@@ -704,16 +709,23 @@ export class RaceAudio {
       if (crisp) {
         // v16 — crisp CC0 MP3 interface sounds (Blipforge / Kenney) with synth click fallback
         const V16MAP = { tap: 'click', switch: 'switch', back: 'back', confirm: 'confirm', start: 'confirm', buy: 'buy', tune: 'buy' };
-        const vb = (this._v16Buf || {})[V16MAP[kind]];
+        const vb = (this._v19Buf || {})[V16MAP[kind]] || (this._v16Buf || {})[V16MAP[kind]];
         if (vb) {
           const isBuy = kind === 'buy' || kind === 'tune';
-          this._playBuf(vb, isBuy ? 0.95 : 0.8);
-          if (isBuy) { const cb = this._v16Buf['coin']; if (cb) this._playBuf(cb, 0.5, 1.06, 0.07); }
+          this._playBuf(vb, isBuy ? 0.94 : kind === 'tap' ? 0.74 : 0.84, kind === 'switch' ? 1.06 : 1);
+          if (isBuy) { const cb = (this._v19Buf || {})['coin'] || (this._v16Buf || {})['coin']; if (cb) this._playBuf(cb, 0.5, 1.06, 0.07); }
           return;
         }
         clickNoise(0.22, kind === 'back' ? 2200 : 3200, 0.024);
         clickTone(kind === 'switch' ? 1950 : kind === 'back' ? 1180 : 1680, 0.16, 0.032);
         if (kind === 'confirm' || kind === 'buy' || kind === 'tune') clickTone(2480, 0.12, 0.05, 'triangle');
+      }
+      // v19 punchy race SFX: QuietStack sub-bass impacts / power-ups
+      const v19x = (this._v19Buf || {})[kind === 'nitro' ? 'nitro' : kind === 'knockdown' ? 'hit' : kind === 'wreck' ? 'crash0' : kind === 'pickup' ? 'boost' : ''];
+      if (v19x) {
+        this._playBuf(v19x, kind === 'wreck' ? 0.95 : kind === 'pickup' ? 0.72 : 0.86, kind === 'knockdown' ? 0.92 : kind === 'wreck' ? 0.9 : 1.0);
+        if (kind === 'wreck') { const i2 = (this._v19Buf || {})['impact2']; if (i2) this._playBuf(i2, 0.8, 0.94, 0.05); }
+        return;
       }
       const sb = this._sfxBuf[SMAP[kind]];
       if (sb) {

@@ -1,5 +1,5 @@
-// VELOCITY ZERO — lightweight network-first service worker (offline fallback)
-const CACHE = 'apex-racing-v19';
+// SPRINT — lightweight network-first service worker (offline fallback)
+const CACHE = 'sprint-v20';
 // NOTE: audio/BGM MP3 files are intentionally NOT precached (large 27-track playlists stream with preload="none").
 const CORE = [
   './', './index.html', './css/style.css', './manifest.json',

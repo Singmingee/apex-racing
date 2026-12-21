@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=19';
-import { getLoadProgress, preloadModel } from './models.js?v=19';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=19';
-import { clamp, IS_IOS } from './util.js?v=19';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=20';
+import { getLoadProgress, preloadModel } from './models.js?v=20';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=20';
+import { clamp, IS_IOS } from './util.js?v=20';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 
@@ -85,7 +85,7 @@ function softGlowTex() {
   });
 }
 // v16 — clean architectural wall panels (user: "차고 옆에 게임 이름 있는 게 좀 짜쳐") — NO logo, NO wordmark, pure studio concrete + light trim
-export const SHOWROOM_THEMES = ['cinematic_garage', 'neon_gallery', 'vr_showroom', 'white_gallery', 'warm_garage', 'neon_bunker'];
+export const SHOWROOM_THEMES = ['studio_v1', 'blue_turntable', 'cinematic_garage', 'neon_gallery', 'vr_showroom', 'white_gallery', 'warm_garage', 'neon_bunker'];
 function brandWallTex(theme = 'neon_bunker') {
   const C = {
     vr_showroom: { bg: '#0d131c', line: 'rgba(190,214,255,0.10)', trim: 'rgba(190,214,255,0.22)' },
@@ -548,7 +548,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_neon_gallery'; G.visible = false; scene.add(G);
     themeGroups.neon_gallery = G;
     const ngLoader = new GLTFLoader();
-    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=19', (gltf) => {
+    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=20', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -610,7 +610,7 @@ export function createShowroom(renderer) {
     themeGroups.cinematic_garage = G;
     const cgLoader = new GLTFLoader();
     const cgDraco = new DRACOLoader(); cgDraco.setDecoderPath('vendor/libs/draco/gltf/'); cgLoader.setDRACOLoader(cgDraco);
-    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=19', (gltf) => {
+    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=20', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -645,7 +645,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_vr_showroom'; G.visible = false; scene.add(G);
     themeGroups.vr_showroom = G;
     const vrLoader = new GLTFLoader();
-    vrLoader.load('assets/models/showroom_vr.glb?v=19', (gltf) => {
+    vrLoader.load('assets/models/showroom_vr.glb?v=20', (gltf) => {
       const root = gltf.scene;
       root.position.set(0, 0, VR_Z_SHIFT);
       root.traverse((o) => {
@@ -715,7 +715,78 @@ export function createShowroom(renderer) {
     }, undefined, (e) => { console.warn('vr showroom load failed', e); });
   }
 
+  // ============================================================================
+  // v19 SPRINT STUDIO V1 — default showroom (CC BY 4.0 "Studio V1 For Car" by Velocity Motion)
+  // Sleek black reflective tiled studio tunnel · crisp vertical + overhead LED light ribs · ZERO pillars.
+  // ============================================================================
+  {
+    const G = new THREE.Group(); G.name = 'theme_studio_v1'; G.visible = false; scene.add(G);
+    themeGroups.studio_v1 = G;
+    const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
+    ld.load('assets/models/showroom_studio_v1.glb?v=20', (gltf) => {
+      const root = gltf.scene;
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        const nm = String((o.material && o.material.name) || o.name || '');
+        const oldM = o.material;
+        let m;
+        if (/Tile|Slate|Floor/i.test(nm)) {
+          m = new THREE.MeshStandardMaterial({ map: oldM && oldM.map ? oldM.map : null, color: 0x7d8796, roughness: 0.2, metalness: 0.62, envMap: envMap || null, envMapIntensity: 1.35, side: THREE.DoubleSide });
+          if (m.map) { m.map.wrapS = THREE.RepeatWrapping; m.map.wrapT = THREE.RepeatWrapping; try { m.map.repeat.set(5, 5); } catch (e) {} }
+        } else if (/light/i.test(nm)) {
+          m = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, side: THREE.DoubleSide });
+        } else {
+          m = new THREE.MeshStandardMaterial({ color: 0x15171d, roughness: 0.38, metalness: 0.62, envMap: envMap || null, envMapIntensity: 0.95, side: THREE.DoubleSide });
+        }
+        try { if (oldM && oldM.dispose) oldM.dispose(); } catch (e) {}
+        o.material = m; o.frustumCulled = false;
+      });
+      // v19 — widen the 6.4 m tunnel ×2.2 so the full car + hero camera orbit live comfortably inside the lit studio bay
+      { const sm = root.getObjectByName('studio_Material'), sl = root.getObjectByName('studio_lights');
+        if (sm) sm.scale.x = 2.2; if (sl) sl.scale.x = 2.2; }
+      root.position.set(1.06, 0, -2.6);
+      G.add(root);
+      G.visible = themeName === 'studio_v1';
+      occList.studio_v1 = null;
+    }, undefined, (e) => { console.warn('studio_v1 load failed', e); });
+  }
+
+  // ============================================================================
+  // v19 BLUE TURNTABLE — CC BY 4.0 "My Car in a Showroom" by JalenJacobson (built-in display car stripped)
+  // Reflective blue-ring circular turntable · wood walls · windows · overhead circular softbox.
+  // ============================================================================
+  {
+    const G = new THREE.Group(); G.name = 'theme_blue_turntable'; G.visible = false; scene.add(G);
+    themeGroups.blue_turntable = G;
+    const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
+    ld.load('assets/models/showroom_blue_turntable.glb?v=20', (gltf) => {
+      const root = gltf.scene;
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        const conv = ms.map((m) => {
+          if (!m) return m;
+          const nm = String(m.name || '');
+          if (/phong2\.001/.test(nm)) return new THREE.MeshBasicMaterial({ color: 0x35a2ff, fog: false, toneMapped: false });
+          if (/blinn12\.002|phong1\.001/.test(nm)) return new THREE.MeshBasicMaterial({ color: 0xf4f8ff, fog: false, toneMapped: false });
+          if ('envMap' in m) { m.envMap = envMap || null; m.envMapIntensity = /floor|Cylinder2|phong7|blinn13/.test(nm + o.name) ? 1.2 : 0.7; }
+          if (m.isMeshStandardMaterial) { m.roughness = /floor|phong7|blinn13|material/i.test(nm) ? Math.min(m.roughness ?? 0.4, 0.26) : Math.max(m.roughness ?? 0.7, 0.45); m.metalness = /phong7|material|blinn7|blinn10/.test(nm) ? Math.max(m.metalness ?? 0.6, 0.7) : Math.min(m.metalness ?? 0.1, 0.25); }
+          if (m.color && m.color.getHex() === 0x000000 && !/Cube__0/.test(nm)) { m.color.setHex(0x1a1e26); }
+          m.needsUpdate = true;
+          return m;
+        });
+        o.material = Array.isArray(o.material) ? conv : conv[0]; o.frustumCulled = false;
+      });
+      root.position.set(0, -0.30, -2.2);
+      G.add(root);
+      G.visible = themeName === 'blue_turntable';
+      occList.blue_turntable = null;
+    }, undefined, (e) => { console.warn('blue_turntable load failed', e); });
+  }
+
   const THEME_CFG = {
+    studio_v1: { hemi: [0xdde8ff, 0x08090d, 0.62], key: [0xffffff, 560], top: [0xf2f6ff, 340], rimA: [0x9fc8ff, 340], rimB: [0xffffff, 240], fill: [0xd8e4ff, 170], shadowOp: 0.95, bg: 0x030409, fog: [0x05070c, 24, 70], exposure: 1.06 },
+    blue_turntable: { hemi: [0xdde8ff, 0x1a1a22, 0.85], key: [0xfff4e2, 600], top: [0xeef4ff, 380], rimA: [0x3aa0ff, 400], rimB: [0xffe2c0, 250], fill: [0xdfe9ff, 210], shadowOp: 0.85, bg: 0x0a0c12, fog: [0x0d1016, 30, 95], exposure: 1.05 },
     cinematic_garage: { hemi: [0xffe4c4, 0x0e1116, 0.60], key: [0xfff1dd, 430], top: [0xffe8cc, 240], rimA: [0xffa64d, 340], rimB: [0xffd7a0, 230], fill: [0xffe6cc, 140], shadowOp: 0.92, bg: 0x07090d, fog: [0x0a0c11, 30, 120], exposure: 1.04 },
     neon_gallery: { hemi: [0xffe6cc, 0x12141a, 0.50], key: [0xfff3e4, 470], top: [0xfff8ee, 250], rimA: [0xffb347, 380], rimB: [0xffd9a0, 260], fill: [0xfff0dc, 130], shadowOp: 0.9, bg: 0x0a0d13, fog: [0x0c1018, 34, 150], exposure: 1.02 },
     vr_showroom: { hemi: [0xd8e6ff, 0x1a212c, 0.78], key: [0xf6f9ff, 600], top: [0xeef4ff, 380], rimA: [0xffc27a, 360], rimB: [0xffe8d0, 250], fill: [0xdfe9ff, 230], shadowOp: 0.88, bg: 0x0c1118, fog: [0x11161f, 36, 150], exposure: 1.06 },
@@ -723,9 +794,9 @@ export function createShowroom(renderer) {
     warm_garage: { hemi: [0xffe2bd, 0x1a1109, 0.52], key: [0xfff0dc, 360], top: [0xffd9a8, 190], rimA: [0xffb45c, 260], rimB: [0xff9a46, 140], fill: [0xffe2c4, 110], shadowOp: 0.86, bg: 0x110b07, fog: [0x19110a, 34, 120], exposure: 0.98 },
     neon_bunker: { hemi: [0xdfe8ff, 0x0a0c12, 0.55], key: [0xffffff, 560], top: [0xf2f6ff, 300], rimA: [0xffc27a, 380], rimB: [0xffe6c8, 230], fill: [0xd8e4ff, 150], shadowOp: 0.88, bg: 0x05070c, fog: [0x06080e, 34, 120], exposure: 1.04 },
   };
-  let themeName = 'cinematic_garage';
+  let themeName = 'studio_v1';
   function setTheme(name) {
-    const n = SHOWROOM_THEMES.includes(name) ? name : 'cinematic_garage';
+    const n = SHOWROOM_THEMES.includes(name) ? name : 'studio_v1';
     themeName = n;
     for (const k of SHOWROOM_THEMES) { const g = themeGroups[k]; if (g) g.visible = (k === n); }
     const L = THEME_CFG[n];
@@ -1039,14 +1110,14 @@ export function createShowroom(renderer) {
   // v17 CINEMA REEL PACING: 8.5–11.0 s calm holds with a gentle slow drift (user: ~5 s cuts felt too rushed)
   // v17 CINEMA REEL PACING: 8.6–10.8 s calm holds with a gentle slow drift; every shot framed so the WHOLE car fits comfortably
   const HERO_SHOTS = [
-    { name: 'overhead-turntable', theta: 0.35, dTheta: 0.050, h: 8.9, r: 3.4, push: -0.03, lookY: 0.30, lookZ: 0.0, fov: 40, dur: 8.6 },
-    { name: 'low-rear-3q-tail', theta: 2.52, dTheta: 0.048, h: 0.70, r: 7.6, push: 0.04, lookY: 0.54, lookZ: 0.05, fov: 34, dur: 9.4 },
-    { name: 'front-wheel-caliper', theta: 0.98, dTheta: 0.040, h: 0.62, r: 6.2, push: 0.04, lookY: 0.50, lookZ: 0.35, fov: 36, dur: 8.8 },
-    { name: 'low-front-3q-hero', theta: 0.52, dTheta: 0.042, h: 0.86, r: 7.9, push: -0.05, lookY: 0.52, lookZ: 0.10, fov: 35, dur: 10.2 },
-    { name: 'side-profile', theta: 1.5708, dTheta: 0.036, h: 1.02, r: 8.3, push: -0.03, lookY: 0.55, lookZ: 0.0, fov: 32, dur: 9.8 },
-    { name: 'grille-headlight', theta: 0.20, dTheta: 0.036, h: 0.72, r: 6.4, push: 0.04, lookY: 0.52, lookZ: 0.85, fov: 34, dur: 8.6 },
-    { name: 'rear-wheel-exhaust', theta: 2.32, dTheta: 0.040, h: 0.60, r: 6.2, push: 0.04, lookY: 0.50, lookZ: -0.35, fov: 36, dur: 8.8 },
-    { name: 'high-rear-quarter', theta: 3.72, dTheta: 0.048, h: 2.55, r: 8.0, push: -0.03, lookY: 0.48, lookZ: -0.1, fov: 34, dur: 10.8 },
+    { name: 'overhead-turntable', theta: 0.35, dTheta: 0.050, h: 2.55, r: 5.6, push: -0.03, lookY: 0.30, lookZ: 0.0, fov: 42, dur: 8.6 },
+    { name: 'low-rear-3q-tail', theta: 2.52, dTheta: 0.048, h: 0.70, r: 7.2, push: 0.04, lookY: 0.54, lookZ: 0.05, fov: 34, dur: 9.4 },
+    { name: 'front-wheel-caliper', theta: 0.98, dTheta: 0.040, h: 0.62, r: 5.9, push: 0.04, lookY: 0.50, lookZ: 0.35, fov: 36, dur: 8.8 },
+    { name: 'low-front-3q-hero', theta: 0.52, dTheta: 0.042, h: 0.86, r: 7.5, push: -0.05, lookY: 0.52, lookZ: 0.10, fov: 35, dur: 10.2 },
+    { name: 'side-profile', theta: 1.5708, dTheta: 0.036, h: 1.02, r: 7.9, push: -0.03, lookY: 0.55, lookZ: 0.0, fov: 32, dur: 9.8 },
+    { name: 'grille-headlight', theta: 0.20, dTheta: 0.036, h: 0.72, r: 6.0, push: 0.04, lookY: 0.52, lookZ: 0.85, fov: 34, dur: 8.6 },
+    { name: 'rear-wheel-exhaust', theta: 2.32, dTheta: 0.040, h: 0.60, r: 5.9, push: 0.04, lookY: 0.50, lookZ: -0.35, fov: 36, dur: 8.8 },
+    { name: 'high-rear-quarter', theta: 3.72, dTheta: 0.048, h: 2.42, r: 7.4, push: -0.03, lookY: 0.48, lookZ: -0.1, fov: 34, dur: 10.8 },
   ];
   // session-shuffled play order (Fisher-Yates, then fix any immediate repeats)
   const HOME_SHOTS = (() => {
@@ -1062,7 +1133,15 @@ export function createShowroom(renderer) {
   const shotEval = (i, u) => {
     let s = HOME_SHOTS[i];
     // v17 cinematic garage: the low ceiling can't host the 9 m drone overhead — swap it for a wide high 3/4 hero that still fits the whole car
-    if (themeName === 'cinematic_garage' && s.name === 'overhead-turntable') s = { ...s, theta: 2.42, dTheta: 0.05, h: 2.45, r: 8.3, lookY: 0.46, lookZ: 0.0, fov: 36 };
+    // v19 (#22185): enclosed showrooms can't host the 9 m drone overhead — swap it for a wide high 3/4 hero that keeps the whole car in frame
+    if (s.name === 'overhead-turntable' && (themeName === 'cinematic_garage' || themeName === 'studio_v1' || themeName === 'blue_turntable')) {
+      s = themeName === 'cinematic_garage'
+        ? { ...s, theta: 2.42, dTheta: 0.05, h: 2.40, r: 7.8, lookY: 0.46, lookZ: 0.0, fov: 36 }
+        : { ...s, theta: 0.92, dTheta: 0.05, h: 2.34, r: 7.4, lookY: 0.46, lookZ: 0.0, fov: 36 };
+    }
+    // enclosed rooms: keep the camera below the ceiling & attractive (never a wall/ceiling clip)
+    if (themeName === 'studio_v1' && s.h > 2.5) s = { ...s, h: 2.5 };
+    if (themeName === 'cinematic_garage' && s.h > 2.6) s = { ...s, h: 2.6 };
     // wide phones (844×390) get a slight pull-back on macro shots so the car never fills the whole frame
     const phoneK = (viewW / Math.max(1, viewH) > 1.8 || viewH < 480) ? (s.r < 5.5 ? 1.42 : 1.12) : 1;
     const b = baseR * carZoom * (s.r / 8.6) * phoneK;
@@ -1113,21 +1192,54 @@ export function createShowroom(renderer) {
     return { theta: INSPECT.theta, h: INSPECT.h, r: baseR * carZoom * INSPECT.rMul, lookY: INSPECT.lookY, lookZ: INSPECT.lookZ, fov: INSPECT.fov };
   }
 
+  // v19 (#22185) line-of-sight occlusion: ray from the car centre to the camera against the active showroom's wall/pillar meshes
+  const occList = {}; let occRay = null;
+  const occOrigin = new THREE.Vector3(), occDir = new THREE.Vector3();
   function applyCamera() {
     const zoomOut = 1 + (Math.abs(shiftXPx) / Math.max(1, viewW)) * 0.75;
     const R = camR * (themeName === 'vr_showroom' ? (viewW / Math.max(1, viewH) > 1.8 ? 0.82 : 0.96) : themeName === 'cinematic_garage' ? 1.03 : 1) * zoomOut;
     let px = Math.sin(theta) * R, pz = Math.cos(theta) * R;
+    let py = camH;
     if (themeName === 'vr_showroom') { px = clamp(px, -7.9, 7.9); pz = clamp(pz, -9.6, 11.2); }  // never clip the real room walls
     if (themeName === 'neon_gallery') { pz = Math.min(pz, 2.4); }  // stay on the open side of the first light gate
+    if (themeName === 'cinematic_garage') { px = clamp(px, -5.85, 5.85); pz = clamp(pz, -6.85, 9.3); py = Math.min(py, 2.72); }
+    if (themeName === 'studio_v1') { px = clamp(px, -6.3, 6.3); pz = clamp(pz, -11.2, 11.2); py = clamp(py, 0.34, 2.66); }
+    if (themeName === 'blue_turntable') { px = clamp(px, -7.2, 7.2); pz = clamp(pz, -11.0, 12.0); py = clamp(py, 0.34, 5.2); }
     let fovUse = camFov;
-    if (themeName === 'cinematic_garage') {
-      // interior walls: x ±6.5, z -7.7..7.3 (room root shifted -1.35) · floor reaches z 10.1 → stay strictly inside
-      px = clamp(px, -5.85, 5.85); pz = clamp(pz, -6.85, 9.3);
-      const dd = Math.max(1, Math.hypot(px, pz));
-      fovUse = camFov + clamp((R / dd - 1) * 26, 0, 13);   // when a wall clamp pulls the camera closer, widen FOV so the whole car still fits
+    const lx0 = Math.sin(theta) * lookZ, lz0 = Math.cos(theta) * lookZ;
+    // HARD GATE: if a wall / pillar / ceiling mesh lies between the car and the camera, pull the camera forward along the sight line until clear
+    try {
+      const tg = themeGroups[themeName];
+      if (tg && tg.visible) {
+        let list = occList[themeName];
+        if (!list) { list = []; tg.traverse((o) => { if (o.isMesh && o.geometry && o.visible) list.push(o); }); occList[themeName] = list; }
+        if (list.length) {
+          if (!occRay) occRay = new THREE.Raycaster();
+          let dx = px - lx0, dy = py - lookY, dz = pz - lz0;
+          const dist = Math.hypot(dx, dy, dz);
+          if (dist > 0.05) {
+            dx /= dist; dy /= dist; dz /= dist;
+            occOrigin.set(lx0, lookY, lz0); occDir.set(dx, dy, dz);
+            occRay.set(occOrigin, occDir); occRay.near = 0.05; occRay.far = dist;
+            const hits = occRay.intersectObjects(list, false);
+            if (hits && hits.length) {
+              const hd = hits[0].distance;
+              if (hd < dist - 0.02) {
+                const safe = Math.max(1.15, hd - 0.45);
+                px = lx0 + dx * safe; py = Math.max(0.34, lookY + dy * safe); pz = lz0 + dz * safe;
+                fovUse = camFov + clamp((1 - safe / dist) * 30, 0, 12);
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {}
+    if (themeName === 'cinematic_garage' || themeName === 'studio_v1' || themeName === 'blue_turntable') {
+      const dd = Math.max(1, Math.hypot(px, pz, py - lookY));
+      if (dd < R - 0.05) fovUse = Math.max(fovUse, camFov + clamp((R / dd - 1) * 28, 0, themeName === 'studio_v1' ? 20 : 13));   // when clamped/occluded, widen FOV so the whole car still fits
     }
-    camera.position.set(px, camH, pz);
-    lookTarget.set(Math.sin(theta) * lookZ, lookY, Math.cos(theta) * lookZ);
+    camera.position.set(px, py, pz);
+    lookTarget.set(lx0, lookY, lz0);
     camera.lookAt(lookTarget);
     if (Math.abs(camera.fov - fovUse) > 0.02) { camera.fov = fovUse; camera.updateProjectionMatrix(); }
   }
@@ -1222,7 +1334,7 @@ export function createShowroom(renderer) {
         homeShotIdx = shot.idx;
       }
     }
-    camH = clamp(camH, 0.38, themeName === 'cinematic_garage' ? 2.85 : 10.5);
+    camH = clamp(camH, 0.38, themeName === 'cinematic_garage' ? 2.72 : themeName === 'studio_v1' ? 2.62 : themeName === 'blue_turntable' ? 5.0 : 10.5);
     camR = clamp(camR, baseR * 0.18, baseR * 1.7);
     applyCamera();
     { // v16 dip-to-black cut transitions on the home reel only (inspect/reveal/manual drag never dip)
@@ -1361,7 +1473,7 @@ export function createShowroom(renderer) {
     disposables.length = 0;
   }
 
-  setTheme('cinematic_garage');
+  setTheme('studio_v1');
   applyCamera();
   return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, setSceneMode, setQuality, setActive, getActive: () => active, dragStart, dragMove, dragEnd, dragWheel, dragPinch, getState, getCar: () => car, dispose, setChristmas, getTheme, setTheme, themes: SHOWROOM_THEMES, carSlot };
 }

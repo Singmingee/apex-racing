@@ -3,8 +3,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=19';
-import { getCarEnvMap } from './car.js?v=19';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=20';
+import { getCarEnvMap } from './car.js?v=20';
+import { setModelEnvMap } from './models.js?v=20';
 
 const DS = 2.0;
 
@@ -34,7 +35,30 @@ const ROAD_STYLE = {
   drift:  { base: '#23262e', edge: '#e9e2cf', center: '#ffb937', centerLen: 0.42, wet: 0 },
   street: { base: '#2a2d34', edge: '#f1f4f8', center: '#e9edf2', centerLen: 0.36, wet: 0.1 },
   f1:     { base: '#31343b', edge: '#f1f4f8', center: null, centerLen: 0, wet: 0 },
+  coast: { base: '#2b3039', edge: '#f2f5f8', center: '#ffc12a', centerLen: 0.42, wet: 0.16, ocean: 1 },
+  coast_rocks: { base: '#2e333c', edge: '#f4f6f9', center: '#ffc12a', centerLen: 0.42, wet: 0.14, ocean: 1 },
 };
+
+// v19 — PBR roughness variation map: wet puddle mirror patches + dry aggregate grain (white = rough, black = mirror)
+function roadRoughnessTex(mode) {
+  const st = ROAD_STYLE[mode] || ROAD_STYLE.touge;
+  return canvasTex(256, 512, (ctx, w, h) => {
+    const rnd = mulberry32(911 + mode.length * 31);
+    ctx.fillStyle = `rgb(${Math.round(150 + st.wet * 60)},${Math.round(150 + st.wet * 60)},${Math.round(150 + st.wet * 60)})`; ctx.fillRect(0, 0, w, h);
+    // worn tyre grooves = slightly glossier (darker in roughness map)
+    for (const cx of [w * 0.30, w * 0.70]) { const g = ctx.createLinearGradient(cx - w * 0.16, 0, cx + w * 0.16, 0); g.addColorStop(0, 'rgba(60,60,60,0)'); g.addColorStop(0.5, 'rgba(60,60,60,0.55)'); g.addColorStop(1, 'rgba(60,60,60,0)'); ctx.fillStyle = g; ctx.fillRect(cx - w * 0.16, 0, w * 0.32, h); }
+    // puddles / wet sheen patches (dark = low roughness → real env reflections)
+    const np = Math.round(10 + st.wet * 90);
+    for (let i = 0; i < np; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 8 + rnd() * 34;
+      const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, `rgba(10,10,10,${(0.35 + st.wet * 0.6).toFixed(3)})`); rg.addColorStop(1, 'rgba(10,10,10,0)');
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.ellipse(x, y, r * 0.7, r * 1.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // aggregate grain noise
+    for (let i = 0; i < 2600; i++) { const v = 120 + Math.floor(rnd() * 120); ctx.fillStyle = `rgba(${v},${v},${v},0.35)`; ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
+  }, { wrapT: THREE.RepeatWrapping, aniso: 4 });
+}
 
 function roadTexture(mode) {
   const st = ROAD_STYLE[mode] || ROAD_STYLE.touge;
@@ -149,7 +173,7 @@ function guardTexture() {
 
 function sponsorWallTexture() {
   const brands = [
-    ['VELOCITY', '#e8edf3', '#101318'], ['NOVA', '#ff2d55', '#ffffff'], ['VOLT', '#2ad8ff', '#07141a'],
+    ['SPRINT', '#e8edf3', '#101318'], ['NOVA', '#ff2d55', '#ffffff'], ['VOLT', '#2ad8ff', '#07141a'],
     ['ORBIT', '#ffd23a', '#1b1500'], ['KINETIC', '#f4f6f9', '#1a0d1f'], ['LUMEN', '#7c5cff', '#ffffff'],
   ];
   return canvasTex(1024, 64, (ctx, w, h) => {
@@ -269,10 +293,10 @@ function hairpinTexture() {
 
 function bannerTexture(mode, trackName, subOverride) {
   let cfg = {
-    drift: { title: 'VELOCITY RALLY', sub: 'NIGHT PASS', a: '#ffb020', b: '#ff5d2a' },
-    f1: { title: 'VELOCITY GRAND PRIX', sub: 'DRS ZONE', a: '#ff2f45', b: '#ffffff' },
-    street: { title: 'VELOCITY STREET', sub: 'DUSK RING', a: '#2ad8ff', b: '#ff4fd8' },
-  }[mode] || { title: 'VELOCITY ZERO', sub: 'CIRCUIT', a: '#ffb020', b: '#ff5d2a' };
+    drift: { title: 'SPRINT RALLY', sub: 'NIGHT PASS', a: '#ffb020', b: '#ff5d2a' },
+    f1: { title: 'SPRINT GRAND PRIX', sub: 'DRS ZONE', a: '#ff2f45', b: '#ffffff' },
+    street: { title: 'SPRINT STREET', sub: 'DUSK RING', a: '#2ad8ff', b: '#ff4fd8' },
+  }[mode] || { title: 'SPRINT', sub: 'CIRCUIT', a: '#ffb020', b: '#ff5d2a' };
   if (trackName) cfg = { ...cfg, title: trackName };
   if (subOverride) cfg = { ...cfg, sub: subOverride };
   return canvasTex(1024, 160, (ctx, w, h) => {
@@ -712,6 +736,80 @@ function buildNordWorld(scene, track, mode) {
   };
 }
 
+
+// ===========================================================================
+// v19 — SHARED BIOME PMREM SKY REFLECTION + PBR MATERIAL UPGRADE
+// One tiny procedural sky/horizon scene per biome is prefiltered into a PMREM env map, so car paint,
+// wet asphalt, metallic guardrails and glass buildings all reflect the SAME sky / sunset / neon glow.
+// ===========================================================================
+const BIOME_SKY = {
+  touge:  { top: 0x03040d, mid: 0x14264c, bot: 0x05070f, glow: 0xff9a4a, ground: 0x0a0c12 },
+  harbor: { top: 0x02060f, mid: 0x0d2c48, bot: 0x040a14, glow: 0x2ad8ff, ground: 0x0a121e },
+  canyon: { top: 0x2a1440, mid: 0xff9a4d, bot: 0x5a2a1e, glow: 0xffd08a, ground: 0x3a1f1a },
+  rain:   { top: 0x0a0f1a, mid: 0x2c4058, bot: 0x0a0d14, glow: 0xbcd2f0, ground: 0x141a26 },
+  apexgp: { top: 0x0c49b0, mid: 0xc9e8fe, bot: 0x86aecb, glow: 0xfff4e0, ground: 0x527f48 },
+  monaco: { top: 0x0b1140, mid: 0xff9d6c, bot: 0x2a2c58, glow: 0xffb07a, ground: 0x232a44 },
+  nord:   { top: 0x1e5fae, mid: 0xdfe9f3, bot: 0x8ba1b6, glow: 0xfff0d2, ground: 0x3c4d35 },
+  metro:  { top: 0x06132b, mid: 0x2f5484, bot: 0x0b1322, glow: 0xffd9a0, ground: 0x152030 },
+  coast:  { top: 0x0c3f86, mid: 0xa9d6f0, bot: 0x35638c, glow: 0xfff0cc, ground: 0x3c5646 },
+  coast_rocks: { top: 0x0b4694, mid: 0xc6e2f4, bot: 0x40719a, glow: 0xfff6dc, ground: 0x41584a },
+};
+let _biomePmrem = null;
+const _biomeEnvCache = new Map();
+function makeBiomeEnv(renderer, rawTheme) {
+  if (!renderer) return null;
+  const theme = _biomeEnvCache.has(rawTheme) ? rawTheme : (BIOME_SKY[rawTheme] ? rawTheme : 'touge');
+  if (_biomeEnvCache.has(theme)) return _biomeEnvCache.get(theme);
+  const def = BIOME_SKY[theme];
+  try {
+    if (!_biomePmrem) _biomePmrem = new THREE.PMREMGenerator(renderer);
+    const sc = new THREE.Scene();
+    const domeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      uniforms: { cTop: { value: new THREE.Color(def.top) }, cMid: { value: new THREE.Color(def.mid) }, cBot: { value: new THREE.Color(def.bot) }, cGlow: { value: new THREE.Color(def.glow) }, cGnd: { value: new THREE.Color(def.ground) } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 cTop, cMid, cBot, cGlow, cGnd; varying vec3 vP; void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = h >= 0.0 ? mix(cMid, cTop, pow(clamp(h,0.0,1.0), 0.5)) : mix(cMid, cGnd, clamp(-h*3.0,0.0,1.0)); float band = exp(-abs(h)*7.0); c = mix(c, cGlow, band*0.55); gl_FragColor = vec4(c, 1.0); }',
+    });
+    sc.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), domeMat));
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(5.5, 12, 8), new THREE.MeshBasicMaterial({ color: def.glow })); sun.position.set(-18, 15, 22); sc.add(sun);
+    const stripMat = new THREE.MeshBasicMaterial({ color: def.glow });
+    for (const [x, y, z, ry] of [[18, 7, -8, 0.8], [-20, 6, -14, -0.6], [4, 10, -24, 0.2]]) { const st = new THREE.Mesh(new THREE.BoxGeometry(18, 1.4, 0.4), stripMat); st.position.set(x, y, z); st.rotation.y = ry; sc.add(st); }
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 32), new THREE.MeshBasicMaterial({ color: def.ground })); floor.rotation.x = -Math.PI / 2; floor.position.y = -6; sc.add(floor);
+    const rt = _biomePmrem.fromScene(sc, 0.04);
+    _biomeEnvCache.set(theme, rt.texture);
+    sc.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    return rt.texture;
+  } catch (e) { return null; }
+}
+
+// Convert every flat Lambert prop of the world into a PBR MeshStandardMaterial lit by the shared biome env map.
+function upgradeWorldMaterials(group, env) {
+  const cache = new Map();
+  const conv = (m, o) => {
+    if (!m || !m.isMeshLambertMaterial) return m;
+    if (cache.has(m)) return cache.get(m);
+    const nm = String(m.name || '') + ' ' + String(o.name || '');
+    const metal = /guard|rail|armco|steel|metal|chrome|barrier|post|pole|gantry|pipe|truss/i.test(nm);
+    const sm = new THREE.MeshStandardMaterial({
+      color: m.color ? m.color.clone() : new THREE.Color(0xffffff), map: m.map || null,
+      emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000), emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity != null ? m.emissiveIntensity : 1,
+      side: m.side, transparent: m.transparent, opacity: m.opacity, vertexColors: m.vertexColors, flatShading: m.flatShading,
+    });
+    sm.name = m.name || '';
+    sm.roughness = metal ? 0.32 : 0.8;
+    sm.metalness = metal ? 0.74 : 0.05;
+    sm.envMap = env || null;
+    sm.envMapIntensity = metal ? 1.05 : 0.3;
+    cache.set(m, sm);
+    return sm;
+  };
+  group.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    if (Array.isArray(o.material)) o.material = o.material.map((m) => conv(m, o));
+    else o.material = conv(o.material, o);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Main world builder
 // ---------------------------------------------------------------------------
@@ -727,6 +825,9 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const rnd = mulberry32(theme.length * 733 + 17);
   const half = track.halfWidth;
   const tmp = {};
+  // v19 — shared biome PMREM reflection map for the whole world + every car in the race
+  const biomeEnv = makeBiomeEnv(opts.renderer, rawTheme);
+  if (biomeEnv) { scene.environment = biomeEnv; try { setModelEnvMap(biomeEnv); } catch (e) {} }
   let rainGroup = null;
   let waterTex = null;
   let gfxQ = 'high';
@@ -739,6 +840,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
     rain:   { top: 0x0a0f1a, mid: 0x243447, bot: 0x0a0d14, fog: 0x1a2433, near: 60, far: 320, hemiS: 0xa8c4e8, hemiG: 0x141a26, hemiI: 1.55, dir: 0xbcd2f0, dirI: 1.15 },
     apexgp: { top: 0x0c49b0, mid: 0xc9e8fe, bot: 0x86aecb, fog: 0xd4e8fa, near: 150, far: 560, hemiS: 0xe4f3ff, hemiG: 0x527f48, hemiI: 2.05, dir: 0xfff4e0, dirI: 2.55 },
     monaco: { top: 0x0b1140, mid: 0xff9d6c, bot: 0x2a2c58, fog: 0x584468, near: 90, far: 470, hemiS: 0xffd2ae, hemiG: 0x232a44, hemiI: 1.85, dir: 0xffb07a, dirI: 1.7 },
+    coast: { top: 0x0c3f86, mid: 0xa9d6f0, bot: 0x35638c, fog: 0x9cc3dc, near: 170, far: 640, hemiS: 0xe9f4ff, hemiG: 0x3c5646, hemiI: 2.05, dir: 0xfff0d0, dirI: 2.5 },
+    coast_rocks: { top: 0x0b4694, mid: 0xc6e2f4, bot: 0x40719a, fog: 0xaad0e6, near: 180, far: 660, hemiS: 0xeaf5ff, hemiG: 0x41584a, hemiI: 2.1, dir: 0xfff3d8, dirI: 2.55 },
   }[theme] || { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x8fa8ff, hemiG: 0x12151f, hemiI: 1.6, dir: 0xaec4ff, dirI: 1.0 };
   // v12: SKYLINE EXPRESS gets its own richer night-city atmosphere (deeper blue zenith, brighter haze, stronger lights)
   if (isMetro) Object.assign(skyCfg, { top: 0x06132b, mid: 0x2f5484, bot: 0x0b1322, fog: 0x162a46, near: 80, far: 460, hemiS: 0xbad4f6, hemiG: 0x152030, hemiI: 1.85, dir: 0xc8dcf6, dirI: 1.45 });
@@ -836,7 +939,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
   }
 
   // ---------------- ground, road, shoulders ----------------
-  const groundColor = { touge: 0x0b1511, harbor: 0x06121f, canyon: 0x4a2a1e, rain: 0x141824, apexgp: 0x3f7d3f, monaco: 0x0a1a2a }[theme] ?? 0x0b1511;
+  const groundColor = { touge: 0x0b1511, harbor: 0x06121f, canyon: 0x4a2a1e, rain: 0x141824, apexgp: 0x3f7d3f, monaco: 0x0a1a2a, coast: 0x0d3247, coast_rocks: 0x0e364d }[theme] ?? 0x0b1511;
   // v18 — F1 circuit gets a real mowed-lawn grass texture instead of a flat green sheet; Monaco gets a dark harbour plaza
   let groundMat;
   if (theme === 'apexgp') {
@@ -857,7 +960,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
 
   // v18 (#21631) — crisp DOUBLE YELLOW centreline on mountain/touge & street (two solid amber stripes over the dashed paint)
-  if (theme === 'touge' || theme === 'canyon') {
+  if (theme === 'touge' || theme === 'canyon' || theme === 'coast' || theme === 'coast_rocks') {
     const dyM = trackD(new THREE.MeshBasicMaterial({ color: 0xffb01e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     add(closedRibbon(track, -0.34, -0.22, 0.012, dyM, 8));
     add(closedRibbon(track, 0.22, 0.34, 0.012, dyM, 8));
@@ -874,9 +977,9 @@ export function buildWorld(scene, track, mode, opts = {}) {
   }  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08;
   add(ground);
   // sea shimmer plane for the harbour themes (harbor, monaco)
-  if (theme === 'harbor' || theme === 'monaco') {
+  if (theme === 'harbor' || theme === 'monaco' || theme === 'coast' || theme === 'coast_rocks') {
     waterTex = trackD(canvasTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = theme === 'harbor' ? '#04101f' : '#0a1830'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = theme === 'harbor' ? '#04101f' : theme === 'monaco' ? '#0a1830' : '#16527e'; ctx.fillRect(0, 0, w, h);
       const wr = mulberry32(555);
       for (let i = 0; i < 130; i++) {
         const y = wr() * h, x = wr() * w, len = 12 + wr() * 46;
@@ -885,7 +988,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
       }
     }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso: 2 }));
     waterTex.repeat.set(26, 26);
-    const wMat = trackD(new THREE.MeshBasicMaterial({ map: waterTex, transparent: true, opacity: 0.62, depthWrite: false }));
+    const wMat = trackD(new THREE.MeshBasicMaterial({ map: waterTex, transparent: true, opacity: (theme === 'coast' || theme === 'coast_rocks') ? 0.88 : 0.62, depthWrite: false }));
     const water = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), wMat);
     water.rotation.x = -Math.PI / 2; water.position.y = -0.05;
     add(water);
@@ -894,15 +997,16 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const roadStyle = ROAD_STYLE[theme] || ROAD_STYLE.touge;
   const roadMat = trackD(new THREE.MeshStandardMaterial({
     map: trackD(roadTexture(theme)),
-    roughness: isMetro ? 0.28 : roadStyle.wet > 0 ? 0.34 : 0.72,
-    metalness: isMetro ? 0.48 : roadStyle.wet > 0 ? 0.42 : 0.12,
-    envMap: getCarEnvMap() || null,
-    envMapIntensity: isMetro ? 1.15 : roadStyle.wet > 0 ? 0.85 : 0.32,
+    roughnessMap: trackD(roadRoughnessTex(theme)),
+    roughness: isMetro ? 0.26 : roadStyle.wet > 0 ? 0.3 : 0.66,
+    metalness: isMetro ? 0.36 : roadStyle.wet > 0 ? 0.3 : 0.06,
+    envMap: biomeEnv || getCarEnvMap() || null,
+    envMapIntensity: isMetro ? 1.2 : roadStyle.wet > 0 ? 1.05 : 0.45,
     color: isMetro ? 0xd9e6fa : 0xffffff,
   }));
   add(closedRibbon(track, -half, half, 0, roadMat, 8));
 
-  const shoulderColor = { touge: 0x1a1c22, harbor: 0x1c2530, canyon: 0x5a3a28, rain: 0x20242e, apexgp: 0x454c56, monaco: 0x30343d }[theme] ?? 0x1a1c22;
+  const shoulderColor = { touge: 0x1a1c22, harbor: 0x1c2530, canyon: 0x5a3a28, rain: 0x20242e, apexgp: 0x454c56, monaco: 0x30343d, coast: 0x8f9a8c, coast_rocks: 0x8c978a }[theme] ?? 0x1a1c22;
   const shMat = trackD(new THREE.MeshLambertMaterial({ color: shoulderColor }));
   add(closedRibbon(track, -half - 1.15, -half, -0.02, shMat, 8));
   add(closedRibbon(track, half, half + 1.15, -0.02, shMat, 8));
@@ -3031,24 +3135,27 @@ export function buildWorld(scene, track, mode, opts = {}) {
       touge: [
         // v18.5 — the tall mountain diorama fought the night-touge chase sightline (dark overhang above the road), so it moved to
         // CANYON; touge keeps only low night-city blocks tucked outside the corridor ring.
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=19', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=20', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
       ],
       canyon: [
-        { url: 'assets/models/env/bd_touge_mountain.glb?v=19', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=20', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
       ],
       rain: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=19', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=19', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=19', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=20', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=20', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=20', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
       ],
       apexgp: [
-        { url: 'assets/models/env/bd_overpass.glb?v=19', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
-        { url: 'assets/models/env/bd_city_seoul.glb?v=19', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=20', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=20', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
       ],
       monaco: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=19', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=19', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=20', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=20', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
       ],
+      // v19 — A→B COAST SPRINTS: the full drone photogrammetry diorama wraps the whole sprint (gentle Draco bake, zero crushed cliffs)
+      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=20', diam: 560, y: -15, tint: 1.0, center: true, rot: 0.42 } ],
+      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=20', diam: 560, y: -12, tint: 1.0, center: true, rot: 1.15 } ],
     };
     const list = cfgAll[theme] || (isMetro ? cfgAll.rain : null);
     if (!list) return;
@@ -3074,10 +3181,24 @@ export function buildWorld(scene, track, mode, opts = {}) {
             if (m.color) m.color.multiplyScalar(cfg.tint == null ? 1 : cfg.tint);
             if (cfg.emissive != null && m.emissive) { m.emissive = new THREE.Color(cfg.emissive); m.emissiveIntensity = cfg.emissiveI || 0.3; }
             m.fog = true;
-            if (m.isMeshStandardMaterial) { m.metalness = Math.min(m.metalness ?? 0, 0.15); m.roughness = Math.max(m.roughness ?? 1, 0.85); m.envMap = null; }
+            if (m.isMeshStandardMaterial) { m.metalness = Math.min(m.metalness ?? 0, 0.15); m.roughness = Math.max(m.roughness ?? 1, 0.85); m.envMap = biomeEnv || null; m.envMapIntensity = 0.45; }
             m.needsUpdate = true;
           }
         });
+        if (cfg.center) {
+          // v19 drone-map hero diorama: the whole coastline wraps the sprint course
+          const holder = new THREE.Group(); const pivot = new THREE.Group();
+          src.position.set(-ctr.x, 0, -ctr.z);
+          pivot.add(src); holder.add(pivot);
+          holder.scale.setScalar(cfg.diam / Math.max(size.x, size.z));
+          holder.position.set(ccx, cfg.y || 0, ccz);
+          holder.rotation.y = cfg.rot || 0;
+          holder.name = 'coastDiorama';
+          group.add(holder);
+          bdDebug.push({ url: cfg.url, x: Math.round(ccx), z: Math.round(ccz), diam: cfg.diam, center: true });
+          if (typeof window !== 'undefined') window.__bdDebug = bdDebug;
+          return;
+        }
         let first = true;
         for (const sp of cfg.spots) {
           const obj = first ? src : src.clone(true); first = false;
@@ -3170,6 +3291,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
     window.__chevronDbg = { corners, tris: idx.length / 3, threshold: thr, theme: rawTheme };
   })();
 
+  // v19 — elevate every remaining flat Lambert prop (guardrails, curbs, shoulders, buildings, trees) to env-lit PBR
+  try { upgradeWorldMaterials(group, biomeEnv); } catch (e) {}
   // ---------------- world API ----------------
   scene.add(group);
   const world = {
@@ -3215,6 +3338,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
       });
       for (const d of disposables) { if (d && d.dispose) d.dispose(); }
       scene.fog = null;
+      scene.environment = null;
+      try { setModelEnvMap(getCarEnvMap()); } catch (e) {}
     },
   };
   return world;

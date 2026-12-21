@@ -1,4 +1,4 @@
-// VELOCITY ZERO — v15 custom motorsport vector icon system.
+// SPRINT — v15 custom motorsport vector icon system.
 // Replaces every raw OS emoji used as a UI icon with crisp inline SVG line-art
 // (24×24 grid, unified 1.9 stroke, currentColor) so buttons, tabs, badges, modals,
 // Shop / Garage / Tune / Pass / Mail / Settings / Mode cards all share one obsidian / ice-blue / amber look.

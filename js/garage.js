@@ -1,7 +1,7 @@
-// VELOCITY ZERO — garage / economy / save module (localStorage persisted)
+// SPRINT — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
-import { clamp } from './util.js?v=19';
-import { MODEL_DB } from './modeldb.js?v=19';
+import { clamp } from './util.js?v=20';
+import { MODEL_DB } from './modeldb.js?v=20';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 5;
@@ -90,7 +90,7 @@ export const PAINTS = {
 export const PAINT_ORDER = ['silver', 'white', 'black', 'red', 'teal', 'blue', 'orange', 'amber', 'emerald', 'violet'];
 
 export const WHEEL_COLORS = {
-  silver: { id: 'silver', name: '실버', hex: 0xd6dce6, price: 0 },
+  silver: { id: 'silver', name: '건메탈 실버', hex: 0x9aa5b4, price: 0 },
   black: { id: 'black', name: '블랙', hex: 0x1a1d24, price: 260 },
   gold: { id: 'gold', name: '골드', hex: 0xe0ad3c, price: 350 },
   bronze: { id: 'bronze', name: '브론즈', hex: 0xb5763a, price: 350 },
@@ -252,7 +252,7 @@ export const CARS = [
     defaults: { body: 'black', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'VZ E-GT ELECTRIC', brand: 'VZ', model: 'E-GT ELECTRIC', price: 78000, tier: 2, bodyKit: 'stock',
+    id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'SPRINT E-GT ELECTRIC', brand: 'SPRINT', model: 'E-GT ELECTRIC', price: 78000, tier: 2, bodyKit: 'stock',
     tagline: '딥 틸 · 일렉트릭 그랜드 투어러', stats: { topSpeed: 67, accel: 66, grip: 72, boost: 67 }, accent: 0x2ad8ff, decal: null,
     defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
@@ -272,17 +272,17 @@ export const CARS = [
     defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_lmdh', cat: 'f1', cls: 'B', modelKey: 'tr_lmdh', name: 'VZ LMDH ENDURANCE', brand: 'VZ', model: 'LMDH ENDURANCE', price: 320000, tier: 2, bodyKit: 'stock',
+    id: 'tr_lmdh', cat: 'f1', cls: 'B', modelKey: 'tr_lmdh', name: 'SPRINT LMDH ENDURANCE', brand: 'SPRINT', model: 'LMDH ENDURANCE', price: 320000, tier: 2, bodyKit: 'stock',
     tagline: '펄 화이트 · 르망 스타일 LMDh 프로토타입', stats: { topSpeed: 82, accel: 80, grip: 87, boost: 82 }, accent: 0x0095a6, decal: null,
     defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
   {
     id: 'fr_458', cat: 'street', cls: 'A', modelKey: 'fr_458', name: 'FERRARI 458 ITALIA', brand: 'FERRARI', model: '458 ITALIA', price: 680000, tier: 3, bodyKit: 'stock',
-    tagline: '로쏘 코르사 · 미드십 V8 스포츠카', stats: { topSpeed: 93, accel: 92, grip: 97, boost: 92 }, accent: 0xfce700, decal: null,
-    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+    tagline: '로쏘 코르사 · 미드십 V8 스포츠카', stats: { topSpeed: 93, accel: 92, grip: 97, boost: 92 }, accent: 0x111318, decal: null,
+    defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
   {
-    id: 'tr_vxr12', cat: 'street', cls: 'S', modelKey: 'tr_vxr12', name: 'VZ VXR-12 SUPERCAR', brand: 'VZ', model: 'VXR-12 SUPERCAR', price: 1700000, tier: 3, bodyKit: 'stock',
+    id: 'tr_vxr12', cat: 'street', cls: 'S', modelKey: 'tr_vxr12', name: 'SPRINT VXR-12 SUPERCAR', brand: 'SPRINT', model: 'VXR-12 SUPERCAR', price: 1700000, tier: 3, bodyKit: 'stock',
     tagline: '선셋 오렌지 · 미드엔진 V12 슈퍼카', stats: { topSpeed: 106, accel: 104, grip: 110, boost: 106 }, accent: 0x14161b, decal: null,
     defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
@@ -450,6 +450,27 @@ export const CARS = [
     id: 'ferrari_sf90_stradale', cat: 'street', cls: 'S', modelKey: 'ferrari_sf90_stradale', name: 'FERRARI SF90 STRADALE', brand: 'FERRARI', model: 'SF90 STRADALE', price: 1850000, tier: 3, bodyKit: 'stock',
     tagline: '로쏘 코르사 · V8 플러그인 하이브리드 1000마력', stats: { topSpeed: 103, accel: 105, grip: 103, boost: 104 }, accent: 0xffd700, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  // ---------------- v19 — 4 new verified CC BY 4.0 cars (clean Draco bake · dark matte rubber · full wheel rig) ----------------
+  {
+    id: 'lamborghini_veneno', cat: 'street', cls: 'S', modelKey: 'lamborghini_veneno', name: 'LAMBORGHINI VENENO', brand: 'LAMBORGHINI', model: 'VENENO', price: 2080000, tier: 3, bodyKit: 'stock',
+    tagline: '메탈 그레이 · 6.5L V12 아벤타도르 50주년 하이퍼카', stats: { topSpeed: 109, accel: 110, grip: 108, boost: 110 }, accent: 0xc81f1f, decal: null,
+    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'hyundai_ioniq_6', cat: 'street', cls: 'B', modelKey: 'hyundai_ioniq_6', name: 'HYUNDAI IONIQ 6 2023', brand: 'HYUNDAI', model: 'IONIQ 6', price: 295000, tier: 2, bodyKit: 'stock',
+    tagline: '일렉트릭 스트림라인 · 800V 초고속 충전 전기 세단', stats: { topSpeed: 84, accel: 86, grip: 84, boost: 82 }, accent: 0x111318, decal: null,
+    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'tesla_model_3', cat: 'street', cls: 'C', modelKey: 'tesla_model_3', name: 'TESLA MODEL 3 2020', brand: 'TESLA', model: 'MODEL 3', price: 64000, tier: 1, bodyKit: 'stock',
+    tagline: '펄 화이트 · 듀얼 모터 전기 스포츠 세단', stats: { topSpeed: 76, accel: 80, grip: 76, boost: 74 }, accent: 0x111318, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'toyota_corolla_2020', cat: 'street', cls: 'D', modelKey: 'toyota_corolla_2020', name: 'TOYOTA COROLLA 2020', brand: 'TOYOTA', model: 'COROLLA', price: 12500, tier: 1, bodyKit: 'stock',
+    tagline: '실버 메탈릭 · 데일리 스타터 컴팩트 세단', stats: { topSpeed: 52, accel: 50, grip: 58, boost: 48 }, accent: 0x111318, decal: null,
+    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
   {
     id: 'f1_sf23', cat: 'f1', cls: 'S', modelKey: 'f1_sf23', name: 'SCUDERIA FERRARI SF23 (#55)', brand: 'SCUDERIA FERRARI', model: 'SF23 #55', price: 2000000, tier: 3, bodyKit: 'stock',

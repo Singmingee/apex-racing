@@ -4157,7 +4157,7 @@ body[data-mode="f1"] .countdown-big { top: 38%; }
 @media (max-width: 760px) { .dealer-tabs .dtab { padding: 5px 9px !important; font-size: 12px !important; } .dealer-tabs { max-width: calc(100vw - 150px); overflow-x: auto; } }
 
 /* ============================================================================
-   v15 — VELOCITY ZERO : unified motorsport typography · custom SVG icons ·
+   v15 — SPRINT : unified motorsport typography · custom SVG icons ·
    themeable showroom polish · infection tint vignette · performance-trimmed glass
    ============================================================================ */
 :root {
@@ -5056,3 +5056,621 @@ body.tc-live #pause, body.tc-live #results { display: none !important; }
   #shop .sh-stats li div { gap: 2px; }
   #shop .dealer-arrow.prev { left: calc(272px + env(safe-area-inset-left)) !important; }
 }
+
+/* ============================================================================
+   v19 — SPRINT: LUXURY MINIMALIST TITLE · KOREAN SHARP-RECT UI · BORDERLESS
+   ARCADE HUD · ZERO PILLS · ZERO MID-WORD BREAKS · ZERO OVERLAPS
+   ============================================================================ */
+:root { --v19-amber: #ffb21f; --v19-amber2: #ffd76a; --v19-line: rgba(255,255,255,.14); --v19-glass: rgba(7,10,16,.68); }
+
+/* ---------- global typography: car names never split mid-word ---------- */
+.hp-name, .sh-name, .dlc-name, .gr-name, .gr-card b, .prr-name, .prc-name, .pr-name, .res-name, .sh-brand span, .sh-title, .sk-name, .stt-txt b, .mc-title, .pr-car-name, .pres-name, .st-title {
+  word-break: keep-all !important; overflow-wrap: normal !important; hyphens: none !important;
+}
+.hp-name { font-size: clamp(20px, 2.7vw, 40px) !important; letter-spacing: -0.01em; }
+.sh-name { font-size: clamp(21px, 2.5vw, 36px) !important; line-height: 1.04 !important; letter-spacing: -0.01em; }
+.dlc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sh-brand span, .hp-brand { white-space: nowrap; }
+
+/* ---------- generic sharp rectangles: kill leftover rounded pills in home/shop ---------- */
+.home-bar .hp-pill, .home-bar .ht-driver, .home-bar .online-badge, .home-bar .cur-chip, .home-bar .hubb,
+.home-bar .home-shop-cta, .home-dock .dock-btn, .home-dock .dock-mini,
+#shop .dtab, #shop .shop-jump, #shop .dealer-chip, #shop .shop-back, #shop .shop-owned, #shop .dealer-close, #shop .shop-close,
+#shop .dealer-arrow, #shop .dealer-buy, #tuning .ttab, #styleModal .sty-tab, #styleModal .sty-item, #tuning .ttab, #garageView .gtab {
+  border-radius: 2px !important;
+}
+
+/* ============================================================================
+   TITLE SCREEN — pure-white minimalist italic SPRINT wordmark above the car,
+   sharp frosted dark-glass angular START ▶ below it. The car hero owns the middle.
+   ============================================================================ */
+.front-title {
+  justify-content: space-between !important; align-items: center !important;
+  padding: calc(4.6vh + env(safe-area-inset-top)) 16px calc(2.8vh + env(safe-area-inset-bottom)) !important;
+  background:
+    radial-gradient(ellipse at 50% 56%, rgba(2,4,10,0.0) 0%, rgba(2,4,10,0.10) 46%, rgba(1,2,6,0.82) 100%),
+    linear-gradient(180deg, rgba(1,3,8,0.66) 0%, rgba(1,3,8,0) 26%, rgba(1,3,8,0) 60%, rgba(1,3,8,0.80) 100%) !important;
+}
+.ft-wordmark { width: 100%; height: clamp(62px, 20vh, 190px); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.ft-svg { height: 100%; width: auto; max-width: min(78vw, 880px); overflow: visible; filter: drop-shadow(0 16px 40px rgba(0,0,0,0.72)); }
+.ft-svg-text {
+  font-family: 'Chakra Petch', 'Barlow Condensed', var(--font-d), sans-serif; font-style: italic; font-weight: 900;
+  font-size: 196px; letter-spacing: 10px;
+  transform-box: fill-box; transform-origin: center; transform: skewX(-8deg);
+}
+.ft-bottom { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ft-start {
+  pointer-events: auto; position: relative; display: inline-flex; align-items: center; gap: 16px; height: clamp(48px, 8.4vh, 66px); padding: 0 clamp(34px, 5vw, 54px);
+  border: 0; cursor: pointer; color: #fff; border-radius: 0 !important;
+  background: linear-gradient(180deg, rgba(28,33,44,0.86) 0%, rgba(9,11,17,0.90) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
+  clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  box-shadow: 0 22px 48px rgba(0,0,0,0.62), inset 0 1px 0 rgba(255,255,255,0.42), inset 0 -1px 0 rgba(255,255,255,0.12);
+  transition: transform .14s ease, filter .18s ease;
+}
+.ft-start::before { content: ''; position: absolute; inset: 0; pointer-events: none; border: 1px solid rgba(255,255,255,0.46); clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+.ft-start:hover { background: linear-gradient(180deg, #ffffff 0%, #e3e8f1 100%); color: #07090d; transform: translateY(-2px); }
+.ft-start:hover .fts-label, .ft-start:hover .fts-arrow { color: #07090d; text-shadow: none; }
+.ft-start:active { transform: scale(0.975); }
+.fts-label { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 900; font-size: clamp(21px, 2.5vw, 30px); letter-spacing: 0.26em; text-indent: 0.26em; text-shadow: 0 2px 12px rgba(0,0,0,0.5); }
+.fts-arrow { font-size: 0.72em; color: var(--v19-amber); }
+.ft-hint { font-family: var(--font-d); font-weight: 700; font-size: 10.5px; letter-spacing: 0.3em; color: #c9d4e4; text-shadow: 0 2px 10px rgba(0,0,0,0.9); }
+.ft-foot { position: static !important; margin: 0; font-size: 9px; letter-spacing: 0.3em; color: #8b9cb4; }
+.ft-settings { border-radius: 2px !important; background: rgba(7,10,16,0.62) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important; }
+.ft-settings:hover { border-color: rgba(255,255,255,0.5) !important; color: #fff !important; background: rgba(22,26,36,0.85) !important; }
+@media (max-height: 480px) {
+  .front-title { padding-top: calc(10px + env(safe-area-inset-top)) !important; padding-bottom: calc(8px + env(safe-area-inset-bottom)) !important; }
+  .ft-wordmark { height: clamp(44px, 21vh, 96px); }
+  .ft-bottom { gap: 5px; }
+  .ft-start { height: 42px; padding: 0 30px; gap: 10px; }
+  .fts-label { font-size: 17px; letter-spacing: 0.22em; }
+  .ft-hint { font-size: 8px; letter-spacing: 0.24em; }
+  .ft-foot { font-size: 7px; }
+}
+
+/* ============================================================================
+   HOME — sharp flat-rectangular tiles · Korean dock · diagonal slash PLAY panel
+   ============================================================================ */
+.home-bar { top: calc(10px + env(safe-area-inset-top)) !important; left: calc(12px + env(safe-area-inset-left)) !important; right: calc(12px + env(safe-area-inset-right)) !important; gap: 6px; }
+.home-bar .shield-badge { border-radius: 2px !important; }
+.home-bar .hp-pill, .home-bar .ht-driver { background: var(--v19-glass) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.home-bar .hp-pill .hd-av { border-radius: 2px !important; }
+.home-bar .online-badge { background: rgba(7,10,16,0.52) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.home-bar .home-wordmark { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 900; font-size: 19px; letter-spacing: 0.12em; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
+.home-bar .home-wordmark span { color: var(--v19-amber); }
+.home-bar .home-wordmark b { color: #fff; }
+.home-bar .cur-chip { background: var(--v19-glass) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); height: 38px; }
+.home-bar .cur-chip .cc-ico { border-radius: 1px !important; }
+.home-bar .home-shop-cta {
+  height: 38px !important; min-width: 74px; padding: 0 18px !important; border-radius: 2px !important;
+  background: #16a34a !important; border: 1px solid rgba(255,255,255,0.24) !important; box-shadow: none !important; gap: 6px;
+}
+.home-bar .home-shop-cta span { font-family: var(--font-k); font-weight: 900; font-size: 15px; letter-spacing: 0.06em; color: #fff !important; }
+.home-bar .home-shop-cta:hover { background: #1cb757 !important; filter: none; }
+.home-bar .hubb { background: var(--v19-glass) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important; }
+.home-bar .hubb svg { stroke: #fff; }
+
+/* right-edge tall bold diagonal translucent blue-silver checkered slash PLAY panel */
+.hero-cta { gap: 6px !important; padding: 0 calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) 0 !important; }
+.hero-cta .hero-multi {
+  height: 30px !important; padding: 0 6px !important; border-radius: 0 !important; background: transparent !important; border: none !important; box-shadow: none !important;
+  font-family: var(--font-k) !important; font-weight: 800 !important; font-size: 13.5px !important; letter-spacing: 0.04em !important; color: #eaf4ff !important;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.85); display: inline-flex; align-items: center; gap: 6px;
+}
+.hero-cta .hero-multi .live-tag { font-size: 8.5px; letter-spacing: 0.16em; color: #7fe0ff; opacity: 0.95; }
+.hero-cta .hero-multi:hover { color: #fff !important; }
+#btnPlayRace.hero-play {
+  height: clamp(88px, 21vh, 132px) !important; min-width: clamp(212px, 23vw, 286px) !important; padding: 0 30px 0 46px !important;
+  clip-path: polygon(17% 0, 100% 0, 100% 100%, 0 100%) !important; border-radius: 0 !important; border: none !important;
+  background: linear-gradient(108deg, rgba(118,150,190,0.30) 0%, rgba(58,96,146,0.62) 38%, rgba(20,44,82,0.90) 100%) !important;
+  box-shadow: none !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border-left: 1px solid rgba(220,235,255,0.65) !important;
+}
+#btnPlayRace.hero-play .hp-check {
+  opacity: 0.62 !important;
+  background-image: conic-gradient(rgba(225,238,255,0.34) 90deg, transparent 90deg 180deg, rgba(225,238,255,0.34) 180deg 270deg, transparent 270deg) !important;
+  background-size: 30px 30px !important;
+  -webkit-mask-image: linear-gradient(100deg, transparent 0%, #000 38%, #000 100%) !important; mask-image: linear-gradient(100deg, transparent 0%, #000 38%, #000 100%) !important;
+}
+#btnPlayRace.hero-play::before { width: 10% !important; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(230,242,255,0.4)) !important; }
+#btnPlayRace.hero-play .hpl-ko { font-family: var(--font-k) !important; font-weight: 900 !important; font-size: clamp(28px, 3.4vw, 42px) !important; letter-spacing: -0.02em !important; color: #fff !important; text-shadow: 0 4px 20px rgba(0,0,0,0.72) !important; }
+#btnPlayRace.hero-play .hpl-en { font-family: 'Chakra Petch', var(--font-d) !important; font-style: italic; font-weight: 700; font-size: clamp(12px, 1.3vw, 15px) !important; letter-spacing: 0.54em !important; color: #cfe4ff !important; }
+#btnPlayRace.hero-play:hover { filter: brightness(1.16); }
+
+/* home bottom dock: sharp square frosted tiles pressed together · white vector icons + Korean captions */
+.home-dock, #quickRail {
+  gap: 3px !important; padding: 0 calc(10px + env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)) !important;
+  background: transparent !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.dock-btn {
+  width: 62px !important; height: 62px !important; border-radius: 1px !important; padding: 0 !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 4px !important;
+  background: rgba(7,10,16,0.66) !important; border: 1px solid rgba(255,255,255,0.11) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.dock-btn:hover, .dock-btn:active { background: rgba(26,34,48,0.84) !important; border-color: rgba(255,255,255,0.42) !important; }
+.dock-btn svg { width: 21px !important; height: 21px !important; stroke: #fff !important; fill: none !important; }
+.dock-btn .db-txt { display: flex !important; flex-direction: column; align-items: center; line-height: 1; gap: 0; }
+.dock-btn .db-txt b { font-family: var(--font-k); font-weight: 800; font-size: 10.5px !important; letter-spacing: -0.03em !important; color: #f4f8fe !important; white-space: nowrap; text-shadow: none !important; }
+.dock-btn .db-txt small { display: none !important; }
+.dock-btn .dock-badge, .dock-btn .mail-dot { border-radius: 1px !important; top: 2px !important; right: 2px !important; font-size: 8px !important; padding: 0 3px !important; }
+.dock-mini {
+  width: 40px !important; height: 62px !important; border-radius: 1px !important; padding: 0 !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 2px !important;
+  background: rgba(7,10,16,0.58) !important; border: 1px solid rgba(255,255,255,0.1) !important; color: #fff !important;
+  font-family: var(--font-k); font-weight: 800; font-size: 10px !important; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.dock-mini svg { width: 16px; height: 16px; stroke: #fff; fill: none; }
+.dock-mini .snd-lbl { font-size: 8.5px; letter-spacing: 0.04em; opacity: 0.85; }
+.dock-sep { display: none !important; }
+
+/* home plate: flat minimal editorial typography */
+.home-plate .hp-class, .home-plate .hp-cat { border-radius: 1px !important; box-shadow: none !important; background: rgba(7,10,16,0.58) !important; border: 1px solid var(--v19-line) !important; }
+.home-plate .hp-class b { background: none !important; color: var(--v19-amber) !important; text-shadow: none !important; }
+.home-plate .hp-cat { color: #dfe9f6 !important; text-shadow: none !important; }
+.home-plate .cp-arrow { border-radius: 1px !important; background: rgba(7,10,16,0.6) !important; border: 1px solid var(--v19-line) !important; }
+.home-rank { border-radius: 2px !important; }
+.home-rank .hr-tab { border-radius: 1px !important; }
+
+/* ============================================================================
+   SHOP — sharp rectangular frosted class rail · crest + name + amber RANK bar ·
+   icon stat rows with flat numeric pills · 3 square tiles · minimized car strip
+   ============================================================================ */
+#shop::before { left: 0 !important; width: min(46vw, 520px) !important; background: linear-gradient(90deg, rgba(4,6,12,0.88) 0%, rgba(4,6,12,0.66) 46%, rgba(4,6,12,0) 100%) !important; }
+#shop::after { height: 104px !important; background: linear-gradient(0deg, rgba(4,6,12,0.86) 0%, rgba(4,6,12,0.4) 52%, rgba(4,6,12,0) 100%) !important; }
+#shop .dealer-top { left: calc(12px + env(safe-area-inset-left)) !important; transform: none !important; max-width: calc(100vw - 452px) !important; top: calc(10px + env(safe-area-inset-top)) !important; }
+#shop .dealer-top .dealer-tabs { display: flex !important; gap: 3px !important; flex-wrap: nowrap !important; }
+#shop .dtab {
+  height: 32px !important; padding: 0 11px !important; font-family: var(--font-k); font-weight: 800; font-size: 12.5px !important; letter-spacing: 0.02em !important;
+  background: rgba(7,10,16,0.66) !important; border: 1px solid var(--v19-line) !important; color: #cfdcee !important; box-shadow: none !important; white-space: nowrap !important;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+#shop .dtab.on { background: #2b3342 !important; border-color: rgba(255,255,255,0.62) !important; color: #fff !important; box-shadow: inset 0 -2px 0 var(--v19-amber) !important; }
+#shop .dtab em, #shop .dtab b { font-family: 'Chakra Petch', var(--font-d); font-style: italic; }
+#shop .dealer-topr { top: calc(10px + env(safe-area-inset-top)) !important; right: calc(12px + env(safe-area-inset-right)) !important; gap: 4px !important; max-width: none !important; }
+#shop .shop-jump { height: 32px !important; padding: 0 12px !important; font-family: var(--font-k); font-weight: 800; font-size: 12.5px !important; background: rgba(7,10,16,0.66) !important; border: 1px solid var(--v19-line) !important; color: #cfdcee !important; box-shadow: none !important; }
+#shop .shop-jump.active { background: #16a34a !important; border-color: rgba(255,255,255,0.25) !important; color: #fff !important; }
+#shop .dealer-chip { height: 32px !important; background: rgba(7,10,16,0.66) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important; }
+#shop .shop-back, #shop .shop-owned, #shop .dealer-close, #shop .shop-close { height: 32px !important; background: rgba(7,10,16,0.66) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important; }
+
+/* left vertical class rail: sharp square frosted tiles (D C B A S + 전체/ALL) — active class gets subtle white-blue glow ONLY */
+.overlay.shop-full .dealer-cls, #shop .dealer-cls {
+  top: calc(92px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important;
+  padding: 0 !important; gap: 4px !important; border-radius: 0 !important; background: transparent !important; border: none !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  display: flex !important; flex-direction: column !important; flex-wrap: nowrap !important; width: 54px !important;
+}
+#shop .dealer-cls .clsf {
+  position: relative; width: 54px !important; height: 52px !important; padding: 0 !important; border-radius: 1px !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 0 !important;
+  background: rgba(7,10,16,0.66) !important; border: 1px solid rgba(255,255,255,0.11) !important; box-shadow: none !important; color: #cfdcee !important;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+#shop .dealer-cls .clsf b { font-family: var(--font-k); font-weight: 900; font-size: 17px !important; line-height: 1; color: #fff; letter-spacing: 0; }
+#shop .dealer-cls .clsf span { font-family: 'Chakra Petch', var(--font-d); font-weight: 700; font-size: 8px !important; letter-spacing: 0.08em; color: #8ea3bf; margin-top: 1px; }
+#shop .dealer-cls .clsf em { position: absolute; top: 3px; right: 4px; font-style: normal; font-family: 'Chakra Petch', var(--font-d); font-weight: 700; font-size: 8.5px !important; color: #8ea3bf; }
+#shop .dealer-cls .clsf.on { background: rgba(46,72,110,0.80) !important; border-color: rgba(190,220,255,0.9) !important; box-shadow: 0 0 0 1px rgba(150,200,255,0.55), 0 0 20px rgba(110,170,255,0.42) !important; color: #fff !important; }
+#shop .dealer-cls .clsf.on b { color: #fff; }
+#shop .dealer-cls .clsf.on span, #shop .dealer-cls .clsf.on em { color: #d6e6ff; }
+
+/* left info block */
+#shop .dealer-left { left: calc(78px + env(safe-area-inset-left)) !important; top: calc(96px + env(safe-area-inset-top)) !important; width: min(352px, 33vw) !important; }
+#shop #shopInfo .sh-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+#shop #shopInfo .sh-brand { display: flex; align-items: center; gap: 8px; font-family: var(--font-d); font-weight: 800; font-size: 14px; letter-spacing: 0.14em; color: #fff !important; text-shadow: 0 2px 10px rgba(0,0,0,0.7); }
+#shop #shopInfo .sh-brand svg, #shop #shopInfo .sh-brand .brand-badge { border-radius: 1px !important; }
+#shop #shopInfo .sh-badges { display: flex; align-items: center; gap: 6px; }
+#shop #shopInfo .sh-badges .cls-badge, #shop #shopInfo .sh-cat, #shop #shopInfo .sh-own, #shop #shopInfo .sh-tier {
+  border-radius: 1px !important; background: rgba(7,10,16,0.62) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important;
+  font-family: var(--font-k); font-weight: 800; font-size: 11px; padding: 3px 8px; color: #e8f0fb; text-shadow: none !important;
+}
+#shop #shopInfo .cls-badge { background: rgba(255,178,31,0.16) !important; border-color: rgba(255,190,70,0.55) !important; color: var(--v19-amber) !important; }
+#shop #shopInfo .cls-badge b { background: none !important; color: var(--v19-amber) !important; text-shadow: none !important; font-style: italic; }
+#shop #shopInfo .sh-name { font-family: var(--font-d); font-style: italic; font-weight: 900; color: #fff !important; text-shadow: 0 6px 26px rgba(0,0,0,0.82) !important; margin: 2px 0 4px; }
+#shop #shopInfo .sh-tag { font-family: var(--font-k); font-weight: 600; font-size: 11.5px; color: #b9c8dc !important; margin: 0 0 12px; letter-spacing: 0.01em; }
+#shop #shopInfo .sh-rankrow { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+#shop #shopInfo .sh-rankrow label { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: 12px; letter-spacing: 0.24em; color: #cfe0f4; }
+#shop #shopInfo .sh-rankrow > b { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 900; font-size: clamp(30px, 3.4vw, 42px); line-height: 0.9; color: var(--v19-amber); text-shadow: 0 0 22px rgba(255,170,40,0.4), 0 4px 16px rgba(0,0,0,0.7); }
+#shop #shopInfo .sh-rankrow .sh-max { margin-left: auto; font-family: var(--font-d); font-weight: 700; font-size: 10px; letter-spacing: 0.16em; color: #93a6c0; }
+#shop #shopInfo .sh-rankrow .sh-max b { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-size: 14px; color: #e8f1fd; margin-left: 4px; }
+#shop #shopInfo .sh-prbar { height: 4px !important; margin: 6px 0 12px !important; background: rgba(255,255,255,0.12) !important; border-radius: 0 !important; overflow: hidden; }
+#shop #shopInfo .sh-prbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8f1f 0%, #ffb21f 55%, #ffe08a 100%) !important; box-shadow: 0 0 12px rgba(255,170,40,0.65); }
+#shop #shopInfo .sh-stats { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+#shop #shopInfo .sh-stats li { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+#shop #shopInfo .sh-stats .st-ico { width: 16px; height: 16px; flex: none; stroke: #ffb21f; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(255,170,40,0.35)); }
+#shop #shopInfo .sh-stats .st-lbl { flex: 1; font-family: var(--font-k); font-weight: 800; font-size: 13.5px; color: #eef4fc; letter-spacing: 0.01em; display: flex; align-items: baseline; gap: 5px; text-shadow: 0 2px 8px rgba(0,0,0,0.75); }
+#shop #shopInfo .sh-stats .st-lbl em { font-style: normal; font-family: 'Chakra Petch', var(--font-d); font-weight: 600; font-size: 9px; letter-spacing: 0.1em; color: #8ea3bf; text-transform: uppercase; }
+#shop #shopInfo .sh-stats li > div { display: flex; align-items: center; gap: 4px; }
+#shop #shopInfo .st-pill { min-width: 52px; text-align: center; padding: 3px 7px 2px; border-radius: 1px; background: rgba(7,10,16,0.66); border: 1px solid rgba(255,255,255,0.13); font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: 15px; line-height: 1.2; color: #fff; font-variant-numeric: tabular-nums; }
+#shop #shopInfo .st-pill.up { color: var(--v19-amber2); border-color: rgba(255,190,70,0.42); background: rgba(40,28,6,0.6); }
+#shop #shopInfo .sh-up { font-style: normal; font-family: 'Chakra Petch', var(--font-d); font-weight: 800; font-size: 13px; color: #8ea3bf; }
+#shop #shopInfo .sh-cap { display: none !important; }
+#shop #shopInfo .sh-tiles { display: flex; gap: 5px; margin-top: 4px; }
+#shop #shopInfo .sh-tile {
+  width: 66px; height: 62px; padding: 0; border-radius: 1px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: rgba(7,10,16,0.66); border: 1px solid rgba(255,255,255,0.12); color: #fff;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: background .15s, border-color .15s;
+}
+#shop #shopInfo .sh-tile svg { width: 20px; height: 20px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#shop #shopInfo .sh-tile b { font-family: var(--font-k); font-weight: 800; font-size: 10.5px; letter-spacing: -0.02em; }
+#shop #shopInfo .sh-tile:hover { background: rgba(34,44,62,0.86); border-color: rgba(255,255,255,0.45); }
+
+/* minimized bottom car strip + sharp angled purchase CTA */
+#shop .dealer-strip { bottom: calc(52px + env(safe-area-inset-bottom)) !important; max-width: min(64vw, 680px) !important; gap: 3px !important; }
+#shop .dl-card { border-radius: 1px !important; padding: 3px 7px !important; min-width: 118px !important; height: 34px !important; opacity: 0.72; background: rgba(7,10,16,0.62) !important; border: 1px solid rgba(255,255,255,0.1) !important; box-shadow: none !important; }
+#shop .dl-card.on { opacity: 1; background: rgba(30,38,52,0.86) !important; border-color: var(--v19-amber) !important; box-shadow: inset 0 -2px 0 var(--v19-amber) !important; }
+#shop .dl-card .dlc-cls { border-radius: 1px !important; font-size: 8.5px !important; padding: 0 3px !important; }
+#shop .dl-card .dlc-name { font-family: var(--font-d); font-weight: 800; font-size: 10px !important; letter-spacing: 0.01em; }
+#shop .dl-card .dlc-pr { font-size: 8px !important; }
+#shop .dealer-bottom { bottom: calc(8px + env(safe-area-inset-bottom)) !important; gap: 4px !important; }
+#shop .dealer-buyrow { gap: 10px !important; }
+#shop #shopCount { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-size: 11px; color: #93a6c0; }
+#shop #shopPrice { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: 18px; color: #fff !important; text-shadow: 0 3px 14px rgba(0,0,0,0.75); }
+#shop #shopPrice em { font-size: 11px; color: var(--v19-amber); margin-left: 3px; }
+#shop .dealer-buy {
+  border-radius: 0 !important; padding: 10px 30px !important; height: 44px; border: none !important;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  background: linear-gradient(100deg, #ffb21f 0%, #ff7a1c 100%) !important; color: #150a00 !important; text-shadow: none !important;
+  font-family: var(--font-k) !important; font-weight: 900 !important; font-size: 15px !important; letter-spacing: 0.01em !important; box-shadow: none !important;
+}
+#shop .dealer-buy.equip { background: linear-gradient(100deg, #dbe8f8 0%, #a9c4e6 100%) !important; color: #07111e !important; }
+#shop .dealer-buy.equipped { background: rgba(24,52,38,0.9) !important; color: #7dffb0 !important; clip-path: none; }
+#shop .dealer-buy.poor { background: rgba(40,46,58,0.92) !important; color: #ffb3bb !important; }
+#shop .dealer-arrow { border-radius: 1px !important; background: rgba(7,10,16,0.62) !important; border: 1px solid var(--v19-line) !important; box-shadow: none !important; }
+#shop #partsShop .panel, #shop #partsShop .ps-card, #shop #partsShop .pack-card { border-radius: 2px !important; }
+
+/* ============================================================================
+   IN-RACE HUD — BORDERLESS ARCADE (IMG_1020)
+   ============================================================================ */
+#hud { --acc: #ffb21f; }
+#hud .hud-tl {
+  top: calc(12px + env(safe-area-inset-top)) !important; left: calc(18px + env(safe-area-inset-left)) !important;
+  display: flex !important; flex-direction: column; align-items: flex-start; gap: 4px !important;
+  background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+#hud .hud-pos { display: flex; align-items: baseline; gap: 7px; transform: skewX(-8deg); transform-origin: left bottom; }
+#hud .hud-pos b { font-family: 'Chakra Petch', 'Teko', var(--font-d); font-style: italic; font-weight: 900; font-size: clamp(38px, 4.6vw, 58px); line-height: 0.86; color: #fff; letter-spacing: -0.01em; text-shadow: 0 4px 20px rgba(0,0,0,0.82), 0 0 24px rgba(255,255,255,0.14); font-variant-numeric: tabular-nums; }
+#hud .hud-pos em { font-style: italic; font-family: 'Chakra Petch', var(--font-d); font-weight: 800; font-size: clamp(22px, 2.6vw, 34px); letter-spacing: 0.04em; color: var(--v19-amber); text-shadow: 0 0 18px rgba(255,170,30,0.45), 0 4px 16px rgba(0,0,0,0.82); }
+#hud .hud-modeline { display: flex; align-items: center; gap: 7px; font-family: 'Chakra Petch', var(--font-d); font-weight: 700; font-size: 10.5px; letter-spacing: 0.18em; color: #e8f0fb; text-shadow: 0 2px 10px rgba(0,0,0,0.9); transform: skewX(-8deg); transform-origin: left top; }
+#hud .hud-modeline i { width: 18px; height: 2px; background: var(--v19-amber); box-shadow: 0 0 8px rgba(255,170,30,0.7); }
+#hud .hud-modeline em { font-style: normal; color: #ffcf73; font-weight: 600; letter-spacing: 0.12em; }
+
+/* borderless corner warning: just the chevron + text, no box */
+#hud .corner-warn { padding: 0 !important; gap: 6px !important; border: none !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; margin-top: 2px; transform: skewX(-8deg); transform-origin: left top; }
+#hud .corner-warn.hairpin { background: none !important; border: none !important; box-shadow: none !important; }
+#hud .cw-ico { width: 34px; height: 26px; filter: drop-shadow(0 0 8px rgba(255,170,30,0.6)) drop-shadow(0 3px 8px rgba(0,0,0,0.8)); }
+#hud .cw-chev { stroke: var(--v19-amber); }
+#hud .corner-warn.hairpin .cw-hair { stroke: #ff5b5b; fill: #ff5b5b; filter: drop-shadow(0 0 8px rgba(255,80,80,0.65)); }
+#hud .cw-txt b { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: 12px; letter-spacing: 0.08em; color: #ffd166; text-shadow: 0 2px 10px rgba(0,0,0,0.9); }
+#hud .cw-txt em { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 700; font-size: 11px; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,0.9); }
+#hud .rule-chip { border-radius: 1px !important; }
+
+/* top-centre: giant italic digital km/h sitting right on top of the curved amber nitro arc */
+#hud .hud-tc {
+  top: calc(8px + env(safe-area-inset-top)) !important; left: 50% !important; transform: translateX(-50%) !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; gap: 0 !important;
+  background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important; width: min(340px, 36vw) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+#hud .hud-speedo { display: flex; align-items: baseline; gap: 6px; transform: skewX(-9deg); transform-origin: center bottom; margin-bottom: -4px; }
+#hud .hs-num { font-family: 'Teko', 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 700; font-size: clamp(46px, 6.6vw, 80px); line-height: 0.84; color: #fff; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; text-shadow: 0 4px 22px rgba(0,0,0,0.8), 0 0 28px rgba(255,255,255,0.16); }
+#hud .hs-unit { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: clamp(13px, 1.5vw, 18px); letter-spacing: 0.08em; color: var(--v19-amber); text-shadow: 0 0 14px rgba(255,170,30,0.4), 0 2px 10px rgba(0,0,0,0.85); }
+#hud .nitro-bar {
+  width: 100% !important; margin: 0 !important; padding: 0 !important; gap: 0 !important; display: flex !important; flex-direction: column !important; align-items: center !important;
+  background: none !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+#hud .nitro-bar .nb-track {
+  position: relative !important; width: 300px !important; max-width: 100%; height: 26px !important; flex: none !important;
+  background: rgba(255,255,255,0.18) !important; transform: none !important; overflow: hidden !important; border-radius: 0 !important;
+  clip-path: path('M0 26 Q 150 -10 300 26 L 300 16 Q 150 -20 0 16 Z');
+  filter: drop-shadow(0 2px 10px rgba(0,0,0,0.55));
+}
+#hud .nitro-bar .nb-track #gaugeFill, body[data-gauge] #hud .nitro-bar .nb-track #gaugeFill {
+  width: 100% !important; height: 100% !important; background: linear-gradient(90deg, #ff8f1f 0%, #ffb21f 55%, #ffd76a 100%) !important;
+  box-shadow: none !important; transition: transform 0.08s linear;
+}
+#hud .nitro-bar.gold .nb-track #gaugeFill, body[data-gauge] #hud .nitro-bar.gold .nb-track #gaugeFill { background: linear-gradient(90deg, #ffb21f 0%, #ffe07a 55%, #fff6cf 100%) !important; box-shadow: none !important; }
+#hud .nitro-bar.active .nb-track #gaugeFill, body[data-gauge] #hud .nitro-bar.active .nb-track #gaugeFill {
+  background: linear-gradient(90deg, #2ad8ff 0%, #7c6cff 52%, #d46bff 100%) !important; box-shadow: none !important;
+  animation: nitroPulse 0.2s infinite alternate;
+}
+#hud .nitro-bar .nb-meta { display: flex; align-items: center; gap: 8px; margin-top: 1px; }
+#hud .nb-label { min-width: 0 !important; font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: 9.5px !important; letter-spacing: 0.22em; color: var(--v19-amber) !important; text-shadow: 0 2px 8px rgba(0,0,0,0.9); }
+#hud .nitro-bar.active .nb-label { color: #9fe6ff !important; }
+#hud .nb-pct { min-width: 0 !important; font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 700; font-size: 10px !important; color: #fff !important; text-shadow: 0 2px 8px rgba(0,0,0,0.9); }
+#hud .progress { width: 100% !important; height: 2px !important; margin-top: 3px; background: rgba(255,255,255,0.22) !important; box-shadow: none !important; border-radius: 0 !important; }
+#hud .progress-glow { background: linear-gradient(90deg, rgba(255,178,31,0.3), #ffb21f) !important; box-shadow: 0 0 8px rgba(255,170,40,0.55) !important; }
+#hud .prog-dot { width: 6px; height: 6px; margin-left: -3px; margin-top: -2px; background: #fff; box-shadow: 0 0 8px rgba(255,200,90,0.9) !important; }
+
+/* top-right: borderless bold 1/1 LAP (or XX%) + crisp timer, button row below */
+#hud .hud-tr {
+  top: calc(12px + env(safe-area-inset-top)) !important; right: calc(18px + env(safe-area-inset-right)) !important;
+  display: flex !important; flex-direction: column !important; align-items: flex-end !important; gap: 2px !important;
+  background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important;
+}
+#hud .hud-lapline { display: flex; align-items: baseline; gap: 8px; transform: skewX(-8deg); transform-origin: right bottom; }
+#hud .hud-lapline b { font-family: 'Chakra Petch', 'Teko', var(--font-d); font-style: italic; font-weight: 900; font-size: clamp(34px, 4.2vw, 52px); line-height: 0.88; color: #fff; text-shadow: 0 4px 20px rgba(0,0,0,0.82); font-variant-numeric: tabular-nums; }
+#hud .hud-lapline em { font-style: italic; font-family: 'Chakra Petch', var(--font-d); font-weight: 800; font-size: clamp(18px, 2.1vw, 28px); letter-spacing: 0.06em; color: var(--v19-amber); text-shadow: 0 0 16px rgba(255,170,30,0.42), 0 3px 14px rgba(0,0,0,0.85); }
+#hud .hud-lapline .hud-timer { margin-left: 6px; font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 700; font-size: clamp(17px, 1.9vw, 24px); letter-spacing: 0.02em; color: #fff; text-shadow: 0 3px 14px rgba(0,0,0,0.85); font-variant-numeric: tabular-nums; }
+#hud .sub-times { display: flex; gap: 12px; font-family: 'Chakra Petch', var(--font-d); font-weight: 700; font-size: 9px; letter-spacing: 0.14em; color: #a7b8cf; text-shadow: 0 2px 8px rgba(0,0,0,0.9); }
+#hud .sub-times b { font-style: italic; font-weight: 800; font-size: 11px; color: #fff; margin-left: 4px; }
+#hud .hud-btns { display: flex !important; align-items: center; gap: 4px !important; margin-top: 6px; }
+#hud .hbtn {
+  min-width: 34px !important; height: 32px !important; padding: 0 8px !important; border-radius: 1px !important; font-family: var(--font-k); font-weight: 800; font-size: 10.5px !important; letter-spacing: 0.02em !important;
+  background: rgba(7,10,16,0.58) !important; border: 1px solid rgba(255,255,255,0.14) !important; color: #e8f0fb !important; box-shadow: none !important;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+#hud .hbtn.cam-btn { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px !important; }
+#hud .cam-ic { width: 16px; height: 16px; stroke: #fff; fill: none; stroke-width: 1.8; }
+#hud .cam-lbl { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; }
+#hud .cam-pips { display: inline-flex; gap: 2px; }
+#hud .cam-pips i { width: 4px; height: 10px; background: rgba(255,255,255,0.25); transform: skewX(-16deg); }
+#hud .cam-pips i.on { background: var(--v19-amber); }
+#hud .hbtn-ctrl { border-color: rgba(255,255,255,0.14) !important; color: #e8f0fb !important; }
+
+/* right-edge amber EVENT FEED with crisp yellow underline */
+#hud .hud-feed {
+  position: absolute; right: calc(16px + env(safe-area-inset-right)); top: 44%; transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 7px; pointer-events: none; max-width: 42vw;
+}
+#hud .hf-item {
+  position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
+  opacity: 0; transform: translateX(18px); transition: opacity .22s ease, transform .22s cubic-bezier(.2,.9,.3,1.2);
+}
+#hud .hf-item.on { opacity: 1; transform: translateX(0); }
+#hud .hf-item.out { opacity: 0; transform: translateX(14px); }
+#hud .hf-item.bump { animation: hfBump .26s ease; }
+@keyframes hfBump { 0% { transform: scale(1.14) translateX(-4px); } 100% { transform: scale(1) translateX(0); } }
+#hud .hf-item .hf-txt { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: clamp(12px, 1.25vw, 15px); letter-spacing: 0.1em; color: #ffc341; text-align: right; text-shadow: 0 2px 10px rgba(0,0,0,0.92), 0 0 14px rgba(255,160,30,0.35); white-space: nowrap; }
+#hud .hf-item > i { display: block; width: 100%; height: 2px; background: linear-gradient(90deg, rgba(255,210,80,0) 0%, #ffd24a 40%, #ffb21f 100%); box-shadow: 0 0 10px rgba(255,190,60,0.7); }
+#hud .hf-item.k-nitro .hf-txt { color: #7fe6ff; text-shadow: 0 2px 10px rgba(0,0,0,0.92), 0 0 14px rgba(60,200,255,0.4); }
+#hud .hf-item.k-nitro > i { background: linear-gradient(90deg, rgba(120,225,255,0) 0%, #7fe6ff 40%, #2ad8ff 100%); box-shadow: 0 0 10px rgba(60,200,255,0.7); }
+#hud .hf-item.k-drift .hf-txt { color: #ffd76a; }
+#hud .hf-item.k-air .hf-txt { color: #ffffff; }
+#hud .hf-item.k-air > i { background: linear-gradient(90deg, rgba(255,255,255,0) 0%, #ffffff 40%, #bcd6ff 100%); }
+#hud .hf-item.k-hit .hf-txt { color: #ff9a3c; }
+#hud .hf-item.k-hit > i { background: linear-gradient(90deg, rgba(255,140,40,0) 0%, #ffb04a 40%, #ff7a1c 100%); }
+#hud .hf-item.k-bad .hf-txt { color: #ff5b6b; }
+#hud .hf-item.k-bad > i { background: linear-gradient(90deg, rgba(255,80,100,0) 0%, #ff5b6b 40%, #ff2d4a 100%); }
+
+/* bottom-left: transparent borderless vector minimap (NO box) */
+#hud .hud-bl { left: calc(16px + env(safe-area-inset-left)) !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; }
+#hud .minimap-wrap { padding: 0 !important; border: none !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+#hud #minimap { width: 148px !important; height: 148px !important; filter: drop-shadow(0 3px 10px rgba(0,0,0,0.75)); }
+
+/* bottom-right only: gear + drift badge + banked (bottom-centre stays WIDE OPEN) */
+#hud .hud-br { right: calc(16px + env(safe-area-inset-right)) !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+#hud .hud-gearbox { display: flex; align-items: center; gap: 7px; transform: skewX(-8deg); }
+#hud .hud-gearbox b { font-family: 'Teko', 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 700; font-size: 34px; line-height: 0.86; color: #fff; text-shadow: 0 3px 14px rgba(0,0,0,0.85); }
+#hud .hud-gearbox .rpm { position: relative; width: 88px; height: 4px; background: rgba(255,255,255,0.2); overflow: hidden; }
+#hud .hud-gearbox .rpm::after { content: ''; position: absolute; inset: 0; transform-origin: left center; transform: scaleX(calc(var(--p, 0%) / 100%)); background: linear-gradient(90deg, #fff 0%, #ffb21f 70%, #ff5a2a 100%); }
+#hud .drift-badge { min-width: 104px; padding: 0 !important; border: none !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; display: flex; flex-direction: column; align-items: flex-end; gap: 0; opacity: 0.55; }
+#hud .drift-badge.live { opacity: 1; border: none !important; box-shadow: none !important; }
+#hud .db-top { display: flex; align-items: baseline; gap: 6px; }
+#hud .db-top span { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: 11px; letter-spacing: 0.2em; color: #ffd166; text-shadow: 0 2px 10px rgba(0,0,0,0.9); }
+#hud .db-top b { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 900; font-size: 26px; color: var(--v19-amber); text-shadow: 0 0 14px rgba(255,170,30,0.5), 0 3px 12px rgba(0,0,0,0.85); }
+#hud .db-score { font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 800; font-size: 17px; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,0.9); }
+#hud .banked { font-family: 'Chakra Petch', var(--font-d); font-weight: 700; font-size: 9px; letter-spacing: 0.16em; color: #a7b8cf; text-shadow: 0 2px 8px rgba(0,0,0,0.9); }
+#hud .banked b { font-style: italic; font-size: 12px; color: #fff; }
+
+/* intro caption (drone flyover) */
+#hud .intro-cap { display: flex; align-items: baseline; justify-content: center; gap: 10px; opacity: 0; transform: translateY(-8px); transition: opacity .4s ease, transform .4s ease; }
+#hud .intro-cap.show { opacity: 1; transform: translateY(0); }
+#hud .intro-cap span { color: var(--v19-amber); font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 900; }
+#hud .intro-cap b { font-family: var(--font-d); font-style: italic; font-weight: 900; font-size: 26px; letter-spacing: 0.04em; color: #fff; text-shadow: 0 4px 18px rgba(0,0,0,0.85); }
+#hud .intro-cap em { font-style: normal; font-family: 'Chakra Petch', var(--font-d); font-weight: 700; font-size: 12px; letter-spacing: 0.3em; color: #ffd166; }
+#hud .callout { letter-spacing: 0.05em; }
+
+/* compact layouts: 844×390 / 844×280 — keep top-left, top-centre and top-right strictly separated */
+@media (max-width: 900px), (max-height: 480px) {
+  #hud .hud-pos b { font-size: 30px; }
+  #hud .hud-pos em { font-size: 18px; }
+  #hud .hud-modeline { font-size: 8px; letter-spacing: 0.12em; }
+  #hud .hud-tc { width: 216px !important; }
+  #hud .hs-num { font-size: 40px; }
+  #hud .hs-unit { font-size: 11px; }
+  #hud .nitro-bar .nb-track { width: 200px !important; height: 20px !important; clip-path: path('M0 20 Q 100 -8 200 20 L 200 12 Q 100 -16 0 12 Z'); }
+  #hud .nb-label { font-size: 8px !important; letter-spacing: 0.16em; }
+  #hud .nb-pct { font-size: 8px !important; }
+  #hud .hud-lapline b { font-size: 28px; }
+  #hud .hud-lapline em { font-size: 15px; }
+  #hud .hud-lapline .hud-timer { font-size: 14px; margin-left: 2px; }
+  #hud .sub-times { font-size: 7.5px; gap: 7px; }
+  #hud .sub-times b { font-size: 9px; }
+  #hud .hud-btns { margin-top: 3px; gap: 3px !important; }
+  #hud .hbtn { min-width: 26px !important; height: 25px !important; padding: 0 5px !important; font-size: 8.5px !important; }
+  #hud .cam-ic { width: 12px; height: 12px; }
+  #hud .cam-lbl { font-size: 8px; }
+  #hud .cam-pips i { width: 3px; height: 7px; }
+  #hud .hud-feed { right: 8px; top: 46%; gap: 4px; max-width: 35vw; }
+  #hud .hf-item .hf-txt { font-size: 10px; letter-spacing: 0.06em; }
+  #hud #minimap { width: 92px !important; height: 92px !important; }
+  #hud .hud-bl { left: 8px !important; bottom: 6px !important; }
+  #hud .hud-br { right: 8px !important; bottom: 6px !important; gap: 2px; }
+  #hud .hud-gearbox b { font-size: 22px; }
+  #hud .hud-gearbox .rpm { width: 56px; height: 3px; }
+  #hud .db-top span { font-size: 8px; }
+  #hud .db-top b { font-size: 18px; }
+  #hud .db-score { font-size: 12px; }
+  #hud .banked { font-size: 7.5px; }
+  #hud .corner-warn { margin-top: 0; }
+  #hud .cw-ico { width: 24px; height: 18px; }
+  #hud .cw-txt b { font-size: 9px; } #hud .cw-txt em { font-size: 8.5px; }
+  #hud .intro-cap b { font-size: 18px; }
+  #hud .callout { font-size: 26px !important; }
+}
+@media (max-height: 300px) {
+  #hud .hud-pos b { font-size: 24px; }
+  #hud .hud-pos em { font-size: 14px; }
+  #hud .hs-num { font-size: 30px; }
+  #hud .nitro-bar .nb-track { width: 160px !important; height: 16px !important; clip-path: path('M0 16 Q 80 -6 160 16 L 160 9 Q 80 -12 0 9 Z'); }
+  #hud .hud-lapline b { font-size: 22px; }
+  #hud .hud-lapline em { font-size: 12px; }
+  #hud .hud-lapline .hud-timer { font-size: 11px; }
+  #hud .sub-times { display: none; }
+  #hud #minimap { width: 70px !important; height: 70px !important; }
+  #hud .hud-btns { margin-top: 2px; }
+  #hud .hbtn { height: 21px !important; font-size: 7.5px !important; min-width: 22px !important; }
+  #hud .hud-feed { top: 42%; }
+  #hud .hf-item .hf-txt { font-size: 8.5px; }
+  #hud .hud-gearbox, #hud .banked { display: none; }
+  #hud .db-top span { display: none; }
+  #hud .db-top b { font-size: 14px; }
+  #hud .db-score { font-size: 10px; }
+}
+
+/* ---------- shop compact (844×390) ---------- */
+@media (max-height: 480px), (max-width: 900px) {
+  #shop .dealer-top { top: calc(5px + env(safe-area-inset-top)) !important; max-width: calc(100vw - 380px) !important; }
+  #shop .dtab { height: 26px !important; padding: 0 7px !important; font-size: 10px !important; }
+  #shop .shop-jump { height: 26px !important; padding: 0 8px !important; font-size: 10px !important; }
+  #shop .dealer-topr { top: calc(5px + env(safe-area-inset-top)) !important; gap: 3px !important; }
+  #shop .dealer-chip, #shop .shop-back, #shop .shop-owned, #shop .dealer-close, #shop .shop-close { height: 26px !important; }
+  .overlay.shop-full .dealer-cls, #shop .dealer-cls { top: calc(48px + env(safe-area-inset-top)) !important; left: calc(8px + env(safe-area-inset-left)) !important; gap: 3px !important; width: 44px !important; }
+  #shop .dealer-cls .clsf { width: 44px !important; height: 40px !important; }
+  #shop .dealer-cls .clsf b { font-size: 14px !important; }
+  #shop .dealer-cls .clsf span { font-size: 6.5px !important; }
+  #shop .dealer-cls .clsf em { font-size: 7px !important; top: 2px; right: 2px; }
+  #shop .dealer-left { left: calc(58px + env(safe-area-inset-left)) !important; top: calc(48px + env(safe-area-inset-top)) !important; width: 230px !important; }
+  #shop #shopInfo .sh-name { font-size: 18px !important; margin: 0 0 2px; }
+  #shop #shopInfo .sh-tag { display: none; }
+  #shop #shopInfo .sh-rankrow > b { font-size: 24px; }
+  #shop #shopInfo .sh-prbar { margin: 3px 0 6px !important; }
+  #shop #shopInfo .sh-stats { gap: 2px; margin-bottom: 6px; }
+  #shop #shopInfo .sh-stats li { min-height: 22px; }
+  #shop #shopInfo .sh-stats .st-lbl { font-size: 11px; }
+  #shop #shopInfo .st-pill { font-size: 11.5px; min-width: 40px; padding: 1px 4px; }
+  #shop #shopInfo .sh-tiles { gap: 4px; }
+  #shop #shopInfo .sh-tile { width: 50px; height: 40px; gap: 2px; }
+  #shop #shopInfo .sh-tile svg { width: 14px; height: 14px; }
+  #shop #shopInfo .sh-tile b { font-size: 8.5px; }
+  #shop .dealer-strip { bottom: calc(40px + env(safe-area-inset-bottom)) !important; max-width: 70vw !important; }
+  #shop .dl-card { height: 26px !important; min-width: 92px !important; padding: 2px 5px !important; }
+  #shop .dl-card .dlc-name { font-size: 8.5px !important; }
+  #shop .dealer-buy { height: 32px; padding: 6px 20px !important; font-size: 12px !important; }
+  #shop #shopPrice { font-size: 14px; }
+  .home-bar .home-wordmark { display: none; }
+  .home-dock .dock-btn { width: 48px !important; height: 44px !important; }
+  .home-dock .dock-btn svg { width: 16px; height: 16px; }
+  .home-dock .dock-btn .db-txt b { font-size: 8px !important; }
+  .home-dock .dock-mini { width: 32px !important; height: 44px !important; font-size: 8px !important; }
+  #btnPlayRace.hero-play { height: 58px !important; min-width: 156px !important; padding: 0 14px 0 24px !important; }
+  #btnPlayRace.hero-play .hpl-ko { font-size: 20px !important; }
+  #btnPlayRace.hero-play .hpl-en { font-size: 8px !important; letter-spacing: 0.36em !important; }
+  .hero-cta .hero-multi { height: 22px !important; font-size: 10.5px !important; }
+  .ft-logo { font-size: 48px; }
+}
+
+/* style modal - showroom theme picker tiles */
+#styleModal .sty-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+#styleModal .sty-theme { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; text-align: left; min-height: 58px; background: rgba(10,14,22,0.72); border: 1px solid var(--v19-line); color: #eaf2fc; cursor: pointer; }
+#styleModal .sty-theme.on { border-color: var(--v19-amber); box-shadow: inset 0 -2px 0 var(--v19-amber); }
+#styleModal .sty-theme .stt-txt { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+#styleModal .sty-theme .stt-txt b { font-family: var(--font-k); font-weight: 800; font-size: 14px; }
+#styleModal .sty-theme .stt-txt em { font-style: normal; font-size: 10.5px; color: #9fb2c9; }
+#styleModal .sty-theme .stt-tag { font-style: normal; font-family: 'Chakra Petch', var(--font-d); font-weight: 800; font-size: 10px; letter-spacing: 0.1em; color: var(--v19-amber); white-space: nowrap; }
+
+/* v19.1 layout fixes (title CTA below the car · home plate above dock · hidden dock buttons stay hidden) */
+.front-title { justify-content: flex-start !important; }
+.front-title .ft-bottom { position: absolute; left: 0; right: 0; bottom: calc(6.4vh + env(safe-area-inset-bottom)); }
+.front-title .ft-foot { position: absolute !important; left: 0; right: 0; bottom: calc(1.3vh + env(safe-area-inset-bottom)); text-align: center; }
+@media (max-height: 480px) {
+  .front-title .ft-bottom { bottom: calc(5.5vh + env(safe-area-inset-bottom)); }
+  .front-title .ft-foot { bottom: 3px; }
+  .front-title .ft-hint { display: none; }
+}
+.home-plate, #carPlate { bottom: calc(86px + env(safe-area-inset-bottom)) !important; }
+.home-dock .dock-btn.hidden, .home-dock .dock-mini.hidden, .home-dock .dock-sep { display: none !important; }
+@media (max-height: 480px), (max-width: 900px) {
+  .home-plate, #carPlate { bottom: calc(60px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* v19.2 polish: SP monogram · shop flex header · info column fit */
+.shield-badge svg .sh-txt { font-family: 'Chakra Petch', var(--font-d), sans-serif; font-style: italic; font-weight: 900; font-size: 19px; fill: #ffffff; letter-spacing: -0.5px; }
+#shop .dealer-top { left: 0 !important; right: 0 !important; max-width: none !important; transform: none !important; display: flex !important; align-items: center !important; gap: 6px !important; padding: 0 calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)) !important; pointer-events: auto !important; }
+#shop .dealer-top .dealer-topr { position: static !important; margin-left: auto !important; display: flex !important; align-items: center !important; gap: 4px !important; }
+#shop .dealer-top .dealer-tabs { display: flex !important; align-items: center; gap: 3px; flex-wrap: nowrap; min-width: 0; }
+#shop .dealer-top .shop-owned { flex: none; }
+#shop .dealer-left { width: min(392px, 36vw) !important; }
+#shop #shopInfo .sh-name { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; font-size: clamp(20px, 2.35vw, 33px) !important; max-width: 100%; }
+#shop .dealer-cls .clsf.all b { font-size: 14.5px !important; letter-spacing: -0.04em; line-height: 1.05; }
+#shop .dealer-cls .clsf b { line-height: 1.05; }
+
+/* v19.3 shop tabs: flat sharp frosted rectangles (no orange pills) */
+#shop .dealer-top .dtab { border-radius: 2px !important; height: 32px !important; padding: 0 11px !important; background: rgba(7,10,16,0.66) !important; border: 1px solid var(--v19-line) !important; color: #cfdcee !important; font-family: var(--font-k) !important; font-weight: 800 !important; font-size: 12.5px !important; letter-spacing: 0.02em !important; box-shadow: none !important; }
+#shop .dealer-top .dtab em { border-radius: 1px !important; background: rgba(255,255,255,0.1) !important; color: #dfe9f6 !important; font-size: 10px !important; padding: 0 4px !important; font-style: normal; }
+#shop .dealer-top .dtab.on { background: #2b3342 !important; border-color: rgba(255,255,255,0.62) !important; color: #fff !important; box-shadow: inset 0 -2px 0 var(--v19-amber) !important; }
+#shop .dealer-top .dtab.on em { color: var(--v19-amber) !important; background: rgba(255,178,31,0.14) !important; }
+#shop .dealer-top .dtab:hover:not(.on) { color: #fff !important; border-color: rgba(255,255,255,0.4) !important; }
+#shop .dealer-top .shop-back, #shop .dealer-top .shop-owned { border-radius: 2px !important; background: rgba(7,10,16,0.66) !important; border: 1px solid var(--v19-line) !important; color: #e8f0fb !important; box-shadow: none !important; font-family: var(--font-k); font-weight: 800; font-size: 12px; height: 32px !important; }
+
+/* v19.4 arrows live on the right edge (clear of the class rail & stat pills) */
+#shop .dealer-arrow { width: 44px !important; height: 64px !important; border-radius: 1px !important; top: 52% !important; font-size: 30px !important; }
+#shop .dealer-arrow.prev { left: auto !important; right: calc(68px + env(safe-area-inset-right)) !important; }
+#shop .dealer-arrow.next { right: calc(14px + env(safe-area-inset-right)) !important; }
+
+/* v19.5 responsive polish: HUD anchors on 844×390 · title wordmark bbox · compact 844 shop */
+#hud .hud-tl { top: calc(12px + env(safe-area-inset-top)) !important; bottom: auto !important; right: auto !important; left: calc(18px + env(safe-area-inset-left)) !important; }
+#hud .hud-tr { top: calc(12px + env(safe-area-inset-top)) !important; bottom: auto !important; left: auto !important; right: calc(18px + env(safe-area-inset-right)) !important; }
+#hud .hud-tc { top: calc(8px + env(safe-area-inset-top)) !important; bottom: auto !important; left: 50% !important; }
+#hud .hud-bl { position: absolute !important; top: auto !important; right: auto !important; left: calc(16px + env(safe-area-inset-left)) !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; }
+#hud .hud-br { top: auto !important; left: auto !important; right: calc(16px + env(safe-area-inset-right)) !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; }
+.ft-wordmark { width: fit-content !important; max-width: 72vw !important; margin: 0 auto; }
+@media (max-height: 480px), (max-width: 900px) {
+  #hud .hud-tl { top: calc(6px + env(safe-area-inset-top)) !important; left: calc(8px + env(safe-area-inset-left)) !important; }
+  #hud .hud-tr { top: calc(6px + env(safe-area-inset-top)) !important; right: calc(8px + env(safe-area-inset-right)) !important; }
+  #hud .hud-tc { top: calc(4px + env(safe-area-inset-top)) !important; }
+  #hud .hud-bl { left: calc(8px + env(safe-area-inset-left)) !important; bottom: calc(6px + env(safe-area-inset-bottom)) !important; }
+  #hud .hud-br { right: calc(8px + env(safe-area-inset-right)) !important; bottom: calc(6px + env(safe-area-inset-bottom)) !important; }
+
+  #shop .dealer-left { top: calc(44px + env(safe-area-inset-top)) !important; width: 238px !important; }
+  #shop #shopInfo .sh-head { margin-bottom: 2px !important; }
+  #shop #shopInfo .sh-brand { font-size: 11px !important; gap: 5px !important; }
+  #shop #shopInfo .sh-brand svg { width: 22px; height: 22px; }
+  #shop #shopInfo .sh-badges { gap: 3px !important; }
+  #shop #shopInfo .sh-badges .cls-badge, #shop #shopInfo .sh-cat, #shop #shopInfo .sh-own { font-size: 9px !important; padding: 1px 5px !important; }
+  #shop #shopInfo .sh-name { font-size: 17px !important; margin: 0 0 1px !important; }
+  #shop #shopInfo .sh-rankrow { margin-top: 0 !important; }
+  #shop #shopInfo .sh-rankrow label { font-size: 10px !important; }
+  #shop #shopInfo .sh-rankrow > b { font-size: 22px !important; }
+  #shop #shopInfo .sh-rankrow .sh-max { font-size: 8px !important; }
+  #shop #shopInfo .sh-rankrow .sh-max b { font-size: 11px !important; }
+  #shop #shopInfo .sh-prbar { margin: 3px 0 5px !important; }
+  #shop #shopInfo .sh-stats { gap: 1px !important; margin-bottom: 5px !important; }
+  #shop #shopInfo .sh-stats li { min-height: 20px !important; gap: 6px !important; }
+  #shop #shopInfo .sh-stats .st-ico { width: 13px; height: 13px; }
+  #shop #shopInfo .sh-stats .st-lbl { font-size: 10.5px !important; }
+  #shop #shopInfo .sh-stats .st-lbl em { font-size: 7.5px !important; }
+  #shop #shopInfo .st-pill { font-size: 11px !important; min-width: 38px !important; padding: 1px 4px !important; }
+  #shop #shopInfo .sh-tiles { gap: 4px !important; }
+  #shop #shopInfo .sh-tile { width: 48px !important; height: 38px !important; gap: 1px !important; }
+  #shop #shopInfo .sh-tile svg { width: 13px; height: 13px; }
+  #shop #shopInfo .sh-tile b { font-size: 8px; }
+  #shop .dealer-strip { bottom: calc(42px + env(safe-area-inset-bottom)) !important; }
+  #shop .dl-card { height: 25px !important; }
+  #shop .dealer-bottom { bottom: calc(4px + env(safe-area-inset-bottom)) !important; gap: 0 !important; }
+  #shop .dealer-count { display: none !important; }
+  #shop .dealer-buyrow { gap: 8px !important; }
+  #shop .dealer-buy { height: 28px !important; padding: 4px 18px !important; font-size: 11.5px !important; }
+}
+
+/* v19.6 — m844 shop: last 12 px of breathing room so #shopInfo clears the car strip */
+@media (max-height: 480px), (max-width: 900px) {
+  #shop .dealer-left { top: calc(41px + env(safe-area-inset-top)) !important; }
+  #shop #shopInfo .sh-name { font-size: 16px !important; }
+  #shop #shopInfo .sh-stats li { min-height: 19px !important; }
+  #shop #shopInfo .sh-tile { height: 34px !important; }
+  #shop .dealer-strip { bottom: calc(38px + env(safe-area-inset-bottom)) !important; }
+  #shop .dl-card { height: 24px !important; }
+}
+
+/* v19.7 — desktop shop strip lifts clear of the purchase bar */
+#shop .dealer-strip { bottom: calc(70px + env(safe-area-inset-bottom)) !important; }
+#shop .dealer-bottom { bottom: calc(6px + env(safe-area-inset-bottom)) !important; }
+@media (max-height: 480px), (max-width: 900px) {
+  #shop .dealer-strip { bottom: calc(38px + env(safe-area-inset-bottom)) !important; }
+  #shop .dealer-bottom { bottom: calc(4px + env(safe-area-inset-bottom)) !important; }
+}
+#shop .dealer-strip { bottom: calc(82px + env(safe-area-inset-bottom)) !important; }
+@media (max-height: 480px), (max-width: 900px) { #shop .dealer-strip { bottom: calc(38px + env(safe-area-inset-bottom)) !important; } }
