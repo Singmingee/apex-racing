@@ -1,7 +1,8 @@
 // APEX RACING — v8 mailbox for every driver: /racing/mail/{uid}/{mailId}
 // Mail shape: { id, title, body, cr, gem, from, at, claimed }
-import * as garage from './garage.js?v=14';
-import * as cloud from './cloud.js?v=14';
+import * as garage from './garage.js?v=15';
+import * as cloud from './cloud.js?v=15';
+import { redeemCoupon, applyRewards, sanitizeRewards } from './coupons.js?v=15';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;
@@ -33,6 +34,27 @@ export function initMail(h) {
   const modal = document.getElementById('mailModal');
   if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closeMailModal(); });
   const all = document.getElementById('mailClaimAll'); if (all) all.addEventListener('click', () => claimAll());
+  const cpBtn = document.getElementById('couponRedeem');
+  const cpIn = document.getElementById('couponInput');
+  const doRedeem = async () => {
+    const code = cpIn ? cpIn.value : '';
+    const msgEl = document.getElementById('couponMsg');
+    if (msgEl) { msgEl.textContent = '쿠폰 확인 중…'; msgEl.className = 'coupon-msg'; }
+    const res = await redeemCoupon(code);
+    if (res.ok) {
+      if (cpIn) cpIn.value = '';
+      if (msgEl) { msgEl.textContent = `🎁 쿠폰 사용 완료! ${res.label || ''}`; msgEl.className = 'coupon-msg ok'; }
+      hooks.onToast && hooks.onToast(`<b>🎁 쿠폰 사용 완료!</b> ${esc(res.label || '')}`);
+      hooks.onClaim && hooks.onClaim({ title: '쿠폰', rewards: res.rewards, parts: res.parts, carId: res.rewards ? res.rewards.carId : null });
+      hooks.onReward && hooks.onReward({ newCars: res.car && res.carNew ? [res.car] : [], rewards: res.rewards, source: 'coupon' });
+      renderMailList();
+    } else {
+      if (msgEl) { msgEl.textContent = res.msg || '쿠폰을 사용할 수 없어요.'; msgEl.className = 'coupon-msg err'; }
+      hooks.onToast && hooks.onToast(`<b>쿠폰 오류</b> ${esc(res.msg || '')}`);
+    }
+  };
+  if (cpBtn) cpBtn.addEventListener('click', doRedeem);
+  if (cpIn) cpIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doRedeem(); } });
   const list = document.getElementById('mailList');
   if (list) list.addEventListener('click', (e) => {
     const b = e.target.closest('[data-claim]');
@@ -70,7 +92,7 @@ function applyRaw(data) {
   if (data && typeof data === 'object') {
     for (const [k, v] of Object.entries(data)) {
       if (!v || typeof v !== 'object') continue;
-      out.push({ id: v.id || k, key: k, title: v.title || '우편', body: v.body || '', cr: Math.max(0, Math.round(Number(v.cr) || 0)), gem: Math.max(0, Math.round(Number(v.gem) || 0)), from: v.from || '운영자', at: Number(v.at) || 0, claimed: !!v.claimed });
+      out.push({ id: v.id || k, key: k, title: v.title || '우편', body: v.body || '', cr: Math.max(0, Math.round(Number(v.cr) || 0)), gem: Math.max(0, Math.round(Number(v.gem) || 0)), parts: sanitizeRewards({ parts: v.parts }).parts, carId: v.carId && garage.getCarDef(v.carId) ? v.carId : null, cosmeticId: sanitizeRewards({ cosmeticId: v.cosmeticId }).cosmeticId, from: v.from || '운영자', at: Number(v.at) || 0, claimed: !!v.claimed });
     }
   }
   out.sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -117,7 +139,16 @@ function renderMailList() {
     list.innerHTML = '<p class="mail-empty">받은 우편이 없어요.</p>';
   } else {
     list.innerHTML = mail.map((m) => {
-      const reward = [m.cr ? `<span class="ml-rw cr">+${garage.formatCR(m.cr)} CR</span>` : '', m.gem ? `<span class="ml-rw gem">+${m.gem} GEM</span>` : ''].join('');
+      const rws = [];
+      if (m.cr) rws.push(`<span class="ml-rw cr">+${garage.formatCR(m.cr)} CR</span>`);
+      if (m.gem) rws.push(`<span class="ml-rw gem">+${m.gem} GEM</span>`);
+      for (const [id, n] of Object.entries(m.parts || {})) rws.push(`<span class="ml-rw part">${garage.PART_INFO[id].icon} ${garage.PART_INFO[id].name} ×${n}</span>`);
+      if (m.carId) { const d = garage.getCarDef(m.carId); rws.push(`<span class="ml-rw car">🚗 ${esc(d ? d.name : m.carId)}</span>`); }
+      if (m.cosmeticId) {
+        let cd = null; for (const sl of Object.keys(garage.COSMETICS)) { const x = garage.COSMETICS[sl].defs[m.cosmeticId]; if (x) { cd = x; break; } }
+        rws.push(`<span class="ml-rw style">🎨 ${esc(cd ? cd.name : m.cosmeticId)}</span>`);
+      }
+      const reward = rws.join('');
       return `<div class="mail-card ${m.claimed ? 'claimed' : 'unclaimed'}">
         <div class="ml-head"><b>${esc(m.title)}</b><em>${fmtTime(m.at)}</em></div>
         ${m.body ? `<p class="ml-body">${esc(m.body)}</p>` : ''}
@@ -148,45 +179,43 @@ export function closeMailModal() {
 
 async function claimOne(m) {
   const uid = cloud.getId();
-  if (!uid || !m || m.claimed) return false;
+  if (!uid || !m || m.claimed) return { ok: false };
+  // mark claimed on the server FIRST → double-claim is impossible even on double taps
   try {
-    await req(`/mail/${enc(uid)}/${enc(m.key)}/claimed`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: true });
-  } catch (e) { return false; }
+    await req(`/mail/${enc(uid)}/${esc(m.key)}/claimed`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: true });
+  } catch (e) { return { ok: false }; }
   m.claimed = true;
-  if (m.cr || m.gem) garage.addCurrency({ cr: m.cr, gem: m.gem });
+  const res = applyRewards({ cr: m.cr, gem: m.gem, parts: m.parts, carId: m.carId, cosmeticId: m.cosmeticId }, { source: 'mail', mailId: m.id });
   if (hooks.onClaim) hooks.onClaim(m);
-  return true;
+  return { ok: true, res, newCars: res.car && res.carNew ? [res.car] : [] };
 }
 
 export async function claimMail(key) {
   const m = mail.find((x) => x.key === key || x.id === key);
   if (!m || m.claimed) return false;
-  const ok = await claimOne(m);
-  if (ok) {
-    const parts = [];
-    if (m.cr) parts.push(`+${garage.formatCR(m.cr)} CR`);
-    if (m.gem) parts.push(`+${m.gem} GEM`);
-    hooks.onToast && hooks.onToast(`<b>${esc(m.title)}</b> 보상 수령! ${parts.join(' · ') || ''}`);
+  const r = await claimOne(m);
+  if (r.ok) {
+    hooks.onToast && hooks.onToast(`<b>${esc(m.title)}</b> 보상 수령! ${r.res.label || ''}`);
+    if (r.newCars.length && hooks.onReward) hooks.onReward({ newCars: r.newCars, rewards: r.res.rewards, source: 'mail' });
   }
   renderBadge(); renderMailList();
-  return ok;
+  return r.ok;
 }
 
 export async function claimAll() {
   const list = mail.filter((m) => !m.claimed);
   if (!list.length) return 0;
-  let n = 0, cr = 0, gem = 0;
+  let n = 0; const labels = []; const newCars = [];
   for (const m of list) {
-    if (await claimOne(m)) { n++; cr += m.cr; gem += m.gem; }
+    const r = await claimOne(m);
+    if (r.ok) { n++; if (r.res.label) labels.push(r.res.label); if (r.newCars.length) newCars.push(...r.newCars); }
   }
   if (n) {
-    const parts = [];
-    if (cr) parts.push(`+${garage.formatCR(cr)} CR`);
-    if (gem) parts.push(`+${gem} GEM`);
-    hooks.onToast && hooks.onToast(`<b>우편 ${n}통</b> 보상 일괄 수령! ${parts.join(' · ')}`);
+    hooks.onToast && hooks.onToast(`<b>우편 ${n}통</b> 보상 일괄 수령! ${labels.join(' · ').slice(0, 120)}`);
+    if (newCars.length && hooks.onReward) hooks.onReward({ newCars, source: 'mail' });
   }
   renderBadge(); renderMailList();
   return n;
 }
 
-export function getMailDebug() { return { uid: watchedUid, count: mail.length, unclaimed: unclaimedCount(), mail: mail.map((m) => ({ id: m.id, title: m.title, cr: m.cr, gem: m.gem, claimed: m.claimed })) }; }
+export function getMailDebug() { return { uid: watchedUid, count: mail.length, unclaimed: unclaimedCount(), mail: mail.map((m) => ({ id: m.id, title: m.title, cr: m.cr, gem: m.gem, parts: m.parts, carId: m.carId, cosmeticId: m.cosmeticId, claimed: m.claimed })) }; }

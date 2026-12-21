@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=14';
-import { getLoadProgress, preloadModel } from './models.js?v=14';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=14';
-import { clamp, IS_IOS } from './util.js?v=14';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=15';
+import { getLoadProgress, preloadModel } from './models.js?v=15';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=15';
+import { clamp, IS_IOS } from './util.js?v=15';
 
 const FONT = '"Rajdhani", "Arial Black", "Noto Sans KR", sans-serif';
 
@@ -417,7 +417,7 @@ export function createShowroom(renderer) {
       mirrorClone.position.copy(car.group.position);
       mirrorClone.rotation.copy(car.group.rotation);
       mirrorClone.scale.copy(car.group.scale);
-      mirrorClone.visible = car.group.visible;
+      mirrorClone.visible = car.group.visible && gfxQ === 'high';
     }
     if (mirrorClone && car && carShadow) {
       const sz = car.size || [2.1, 1.2, 4.6];
@@ -641,7 +641,8 @@ export function createShowroom(renderer) {
 
   let time = 0;
   let theta = 0.62, camH = 1.45, camR = 8.6, lookY = 0.58, lookZ = 0.05, camFov = 34;
-  let sceneMode = 'home';          // 'home' = calm cinematic loop · 'inspect' = static + manual only (SHOP/GARAGE/TUNE)
+  let sceneMode = 'home';          // 'home' = calm cinematic loop · 'inspect' = static + manual only · 'reveal' = 4s purchase orbit
+  let revealT = 0;
   // manual orbit (drag / wheel / pinch)
   let dragging = false, manual = false;
   let manualTheta = 0.62, manualH = 1.45, manualR = 8.6, manualVel = 0, returnBlend = 0;
@@ -688,17 +689,27 @@ export function createShowroom(renderer) {
     applyViewOffset();
   }
 
-  // SHOP / GARAGE / TUNE enter `inspect`: steady 3/4 view, manual drag/wheel/pinch only, never auto-returns.
+  // SHOP / GARAGE / TUNE enter `inspect`; purchase reveal uses `reveal` (4s low sweeping orbit).
   function setSceneMode(mode) {
-    const next = mode === 'inspect' ? 'inspect' : 'home';
+    const next = mode === 'inspect' ? 'inspect' : mode === 'reveal' ? 'reveal' : 'home';
     if (next === sceneMode) return;
     sceneMode = next;
     dragging = false; manual = false; manualVel = 0; returnBlend = 0;
+    if (next === 'reveal') revealT = 0;
   }
 
   function update(dt) {
     time += dt;
     pumpPending(dt);
+
+    if (sceneMode === 'reveal') {
+      revealT = Math.min(1, revealT + dt / 4.0);
+      const e = revealT * revealT * (3 - 2 * revealT);
+      const tg = { theta: 0.35 + e * Math.PI * 1.18, r: baseR * carZoom * (0.74 + 0.14 * e), h: 0.72 + 0.44 * e, lookY: 0.54 + 0.04 * Math.sin(e * Math.PI), lookZ: 0.02, fov: 37 - 2.5 * e };
+      theta = tg.theta; camH = tg.h; camR = tg.r; lookY = tg.lookY; lookZ = tg.lookZ; camFov = tg.fov;
+      applyCamera(); spinAngle = Math.sin(time * 1.4) * 0.025;
+      return;
+    }
 
     if (sceneMode === 'inspect') {
       const tg = inspectTarget();
@@ -828,12 +839,21 @@ export function createShowroom(renderer) {
   // ---------------- theme API kept for compatibility (no festive theme in v12) ----------------
   function setChristmas() { /* removed in v12 — pure luxury studio only */ return 'standard'; }
 
-  function render() { renderer.render(scene, camera); }
+  let gfxQ = 'high';
+  function setQuality(q) {
+    gfxQ = q || 'high';
+    const on = gfxQ === 'high';
+    if (mirrorWrap) mirrorWrap.visible = on;
+    if (mirrorClone) mirrorClone.visible = on && !!(car && car.group.visible);
+  }
+  let active = true;
+  function setActive(on) { active = !!on; if (!active) setLoaderUI(false, 1, ''); }
+  function render() { if (!active) return; renderer.render(scene, camera); }
 
   function getState() {
     const shotInfo = shotAt(time);
     return {
-      theta: Math.round(theta * 1000) / 1000, manual, dragging, sceneMode,
+      theta: Math.round(theta * 1000) / 1000, manual, dragging, sceneMode, active,
       autoCamera: sceneMode === 'home' && !manual,
       swap: swap ? Math.round(Math.min(1, swap.t / swap.dur) * 100) / 100 : null,
       swapDir: swap ? swap.dir : 0, swapPhase: swap ? 'in' : (leaving ? 'out' : null), leaving: !!leaving,
@@ -862,5 +882,5 @@ export function createShowroom(renderer) {
   }
 
   applyCamera();
-  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, setSceneMode, dragStart, dragMove, dragEnd, dragWheel, dragPinch, getState, getCar: () => car, dispose, setChristmas, getTheme: () => 'standard', carSlot };
+  return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, setSceneMode, setQuality, setActive, getActive: () => active, dragStart, dragMove, dragEnd, dragWheel, dragPinch, getState, getCar: () => car, dispose, setChristmas, getTheme: () => 'standard', carSlot };
 }

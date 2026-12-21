@@ -193,6 +193,42 @@ export const MODEL_DB = {
     paint: ['Material.013'], accent: ['Material.007', 'Material.019'], rim: ['Material.011', 'Stainless Steel.002'], head: ['Material.040', 'Material.015'], tail: ['Material.012'],
     credit: { title: 'Ferrari SF90 Spider', author: 'mos9527 / Foundation-Resources', source: 'github.com/mos9527/Foundation-Resources', license: 'CC0 1.0' },
   },
+  // ---------------- v14 additions — lightweight classic D/C starter ladder (game-rhyflitzer, CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
+  rh_beetle: {
+    file: 'rh_beetle.glb', len: 4.08, tris: 38321, yaw: -90 * D2R, eng: 'flat6',
+    paint: ['Body'], accent: ['Trim', 'Black'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
+    credit: { title: 'VW Beetle Florida v2', author: 'Libau Media / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
+  },
+  rh_mini: {
+    file: 'rh_mini.glb', len: 3.25, tris: 9610, yaw: -90 * D2R, eng: 'v6tt',
+    paint: ['Body'], accent: [], rim: [], head: ['LampHead'], tail: ['LampTail'],
+    credit: { title: 'Mr Bean Car (Mini Classic)', author: 'Sxi.Sai / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
+  },
+  rh_duck: {
+    file: 'rh_duck.glb', len: 3.82, tris: 30747, yaw: -90 * D2R, eng: 'v6tt',
+    paint: ['Body'], accent: ['Trim', 'Black'], rim: ['Chrome', 'Steel'], head: ['LampHead'], tail: ['LampTail'],
+    credit: { title: 'Citroen 2CV', author: '3DDomino / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
+  },
+  rh_estate: {
+    file: 'rh_estate.glb', len: 4.56, tris: 28029, yaw: -90 * D2R, eng: 'tti6',
+    paint: ['Paint'], accent: ['Black', 'Chrome'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
+    credit: { title: '2009 Skoda Octavia Combi', author: 'tonielpro520 / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
+  },
+  rh_tourer: {
+    file: 'rh_tourer.glb', len: 4.58, tris: 22012, yaw: -90 * D2R, eng: 'v12',
+    paint: ['Paint'], accent: ['Trim', 'Black'], rim: ['Rims'], head: ['LampHead'], tail: ['LampTail'],
+    credit: { title: 'Aston Martin DB5', author: 'AngryBearr / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
+  },
+  rh_pony: {
+    file: 'rh_pony.glb', len: 4.65, tris: 26937, yaw: -90 * D2R, eng: 'v8cross',
+    paint: ['Paint'], accent: ['Black', 'Chrome'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
+    credit: { title: '1965 Ford Mustang Convertible', author: 'kristian123 / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY 4.0' },
+  },
+  rh_coupe: {
+    file: 'rh_coupe.glb', len: 4.38, tris: 26079, yaw: -90 * D2R, eng: 'tti6',
+    paint: ['Paint'], accent: ['Trim', 'Black'], rim: ['Chrome'], head: ['LampHead'], tail: ['LampTail'],
+    credit: { title: '2012 BMW 1M Coupe', author: 'OUTPISTON / freaxnx01 (game-rhyflitzer)', source: 'github.com/freaxnx01/game-rhyflitzer', license: 'CC BY-NC-SA 4.0' },
+  },
 };
 
 // merge capability defaults: performance tuning is always available; exterior only when the model supports it cleanly

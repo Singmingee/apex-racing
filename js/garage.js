@@ -1,16 +1,40 @@
 // APEX RACING — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 24 cars (DRIFT / STREET / F1 × 8), performance tuning and cosmetics.
-import { clamp } from './util.js?v=14';
-import { MODEL_DB } from './modeldb.js?v=14';
+import { clamp } from './util.js?v=15';
+import { MODEL_DB } from './modeldb.js?v=15';
 
 const SAVE_KEY = 'apex.garage.v1';
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 export const TUNE_MAX = 5;
 // cost to go from Lv.0->1, 1->2, 2->3, 3->4, 4->5
 export const TUNE_COSTS = [600, 1200, 2200, 3800, 6000];
+// v14 — every performance upgrade now also consumes matching tuning parts (tiered 1→5)
+export const TUNE_PART_NEEDS = [1, 2, 3, 4, 5];
 export const START_CR = 2500;
 export const START_GEM = 50;
+
+// v14 — tuning parts economy (CR + matching Upgrade Parts)
+export const PART_INFO = {
+  engine: { id: 'engine', name: '엔진 키트', icon: '⚙', color: '#ff8a3c' },
+  brake: { id: 'brake', name: '브레이크 키트', icon: '🛑', color: '#ff5a6e' },
+  tire: { id: 'tire', name: '타이어·서스펜션 키트', icon: '◉', color: '#35d6a4' },
+  nitro: { id: 'nitro', name: '니트로·부스트 키트', icon: '⚡', color: '#2ad8ff' },
+};
+export const PART_IDS = ['engine', 'brake', 'tire', 'nitro'];
+export const PART_PACKS = [
+  { id: 'pack_engine_cr', part: 'engine', amount: 4, price: 1400, cur: 'CR', name: '엔진 키트 ×4' },
+  { id: 'pack_brake_cr', part: 'brake', amount: 4, price: 1300, cur: 'CR', name: '브레이크 키트 ×4' },
+  { id: 'pack_tire_cr', part: 'tire', amount: 4, price: 1400, cur: 'CR', name: '타이어·서스펜션 키트 ×4' },
+  { id: 'pack_nitro_cr', part: 'nitro', amount: 4, price: 1500, cur: 'CR', name: '니트로·부스트 키트 ×4' },
+  { id: 'pack_engine_gem', part: 'engine', amount: 12, price: 30, cur: 'GEM', name: '엔진 키트 ×12' },
+  { id: 'pack_tire_gem', part: 'tire', amount: 12, price: 30, cur: 'GEM', name: '타이어·서스펜션 키트 ×12' },
+  { id: 'pack_nitro_gem', part: 'nitro', amount: 12, price: 30, cur: 'GEM', name: '니트로·부스트 키트 ×12' },
+  { id: 'pack_mixed', part: 'all', amount: 2, price: 6800, cur: 'CR', name: '올인원 튜닝 키트 (각 2개)' },
+  { id: 'pack_mixed_gem', part: 'all', amount: 5, price: 75, cur: 'GEM', name: '프로 튜닝 키트 (각 5개)' },
+];
+export function partNeed(level) { return TUNE_PART_NEEDS[Math.max(0, Math.min(TUNE_MAX - 1, level))] || 1; }
+export function packById(id) { return PART_PACKS.find((p) => p.id === id) || null; }
 
 // v10 — D → C → B → A → S class system (strict progression ceilings)
 export const CLASS_ORDER = ['D', 'C', 'B', 'A', 'S'];
@@ -168,21 +192,22 @@ export const DEFAULT_COSMETIC_OWNED = { title_rookie: 1, grad_none: 1, frame_non
 export const PASS_TIERS = 30;
 export const PASS_XP_PER_TIER = 800;
 export const PASS_PREMIUM_GEM = 300;
+// v14 — economy nerf: raw CR/GEM payouts cut ~55–65% across Tiers 1–30 (cosmetics, titles & cars stay exciting)
 const PASS_FREE = [
-  { cr: 2000 }, { gem: 2 }, { cr: 3000 }, { cosmetic: ['grad_cyan', '닉네임 그라데이션 · 네온 시안'] }, { cr: 4000 },
-  { cr: 5000 }, { gem: 5 }, { cosmetic: ['title_apex', '칭호 · 에이펙스 레이서'] }, { cr: 6000 }, { gem: 8 },
-  { cr: 8000 }, { cosmetic: ['plate_xmas', '번호판 · XMAS-25'] }, { cr: 10000 }, { gem: 12 }, { cr: 12000 },
-  { cosmetic: ['frame_cyan', '프레임 · 시안 네온'] }, { cr: 15000 }, { gem: 16 }, { cr: 18000 }, { cr: 20000 },
-  { cosmetic: ['nitro_gold', '니트로 화염 · 골드'] }, { cr: 24000 }, { gem: 20 }, { cr: 30000 }, { car: ['camaro_19', '차량 · CAMARO 2019'] },
-  { cr: 35000 }, { gem: 25 }, { cr: 45000 }, { cosmetic: ['frame_gold', '프레임 · 골드 챔피언'] }, { cr: 60000, gem: 50 },
+  { cr: 800 }, { gem: 1 }, { cr: 1100 }, { cosmetic: ['grad_cyan', '닉네임 그라데이션 · 네온 시안'] }, { cr: 1400 },
+  { cr: 1700 }, { gem: 2 }, { cosmetic: ['title_apex', '칭호 · 에이펙스 레이서'] }, { cr: 2000 }, { gem: 3 },
+  { cr: 2600 }, { cosmetic: ['plate_xmas', '번호판 · XMAS-25'] }, { cr: 3200 }, { gem: 4 }, { cr: 3800 },
+  { cosmetic: ['frame_cyan', '프레임 · 시안 네온'] }, { cr: 4600 }, { gem: 5 }, { cr: 5400 }, { cr: 6200 },
+  { cosmetic: ['nitro_gold', '니트로 화염 · 골드'] }, { cr: 7200 }, { gem: 7 }, { cr: 9000 }, { car: ['camaro_19', '차량 · CAMARO 2019'] },
+  { cr: 10000 }, { gem: 9 }, { cr: 13000 }, { cosmetic: ['frame_gold', '프레임 · 골드 챔피언'] }, { cr: 16000, gem: 15 },
 ];
 const PASS_PREM = [
-  { cr: 5000 }, { cr: 7000 }, { gem: 10 }, { cr: 9000 }, { cosmetic: ['title_xmas', '칭호 · 산타의 썰매꾼'] },
-  { cr: 12000 }, { cr: 14000 }, { gem: 15 }, { cr: 16000 }, { cosmetic: ['grad_gold', '닉네임 그라데이션 · 골드 러시'] },
-  { cr: 20000 }, { cr: 22000 }, { gem: 20 }, { cr: 26000 }, { cosmetic: ['nitro_emerald', '니트로 화염 · 에메랄드'] },
-  { cr: 30000 }, { cr: 34000 }, { gem: 25 }, { cr: 38000 }, { cosmetic: ['plate_gold', '번호판 · GOLD-99'] },
-  { cr: 42000 }, { cr: 48000 }, { gem: 30 }, { cr: 55000 }, { cosmetic: ['frame_crimson', '프레임 · 크림슨 레이서'] },
-  { cr: 65000 }, { gem: 40 }, { cr: 80000 }, { cosmetic: ['title_legend', '칭호 · 불멸의 레전드'] }, { cr: 100000, gem: 100, car: ['tr_f1_2025', '차량 · APEX F1 2025 PROTOTYPE'] },
+  { cr: 1600 }, { cr: 2200 }, { gem: 3 }, { cr: 2800 }, { cosmetic: ['title_xmas', '칭호 · 산타의 썰매꾼'] },
+  { cr: 3600 }, { cr: 4200 }, { gem: 5 }, { cr: 4800 }, { cosmetic: ['grad_gold', '닉네임 그라데이션 · 골드 러시'] },
+  { cr: 6000 }, { cr: 6600 }, { gem: 7 }, { cr: 7600 }, { cosmetic: ['nitro_emerald', '니트로 화염 · 에메랄드'] },
+  { cr: 8600 }, { cr: 9800 }, { gem: 9 }, { cr: 11000 }, { cosmetic: ['plate_gold', '번호판 · GOLD-99'] },
+  { cr: 12000 }, { cr: 14000 }, { gem: 11 }, { cr: 16000 }, { cosmetic: ['frame_crimson', '프레임 · 크림슨 레이서'] },
+  { cr: 19000 }, { gem: 14 }, { cr: 24000 }, { cosmetic: ['title_legend', '칭호 · 불멸의 레전드'] }, { cr: 30000, gem: 30, car: ['tr_f1_2025', '차량 · APEX F1 2025 PROTOTYPE'] },
 ];
 export const PASS_REWARDS = Array.from({ length: PASS_TIERS }, (_, i) => ({
   tier: i + 1, free: PASS_FREE[i] || { cr: 1000 }, premium: PASS_PREM[i] || { cr: 2000 },
@@ -386,6 +411,42 @@ export const CARS = [
     tagline: '로쏘 코르사 · V8 하이브리드 1000마력 하이퍼카', stats: { topSpeed: 102, accel: 104, grip: 101, boost: 103 }, accent: 0x16181f, decal: null,
     defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
+  // ---------------- v14 additions — rich D/C starter ladder (game-rhyflitzer, CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
+  {
+    id: 'rh_duck', cat: 'street', cls: 'D', modelKey: 'rh_duck', name: 'CITROEN 2CV', brand: 'CITROEN', model: '2CV', price: 7500, tier: 0, bodyKit: 'stock',
+    tagline: '버터스카치 옐로 · 60년대 프렌치 클래식 입문 세단', stats: { topSpeed: 48, accel: 46, grip: 55, boost: 49 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'amber', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'rh_beetle', cat: 'drift', cls: 'D', modelKey: 'rh_beetle', name: 'VOLKSWAGEN BEETLE', brand: 'VOLKSWAGEN', model: 'BEETLE CLASSIC', price: 9500, tier: 0, bodyKit: 'stock',
+    tagline: '민트 클래식 · 리어엔진 아이콘 입문 드리프트', stats: { topSpeed: 50, accel: 49, grip: 56, boost: 51 }, accent: 0xf2f4f8, decal: null,
+    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'rh_estate', cat: 'street', cls: 'D', modelKey: 'rh_estate', name: 'SKODA OCTAVIA COMBI', brand: 'SKODA', model: 'OCTAVIA COMBI', price: 9800, tier: 0, bodyKit: 'stock',
+    tagline: '스틸 그레이 · 2009 유럽 왜건 입문 스트리트', stats: { topSpeed: 52, accel: 50, grip: 57, boost: 52 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'rh_mini', cat: 'drift', cls: 'D', modelKey: 'rh_mini', name: 'MINI COOPER CLASSIC', brand: 'MINI', model: 'COOPER CLASSIC', price: 12800, tier: 1, bodyKit: 'stock',
+    tagline: '시트러스 그린 · 미니 쿠퍼 입문 드리프트', stats: { topSpeed: 54, accel: 53, grip: 61, boost: 55 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'emerald', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
+  },
+  {
+    id: 'rh_tourer', cat: 'street', cls: 'C', modelKey: 'rh_tourer', name: 'ASTON MARTIN DB5', brand: 'ASTON MARTIN', model: 'DB5', price: 49000, tier: 1, bodyKit: 'stock',
+    tagline: '브리티시 레이싱 그린 · 007 클래식 GT', stats: { topSpeed: 63, accel: 61, grip: 68, boost: 63 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'emerald', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'rh_coupe', cat: 'drift', cls: 'C', modelKey: 'rh_coupe', name: 'BMW 1M COUPE', brand: 'BMW', model: '1M COUPE', price: 58000, tier: 1, bodyKit: 'stock',
+    tagline: '발렌시아 오렌지 · 트윈터보 6기통 드리프트 쿠페', stats: { topSpeed: 65, accel: 64, grip: 70, boost: 65 }, accent: 0x14161b, decal: null,
+    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
+  {
+    id: 'rh_pony', cat: 'drift', cls: 'C', modelKey: 'rh_pony', name: 'FORD MUSTANG 1965', brand: 'FORD', model: 'MUSTANG 1965', price: 64000, tier: 1, bodyKit: 'stock',
+    tagline: '레이스 레드 · 65년식 V8 컨버터블 드리프트', stats: { topSpeed: 66, accel: 65, grip: 68, boost: 66 }, accent: 0xf2f4f8, decal: null,
+    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
+  },
 ];
 
 export const CAR_BY_ID = Object.fromEntries(CARS.map((c) => [c.id, c]));
@@ -435,7 +496,8 @@ function freshData() {
   const owned = {};
   const equipped = {};
   for (const cat of CATEGORY_ORDER) {
-    const starter = CARS.find((c) => c.cat === cat && c.price === 0);
+    // v14: street starter is the Impreza (rh_boxer); drift/f1 keep their free starter
+    const starter = CARS.find((c) => c.cat === cat && c.price === 0 && c.id === ({ street: 'rh_boxer', drift: 'rh_dmc', f1: 'rm_f1' }[cat])) || CARS.find((c) => c.cat === cat && c.price === 0);
     owned[starter.id] = defaultCarState(starter);
     equipped[cat] = starter.id;
   }
@@ -443,6 +505,10 @@ function freshData() {
     v: SAVE_VERSION,
     cr: START_CR,
     gem: START_GEM,
+    parts: { engine: 0, brake: 0, tire: 0, nitro: 0 },
+    partsSeeded: true,
+    tutorial: { completed: false, paid: false, cr: 0, skipped: false },
+    daily: { date: '', creditRuns: 0, partsRuns: 0 },
     owned,
     equipped,
     showcase: equipped.street || equipped.drift,
@@ -455,6 +521,11 @@ function freshData() {
   };
 }
 
+function todayKey() {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  catch (e) { return new Date().toISOString().slice(0, 10); }
+}
+
 function sanitize(raw) {
   const base = freshData();
   if (!raw || typeof raw !== 'object') return base;
@@ -462,6 +533,10 @@ function sanitize(raw) {
     v: SAVE_VERSION,
     cr: Number.isFinite(raw.cr) ? Math.max(0, Math.floor(raw.cr)) : base.cr,
     gem: Number.isFinite(raw.gem) ? Math.max(0, Math.floor(raw.gem)) : base.gem,
+    parts: { engine: 0, brake: 0, tire: 0, nitro: 0 },
+    partsSeeded: !!raw.partsSeeded,
+    tutorial: { completed: false, paid: false, cr: 0, skipped: false },
+    daily: { date: '', creditRuns: 0, partsRuns: 0 },
     owned: {},
     equipped: { ...base.equipped },
     showcase: base.showcase,
@@ -472,6 +547,24 @@ function sanitize(raw) {
     createdAt: raw.createdAt || base.createdAt,
     updatedAt: raw.updatedAt || Date.now(),
   };
+  // v14 tuning parts / tutorial / daily earning state
+  if (raw.parts && typeof raw.parts === 'object') {
+    for (const id of PART_IDS) out.parts[id] = Math.max(0, Math.min(9999, Math.floor(Number(raw.parts[id]) || 0)));
+  }
+  if (raw.tutorial && typeof raw.tutorial === 'object') {
+    out.tutorial.completed = !!raw.tutorial.completed;
+    out.tutorial.paid = !!raw.tutorial.paid;
+    out.tutorial.skipped = !!raw.tutorial.skipped;
+    out.tutorial.cr = Math.max(0, Math.min(10000, Math.floor(Number(raw.tutorial.cr) || 0)));
+  } else if (raw.v != null || (raw.owned && Object.keys(raw.owned).length > 3) || (raw.races || 0) > 0) {
+    // legacy v13 save: veterans should not be forced through the first-time tutorial or paid twice
+    out.tutorial.completed = true; out.tutorial.skipped = true; out.tutorial.paid = true;
+  }
+  if (raw.daily && typeof raw.daily === 'object') {
+    out.daily.date = typeof raw.daily.date === 'string' ? raw.daily.date.slice(0, 10) : '';
+    out.daily.creditRuns = Math.max(0, Math.min(99, Math.floor(Number(raw.daily.creditRuns) || 0)));
+    out.daily.partsRuns = Math.max(0, Math.min(99, Math.floor(Number(raw.daily.partsRuns) || 0)));
+  }
   // v11 battle pass progress
   if (raw.pass && typeof raw.pass === 'object') {
     out.pass.xp = Number.isFinite(Number(raw.pass.xp)) ? Math.max(0, Math.floor(Number(raw.pass.xp))) : 0;
@@ -506,11 +599,11 @@ function sanitize(raw) {
       }
     }
   }
-  // v11: tr_gt (toy-like red convertible) & merged-mesh rejects retired — any saved/equipped reference falls back to the new street starter (rh_boxer)
-  for (const dead of ['tr_gt', 'dg_macan', 'bmw_m4', 'camaro_19']) if (out.owned && out.owned[dead]) delete out.owned[dead];
+  // v11: tr_gt retired — any saved/equipped reference falls back to the new street starter (rh_boxer)
+  for (const dead of ['tr_gt']) if (out.owned && out.owned[dead]) delete out.owned[dead];
   // starters are always owned
   for (const cat of CATEGORY_ORDER) {
-    const starter = CARS.find((c) => c.cat === cat && c.price === 0);
+    const starter = CARS.find((c) => c.cat === cat && c.price === 0 && c.id === ({ street: 'rh_boxer', drift: 'rh_dmc', f1: 'rm_f1' }[cat])) || CARS.find((c) => c.cat === cat && c.price === 0);
     if (!out.owned[starter.id]) out.owned[starter.id] = defaultCarState(starter);
   }
   if (raw.owned && typeof raw.owned === 'object') {
@@ -714,8 +807,93 @@ export function previewTune(id, part) {
   const nt = { ...st.tune, [part]: lv + 1 };
   const next = computeStats(def, nt);
   next.maxPr = cur.maxPr;
-  return { cur, next, cost: TUNE_COSTS[lv], level: lv + 1 };
+  const need = partNeed(lv);
+  return { cur, next, cost: TUNE_COSTS[lv], level: lv + 1, part: partNeedInfo(part), partsNeed: need, partsOwned: data.parts[part] || 0, hasParts: (data.parts[part] || 0) >= need };
 }
+export function partNeedInfo(partId) { return PART_INFO[partId] || { id: partId, name: partId, icon: '🔧', color: '#ffd166' }; }
+export function getParts() { return { ...data.parts }; }
+export function getPartCount(partId) { return data.parts[partId] || 0; }
+export function addParts(obj = {}) {
+  const got = {};
+  for (const id of PART_IDS) {
+    const n = Math.max(0, Math.floor(Number(obj[id]) || 0));
+    if (n > 0) { data.parts[id] = Math.min(9999, (data.parts[id] || 0) + n); got[id] = n; }
+  }
+  if (Object.keys(got).length) notify();
+  return got;
+}
+export function buyPartsPack(packId) {
+  const pack = packById(packId);
+  if (!pack) return { ok: false, reason: 'unknown' };
+  if (pack.cur === 'GEM') {
+    if (data.gem < pack.price) return { ok: false, reason: 'gem', need: pack.price - data.gem };
+    data.gem -= pack.price;
+  } else {
+    if (data.cr < pack.price) return { ok: false, reason: 'cr', need: pack.price - data.cr };
+    data.cr -= pack.price;
+  }
+  const got = {};
+  if (pack.part === 'all') { for (const id of PART_IDS) { data.parts[id] += pack.amount; got[id] = pack.amount; } }
+  else if (pack.part in data.parts) { data.parts[pack.part] += pack.amount; got[pack.part] = pack.amount; }
+  notify();
+  return { ok: true, pack, got, spent: pack.price, cur: pack.cur };
+}
+
+export function getTutorial() { return { ...(data.tutorial || { completed: false, paid: false, cr: 0, skipped: false }) }; }
+export function markTutorialCompleted(skipped = false) {
+  if (!data.tutorial) data.tutorial = { completed: false, paid: false, cr: 0, skipped: false };
+  data.tutorial.completed = true;
+  if (skipped) data.tutorial.skipped = true;
+  notify();
+  return { ...data.tutorial };
+}
+export function claimTutorialReward(earnedCr, coins = 0) {
+  if (!data.tutorial) data.tutorial = { completed: false, paid: false, cr: 0, skipped: false };
+  if (data.tutorial.paid) { data.tutorial.completed = true; notify(); return { ok: true, already: true, granted: 0, capped: 0 }; }
+  const raw = Math.max(0, Math.floor(Number(earnedCr) || 0));
+  const granted = Math.min(10000, raw);
+  data.tutorial.paid = true; data.tutorial.completed = true; data.tutorial.cr = granted; data.tutorial.skipped = false;
+  data.cr += granted;
+  // small first-step tuning kit so the new driver can immediately try a part upgrade
+  data.parts.engine += 1; data.parts.tire += 1;
+  notify();
+  return { ok: true, already: false, granted, capped: Math.max(0, raw - granted), parts: { engine: 1, tire: 1 }, coins };
+}
+export function resetTutorialProgress() {
+  if (!data.tutorial) data.tutorial = { completed: false, paid: false, cr: 0, skipped: false };
+  data.tutorial.completed = false; data.tutorial.skipped = false;
+  notify();
+  return { ...data.tutorial };
+}
+
+export function dailyState() {
+  const today = todayKey();
+  if (data.daily.date !== today) { data.daily = { date: today, creditRuns: 0, partsRuns: 0 }; }
+  return { date: today, creditRuns: data.daily.creditRuns, partsRuns: data.daily.partsRuns, creditMax: 3, partsMax: 2, creditLeft: Math.max(0, 3 - data.daily.creditRuns), partsLeft: Math.max(0, 2 - data.daily.partsRuns) };
+}
+export function canRunDaily(kind) {
+  const d = dailyState();
+  if (kind === 'daily-credit') return d.creditRuns < d.creditMax;
+  if (kind === 'daily-parts') return d.partsRuns < d.partsMax;
+  return true;
+}
+export function recordDailyRun(kind) {
+  dailyState();
+  if (kind === 'daily-credit') data.daily.creditRuns += 1;
+  if (kind === 'daily-parts') data.daily.partsRuns += 1;
+  notify();
+  return dailyState();
+}
+
+export function seedPartsIfNeeded() {
+  // light starter kit for existing accounts that predate the v14 parts economy (runs exactly once)
+  if (data.partsSeeded) return;
+  const hasProgress = data.races > 0 || Object.keys(data.owned || {}).length > 3;
+  if (hasProgress) { data.parts.engine = 2; data.parts.brake = 1; data.parts.tire = 2; data.parts.nitro = 1; }
+  data.partsSeeded = true;
+  if (hasProgress) notify(); else save();
+}
+seedPartsIfNeeded();
 
 export function getCarCapabilities(id) {
   const def = CAR_BY_ID[id];
@@ -832,11 +1010,14 @@ export function upgradeTune(id, part) {
   if (!st || !(part in st.tune)) return { ok: false, reason: 'unknown' };
   if (st.tune[part] >= TUNE_MAX) return { ok: false, reason: 'max' };
   const cost = TUNE_COSTS[st.tune[part]];
-  if (data.cr < cost) return { ok: false, reason: 'cr', need: cost - data.cr };
+  const needParts = partNeed(st.tune[part]);
+  if (data.cr < cost) return { ok: false, reason: 'cr', need: cost - data.cr, partsNeed: needParts, partsOwned: data.parts[part] || 0 };
+  if ((data.parts[part] || 0) < needParts) return { ok: false, reason: 'parts', need: needParts - (data.parts[part] || 0), partId: part, partsNeed: needParts, partsOwned: data.parts[part] || 0, crNeed: 0 };
   data.cr -= cost;
+  data.parts[part] -= needParts;
   st.tune[part] += 1;
   notify();
-  return { ok: true, level: st.tune[part], spent: cost };
+  return { ok: true, level: st.tune[part], spent: cost, partsSpent: needParts, partsLeft: data.parts[part] };
 }
 
 // ---------------------------------------------------------------------------
@@ -907,9 +1088,36 @@ export function computeReward(mode, res) {
 
 export function grantReward(mode, res) {
   const reward = computeReward(mode, res);
+  const kind = res && res.earningKind;
+  const cls = (res && res.carClass) || (res && res.cls) || 'D';
+  // v14 repeatable earning modes — tighter, clearly-labelled curves
+  let crMul = 1, partMul = 1, guaranteed = null;
+  if (kind === 'quick-race') { crMul = 1.25; partMul = 1; reward.lines.push({ label: '퀵 레이스 · 파밍 보너스 +25%', cr: 0 }); }
+  else if (kind === 'daily-credit') { crMul = 2.0; partMul = 1.5; reward.lines.push({ label: '⚡ 데일리 크레딧 런 +100%', cr: 0 }); }
+  else if (kind === 'daily-parts') { crMul = 1.0; partMul = 2; guaranteed = { engine: 1, braked: 0 }; reward.lines.push({ label: '💰 부품 컵 · 파츠 드롭 강화', cr: 0 }); }
+  if (crMul !== 1) { const extra = Math.round(reward.cr * (crMul - 1)); reward.cr += extra; if (extra > 0) reward.lines.push({ label: kind === 'daily-credit' ? '데일리 크레딧 추가' : '파밍 보너스', cr: extra }); }
   data.cr += reward.cr;
   data.gem += reward.gem;
   data.races += 1;
+  // v14 — tuning parts drop scaled by placement + class (rank 1 = best drop; higher class rotates main kit)
+  const rank = Math.max(1, Number(res && res.rank) || 4);
+  const baseDrops = rank === 1 ? 3 : rank === 2 ? 2 : rank === 3 ? 1 : (Math.random() < 0.45 ? 1 : 0);
+  const totalDrops = Math.max(0, Math.round(baseDrops * partMul));
+  const classOrder = { D: 0, C: 1, B: 2, A: 3, S: 4 };
+  const tier = classOrder[cls] || 0;
+  const dropPool = tier >= 3 ? ['engine', 'nitro', 'tire', 'brake'] : ['engine', 'tire', 'brake', 'nitro'];
+  const gotParts = {};
+  for (let i = 0; i < totalDrops; i++) {
+    let id = dropPool[(tier + i) % dropPool.length];
+    if (kind === 'daily-parts') id = ['engine', 'tire', 'brake', 'nitro'][(i + tier) % 4];
+    gotParts[id] = (gotParts[id] || 0) + 1;
+  }
+  if (kind === 'daily-parts') { gotParts.engine = (gotParts.engine || 0) + 1; gotParts.tire = (gotParts.tire || 0) + 1; }
+  for (const [id, n] of Object.entries(gotParts)) data.parts[id] = Math.min(9999, (data.parts[id] || 0) + n);
+  reward.parts = gotParts;
+  const partTxt = Object.entries(gotParts).map(([id, n]) => `${PART_INFO[id].name} ×${n}`).join(' · ');
+  if (partTxt) reward.lines.push({ label: `튜닝 부품 드롭 · ${partTxt}`, parts: gotParts });
+  if (kind && (kind === 'daily-credit' || kind === 'daily-parts')) recordDailyRun(kind);
   // v11: race XP feeds the Season Battle Pass (tiers 1-30)
   const xpGain = 160 + Math.round(reward.cr / 22) + (res && res.rank === 1 ? 90 : 0) + Math.min(120, Math.floor((res && res.driftScore || 0) / 120));
   const p = addPassXp(xpGain);
@@ -917,6 +1125,27 @@ export function grantReward(mode, res) {
   reward.passTierBefore = p.prev; reward.passTierAfter = p.tier;
   notify();
   return reward;
+}
+
+// v14 — brand emblems: crisp custom motorsport monogram SVG for every marque (no third-party logo files needed)
+export const BRAND_MONOGRAMS = {
+  APEX: { bg: '#ff8a1e', fg: '#120a00', mark: 'A' }, FERRARI: { bg: '#d81f2a', fg: '#fff6e8', mark: 'F' },
+  PORSCHE: { bg: '#b88a2e', fg: '#16100a', mark: 'P' }, BMW: { bg: '#1c7ed6', fg: '#ffffff', mark: 'M' },
+  'MERCEDES-AMG': { bg: '#9aa6b8', fg: '#0a0d14', mark: 'AMG' }, 'MERCEDES-BENZ': { bg: '#9aa6b8', fg: '#0a0d14', mark: 'MB' },
+  BUGATTI: { bg: '#1a3d8f', fg: '#ffffff', mark: 'B' }, MCLAREN: { bg: '#ff7a1a', fg: '#101216', mark: 'M' },
+  SUBARU: { bg: '#1b4fa8', fg: '#ffd24a', mark: 'S' }, JAGUAR: { bg: '#145c46', fg: '#ffffff', mark: 'J' },
+  MAZDA: { bg: '#8f1f2a', fg: '#ffffff', mark: 'M' }, FORD: { bg: '#1c4fa0', fg: '#ffffff', mark: 'F' },
+  CHEVROLET: { bg: '#c8a534', fg: '#17130a', mark: 'C' }, CONCEPT: { bg: '#141a26', fg: '#2ad8ff', mark: 'C' },
+  DELOREAN: { bg: '#8e99a8', fg: '#12151c', mark: 'D' }, VOLKSWAGEN: { bg: '#2c5aa0', fg: '#ffffff', mark: 'VW' },
+  MINI: { bg: '#e8e8e8', fg: '#111318', mark: 'MINI' }, SKODA: { bg: '#2c6f4f', fg: '#ffffff', mark: 'S' },
+  CITROEN: { bg: '#b8a04a', fg: '#17130a', mark: 'C' }, 'ASTON MARTIN': { bg: '#1d5c45', fg: '#e8f2ec', mark: 'AM' },
+};
+export function brandBadgeHTML(brand, size = 22) {
+  const key = String(brand || 'APEX').toUpperCase();
+  const b = BRAND_MONOGRAMS[key] || { bg: '#1a2233', fg: '#e8f1ff', mark: key.slice(0, 2) || 'A' };
+  const txt = b.mark.length > 2 ? b.mark.slice(0, 2) : b.mark;
+  const fs = txt.length > 1 ? (txt.length === 2 ? 13 : 11) : 21;
+  return `<span class="brand-emblem" aria-hidden="true" style="--be-s:${size}px;--be-bg:${b.bg};--be-fg:${b.fg}"><svg viewBox="0 0 40 40"><path class="be-shield" d="M20 2 L35 7 V20 C35 29 28.5 35 20 38 C11.5 35 5 29 5 20 V7 Z"/><text x="20" y="24" text-anchor="middle" font-size="${fs}" font-weight="900" font-style="italic" font-family="Rajdhani, Chakra Petch, sans-serif">${txt}</text></svg></span>`;
 }
 
 // ---------------------------------------------------------------------------

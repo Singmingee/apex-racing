@@ -1,8 +1,9 @@
 // APEX RACING — v8 admin console + live config (car names / ticker) + activity log
 // Only the account whose login id is "singmingee" gets isAdmin() === true.
 // Uses ONLY the /racing/ namespace of the shared Firebase RTDB.
-import * as garage from './garage.js?v=14';
-import * as cloud from './cloud.js?v=14';
+import * as garage from './garage.js?v=15';
+import * as cloud from './cloud.js?v=15';
+import * as coupons from './coupons.js?v=15';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;
@@ -148,7 +149,19 @@ export function initAdmin(hooks = {}) {
           await handleSendMail();
         } else if (act === 'mailTargetAll') {
           const inp = document.getElementById('adminMailTo'); if (inp) inp.value = '';
+          const sel = document.getElementById('adminMailTarget'); if (sel) sel.value = '';
           toast('전체 유저에게 발송합니다.');
+        } else if (act === 'saveCoupon') {
+          await handleSaveCoupon();
+        } else if (act === 'toggleCoupon') {
+          await coupons.toggleCoupon(el.dataset.code, el.dataset.next === '1');
+          toast(`쿠폰 ${el.dataset.code} ${el.dataset.next === '1' ? '중지' : '활성화'} 완료`);
+          renderAdmin();
+        } else if (act === 'delCoupon') {
+          await coupons.deleteCoupon(el.dataset.code);
+          logActivity('couponDel', el.dataset.code);
+          toast(`쿠폰 ${el.dataset.code} 삭제 완료`);
+          renderAdmin();
         } else if (act === 'refresh') {
           renderAdmin();
         }
@@ -186,28 +199,94 @@ async function adminAdjustUserCurrency(uid, dcr, dgem) {
   if (uid === cloud.getId()) garage.setCurrency(cur.cr, cur.gem);
 }
 
+function fieldVal(id) { const el = document.getElementById(id); return el ? el.value : ''; }
+function numVal(id) { return Math.max(0, Math.floor(Number(fieldVal(id)) || 0)); }
 async function handleSendMail() {
-  const toRaw = (document.getElementById('adminMailTo').value || '').trim().replace(/^@+/, '').toLowerCase();
-  const title = (document.getElementById('adminMailTitle').value || '').trim();
-  const body = (document.getElementById('adminMailBody').value || '').trim();
-  const cr = Math.max(0, Math.floor(Number(document.getElementById('adminMailCr').value) || 0));
-  const gem = Math.max(0, Math.floor(Number(document.getElementById('adminMailGem').value) || 0));
-  if (!title && !body) { toast('우편 제목이나 내용을 입력하세요.'); return; }
+  const selVal = (fieldVal('adminMailTarget') || '').trim().replace(/^@+/, '').toLowerCase();
+  const manual = (fieldVal('adminMailTo') || '').trim().replace(/^@+/, '').toLowerCase();
+  const toRaw = manual || selVal;
+  const title = fieldVal('adminMailTitle').trim();
+  const body = fieldVal('adminMailBody').trim();
+  const cr = numVal('adminMailCr'), gem = numVal('adminMailGem');
+  const parts = {};
+  for (const id of garage.PART_IDS) { const n = numVal('adminMailPart_' + id); if (n > 0) parts[id] = n; }
+  const carId = fieldVal('adminMailCar') || null;
+  const cosmeticId = fieldVal('adminMailCosmetic') || null;
+  const hasGift = !!(cr || gem || Object.keys(parts).length || carId || cosmeticId);
+  if (!title && !body && !hasGift) { toast('우편 제목·내용 또는 선물을 하나 이상 지정하세요.'); return; }
   let targets = [];
   if (toRaw) targets = [toRaw];
   else targets = Object.keys(await req('/users') || {}).filter(Boolean);
   if (!targets.length) { toast('발송할 유저가 없습니다.'); return; }
   const mailId = `m${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  const mail = { id: mailId, title: title || '운영자 우편', body, cr, gem, from: cloud.getNick() || 'ADMIN', at: Date.now(), claimed: false };
-  for (const uid of targets) {
-    await put(`/mail/${enc(uid)}/${enc(mailId)}`, mail);
+  const mail = { id: mailId, title: title || '🎁 운영자 선물 우편', body, cr, gem, parts, carId, cosmeticId, from: cloud.getNick() || 'ADMIN', at: Date.now(), claimed: false };
+  for (const uid of targets) await put(`/mail/${enc(uid)}/${enc(mailId)}`, mail);
+  logActivity('mailSend', `${toRaw || '전체'} · ${mail.title} (+${cr} CR / +${gem} GEM / ${parts ? JSON.stringify(parts) : ''}${carId ? ' car:' + carId : ''}${cosmeticId ? ' cos:' + cosmeticId : ''})`);
+  for (const id of ['adminMailTitle', 'adminMailBody', 'adminMailCr', 'adminMailGem', 'adminMailPart_engine', 'adminMailPart_brake', 'adminMailPart_tire', 'adminMailPart_nitro']) { const el = document.getElementById(id); if (el) el.value = ''; }
+  const cs = document.getElementById('adminMailCar'); if (cs) cs.value = '';
+  const co = document.getElementById('adminMailCosmetic'); if (co) co.value = '';
+  toast(`${targets.length}명에게 우편 발송 완료!${hasGift ? ' 🎁 선물 첨부' : ''}`);
+}
+async function handleSaveCoupon() {
+  const code = coupons.normCode(fieldVal('admCpCode'));
+  if (code.length < 3) { toast('쿠폰 코드는 3자 이상 입력하세요.'); return; }
+  const parts = {};
+  for (const id of garage.PART_IDS) { const n = numVal('admCpPart_' + id); if (n > 0) parts[id] = n; }
+  const rewards = { cr: numVal('admCpCr'), gem: numVal('admCpGem'), parts, carId: fieldVal('admCpCar') || null, cosmeticId: fieldVal('admCpCos') || null };
+  if (!coupons.rewardSummary(rewards)) { toast('CR·GEM·부품·차량·꾸미기 중 하나 이상의 보상을 지정하세요.'); return; }
+  const exp = fieldVal('admCpExp');
+  const maxUses = numVal('admCpMax');
+  const oneEl = document.getElementById('admCpOne'); const onePerUser = oneEl ? !!oneEl.checked : true;
+  await coupons.saveCoupon(code, { rewards, expiresAt: exp || 0, maxUses, onePerUser });
+  logActivity('couponSave', `${code} · ${coupons.rewardSummary(rewards)} · max:${maxUses || '∞'}`);
+  toast(`쿠폰 ${code} 저장 완료!`);
+  renderAdmin();
+}
+function cosmeticOptionsHTML() {
+  let html = '<option value="">— 꾸미기/칭호 없음 —</option>';
+  for (const slot of Object.keys(garage.COSMETICS)) {
+    const c = garage.COSMETICS[slot];
+    html += `<optgroup label="${esc(c.label || slot)}">` + c.order.map((id) => { const d = c.defs[id]; return `<option value="${esc(id)}">${esc(d && d.name || id)} (${esc(c.label || slot)})</option>`; }).join('') + '</optgroup>';
   }
-  logActivity('mailSend', `${toRaw || '전체'} · ${mail.title} (+${cr} CR / +${gem} GEM)`);
-  document.getElementById('adminMailTitle').value = '';
-  document.getElementById('adminMailBody').value = '';
-  document.getElementById('adminMailCr').value = '';
-  document.getElementById('adminMailGem').value = '';
-  toast(`${targets.length}명에게 우편 발송 완료!`);
+  return html;
+}
+function carOptionsHTML() {
+  let html = '<option value="">— 차량 없음 —</option>';
+  for (const cls of ['D', 'C', 'B', 'A', 'S']) {
+    const cars = garage.CARS.filter((c) => c.cls === cls).sort((a, b) => (a.price || 0) - (b.price || 0));
+    if (!cars.length) continue;
+    html += `<optgroup label="CLASS ${cls} (${cars.length}대)">` + cars.map((c) => `<option value="${esc(c.id)}">${esc(c.brand)} ${esc(c.model)} · ${esc(c.name)} [${c.cat}]</option>`).join('') + '</optgroup>';
+  }
+  return html;
+}
+async function renderCoupons(body) {
+  const list = await coupons.listCoupons();
+  const cards = list.map((cp) => {
+    const now = Date.now();
+    const expired = cp.expiresAt && now > cp.expiresAt;
+    const full = cp.maxUses > 0 && cp.uses >= cp.maxUses;
+    const status = cp.disabled ? ['중지됨', 'off'] : expired ? ['만료됨', 'off'] : full ? ['소진됨', 'off'] : ['활성', 'on'];
+    const expTxt = cp.expiresAt ? fmtDate(cp.expiresAt) : '무기한';
+    return `<div class="adm-coupon ${cp.disabled ? 'off' : ''}">
+      <div class="acp-top"><b class="acp-code">${esc(cp.code)}</b><span class="acp-state ${status[1]}">${status[0]}</span>
+        <span class="acp-uses">사용 ${cp.uses}${cp.maxUses > 0 ? ' / ' + cp.maxUses : ' / ∞'}</span><span class="acp-exp">만료 ${expTxt}</span></div>
+      <div class="acp-rw">🎁 ${esc(coupons.rewardSummary(cp.rewards) || '보상 없음')}</div>
+      <div class="acp-ops"><button class="adm-btn" type="button" data-act="toggleCoupon" data-code="${esc(cp.code)}" data-next="${cp.disabled ? '0' : '1'}">${cp.disabled ? '다시 활성화' : '사용 중지'}</button><button class="adm-btn danger" type="button" data-act="delCoupon" data-code="${esc(cp.code)}">삭제</button></div>
+    </div>`;
+  }).join('');
+  const partIn = garage.PART_IDS.map((id) => `<label><span>${garage.PART_INFO[id].icon} ${garage.PART_INFO[id].name}</span><input class="adm-in" id="admCpPart_${id}" type="number" min="0" placeholder="0" /></label>`).join('');
+  body.innerHTML = `<div class="adm-sec-head"><b>🎫 쿠폰 코드 관리</b><span>/racing/coupons/{CODE} · 1인 1회 기본</span><button class="adm-btn" type="button" data-act="refresh">새로고침</button></div>
+    <div class="adm-form adm-coupon-form">
+      <label><span>쿠폰 코드 <em>(자동 대문자 · 영문/숫자/_/-)</em></span><input class="adm-in" id="admCpCode" maxlength="24" placeholder="예: APEX2026" /></label>
+      <div class="adm-row"><label><span>CR 보상</span><input class="adm-in" id="admCpCr" type="number" min="0" placeholder="0" /></label><label><span>GEM 보상</span><input class="adm-in" id="admCpGem" type="number" min="0" placeholder="0" /></label></div>
+      <div class="adm-row four">${partIn}</div>
+      <div class="adm-row"><label><span>🚗 차량 선물 <em>(전체 로스터)</em></span><select class="adm-in" id="admCpCar">${carOptionsHTML()}</select></label><label><span>🎨 칭호/꾸미기</span><select class="adm-in" id="admCpCos">${cosmeticOptionsHTML()}</select></label></div>
+      <div class="adm-row"><label><span>만료일 <em>(비우면 무기한)</em></span><input class="adm-in" id="admCpExp" type="date" /></label><label><span>최대 사용 횟수 <em>(0=무제한)</em></span><input class="adm-in" id="admCpMax" type="number" min="0" placeholder="0" /></label></div>
+      <label class="adm-check"><input id="admCpOne" type="checkbox" checked /> <span>1인 1회 사용 제한</span></label>
+      <button class="adm-btn ok big" type="button" data-act="saveCoupon">쿠폰 저장 / 발급</button>
+    </div>
+    <div class="adm-sec-head" style="margin-top:14px"><b>발급된 쿠폰</b><span>${list.length}개</span></div>
+    <div class="adm-coupons">${cards || '<p class="adm-empty">아직 발급된 쿠폰이 없어요.</p>'}</div>`;
 }
 
 function timeAgo(t) {
@@ -232,6 +311,7 @@ export async function renderAdmin() {
     if (adminTab === 'users') await renderUsers(body);
     else if (adminTab === 'logs') await renderLogs(body);
     else if (adminTab === 'mail') await renderMailCompose(body);
+    else if (adminTab === 'coupons') await renderCoupons(body);
     else if (adminTab === 'names') await renderCarNames(body);
     else if (adminTab === 'config') await renderConfigTab(body);
   } catch (e) {
@@ -281,13 +361,17 @@ async function renderLogs(body) {
 async function renderMailCompose(body) {
   const users = usersCache.length ? usersCache : Object.entries(await req('/users') || {}).map(([id, u]) => ({ id, ...(u || {}) }));
   const opts = users.map((u) => `<option value="${esc(u.id)}">@${esc(u.id)} · ${esc(u.nick || u.id)}</option>`).join('');
-  body.innerHTML = `<div class="adm-sec-head"><b>우편 발송</b><span>/racing/mail/{uid}</span></div>
+  const partIn = garage.PART_IDS.map((id) => `<label><span>${garage.PART_INFO[id].icon} ${garage.PART_INFO[id].name}</span><input class="adm-in" id="adminMailPart_${id}" type="number" min="0" placeholder="0" /></label>`).join('');
+  body.innerHTML = `<div class="adm-sec-head"><b>우편 발송 · 선물 첨부</b><span>/racing/mail/{uid}</span></div>
     <div class="adm-form">
-      <label><span>받는 유저 <em>(비우면 전체 발송)</em></span><input class="adm-in" id="adminMailTo" list="adminUserList" placeholder="전체 유저에게 발송" /><datalist id="adminUserList">${opts}</datalist></label>
-      <label><span>제목</span><input class="adm-in" id="adminMailTitle" maxlength="60" placeholder="예: v8 업데이트 보상" /></label>
+      <label><span>받는 대상 <em>(전체 발송 또는 특정 유저)</em></span><select class="adm-in" id="adminMailTarget"><option value="">🌍 전체 발송 (모든 유저)</option>${opts}</select></label>
+      <label><span>또는 유저 아이디 직접 입력 <em>(비우면 위 선택 사용)</em></span><input class="adm-in" id="adminMailTo" list="adminUserList" placeholder="예: seungmin304 (비우면 전체)" /><datalist id="adminUserList">${opts}</datalist></label>
+      <label><span>제목</span><input class="adm-in" id="adminMailTitle" maxlength="60" placeholder="예: 🎁 v14 감사 선물 우편" /></label>
       <label><span>내용</span><textarea class="adm-in" id="adminMailBody" rows="2" maxlength="240" placeholder="본문을 적어 주세요"></textarea></label>
-      <div class="adm-row"><label><span>CR 보상</span><input class="adm-in" id="adminMailCr" type="number" min="0" placeholder="0" /></label><label><span>GEM 보상</span><input class="adm-in" id="adminMailGem" type="number" min="0" placeholder="0" /></label></div>
-      <button class="adm-btn ok big" type="button" data-act="sendMail">우편 발송</button>
+      <div class="adm-row"><label><span>CR 선물</span><input class="adm-in" id="adminMailCr" type="number" min="0" placeholder="0" /></label><label><span>GEM 선물</span><input class="adm-in" id="adminMailGem" type="number" min="0" placeholder="0" /></label></div>
+      <div class="adm-row four">${partIn}</div>
+      <div class="adm-row"><label><span>🚗 차량 선물 <em>(전체 로스터)</em></span><select class="adm-in" id="adminMailCar">${carOptionsHTML()}</select></label><label><span>🎨 칭호/꾸미기 선물</span><select class="adm-in" id="adminMailCosmetic">${cosmeticOptionsHTML()}</select></label></div>
+      <button class="adm-btn ok big" type="button" data-act="sendMail">우편 선물 발송</button>
     </div>`;
 }
 

@@ -13,7 +13,7 @@ const CLASS_PARAMS = {
 
 const ENGINE_PARAMS = {
   drift: {
-    f0: 44, span: 230, cut0: 260, cut1: 1650, q: 2.2, vol: 0.255,
+    f0: 44, span: 230, cut0: 260, cut1: 1650, q: 2.2, vol: 0.335,
     mid0: 180, midSpan: 760, gSaw: 0.52, gSq: 0.26, gMid: 0.26, gPunch: 0.30, gSub: 0.92, subF: 0.5, drive: 2.8,
     noise: 0.22,
     turbo: { base: 780, span: 1500, vol: 0.075 },
@@ -23,7 +23,7 @@ const ENGINE_PARAMS = {
     pop: 'fat',
   },
   f1: {
-    f0: 150, span: 660, cut0: 900, cut1: 4200, q: 1.5, vol: 0.235,
+    f0: 150, span: 660, cut0: 900, cut1: 4200, q: 1.5, vol: 0.305,
     mid0: 620, midSpan: 2200, gSaw: 0.46, gSq: 0.36, gMid: 0.34, gPunch: 0.22, gSub: 0.26, subF: 0.5, drive: 1.9,
     noise: 0.12,
     turbo: { base: 0, span: 0, vol: 0 },
@@ -33,7 +33,7 @@ const ENGINE_PARAMS = {
     pop: 'sharp',
   },
   street: {
-    f0: 56, span: 310, cut0: 320, cut1: 2100, q: 1.9, vol: 0.245,
+    f0: 56, span: 310, cut0: 320, cut1: 2100, q: 1.9, vol: 0.325,
     mid0: 220, midSpan: 980, gSaw: 0.48, gSq: 0.24, gMid: 0.28, gPunch: 0.32, gSub: 0.66, subF: 0.5, drive: 2.4,
     noise: 0.18,
     turbo: { base: 680, span: 1150, vol: 0.055 },
@@ -169,10 +169,10 @@ export class RaceAudio {
 
     // master -> soft compressor -> speakers (loud but never clipped on tiny iPad speakers)
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.80;   // v12: engine/FX bus trimmed so the racing BGM sits ~+20% higher in the mix
+    this.master.gain.value = this.muted ? 0 : 0.86;   // v14: louder engine/exhaust bus + clean limiter below (BGM ducked gently)
     this.comp = ctx.createDynamicsCompressor();
-    this.comp.threshold.value = -14; this.comp.knee.value = 22; this.comp.ratio.value = 4;
-    this.comp.attack.value = 0.004; this.comp.release.value = 0.18;
+    this.comp.threshold.value = -18; this.comp.knee.value = 20; this.comp.ratio.value = 7;
+    this.comp.attack.value = 0.003; this.comp.release.value = 0.16;
     this.master.connect(this.comp); this.comp.connect(ctx.destination);
 
     // 2s white noise buffer shared by skid / wind / pops / crashes / exhaust turbulence
@@ -433,7 +433,7 @@ export class RaceAudio {
   setMuted(m) {
     this.muted = !!m;
     try { localStorage.setItem('apex.muted', this.muted ? '1' : '0'); } catch (e) {}
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.80, this.ctx.currentTime, 0.03);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.86, this.ctx.currentTime, 0.03);
   }
 
   _params(mode) {
@@ -556,6 +556,31 @@ export class RaceAudio {
     }
   }
 
+  // v14 — starting-grid revving chorus: all 8 cars rev together during 3·2·1 (staggered layers + rev flares)
+  gridRev(step = 0) {
+    const ctx = this.ctx; if (!ctx || this.muted) return;
+    try {
+      const t0 = ctx.currentTime;
+      const base = this.mode === 'f1' ? 180 : this.mode === 'street' ? 78 : 62;
+      for (let i = 0; i < 8; i++) {
+        const pan = (i % 2 ? 1 : -1) * (0.18 + (i % 4) * 0.16);
+        const o = ctx.createOscillator(); o.type = i % 3 === 0 ? 'sawtooth' : 'square';
+        const g = ctx.createGain(); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 720 + i * 95;
+        const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        const f = base * (0.86 + i * 0.045) * (step === 1 ? 1.16 : 1);
+        o.frequency.setValueAtTime(f * 0.72, t0 + i * 0.022);
+        o.frequency.exponentialRampToValueAtTime(f * 1.55, t0 + i * 0.022 + 0.16);
+        o.frequency.exponentialRampToValueAtTime(f * 0.88, t0 + i * 0.022 + 0.42);
+        g.gain.setValueAtTime(0.0001, t0 + i * 0.022);
+        g.gain.exponentialRampToValueAtTime(0.045 + (i % 3) * 0.012, t0 + i * 0.022 + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.022 + 0.46);
+        o.connect(lp); lp.connect(g);
+        if (p) { p.pan.value = pan; g.connect(p); p.connect(this.master); } else g.connect(this.master);
+        o.start(t0 + i * 0.022); o.stop(t0 + i * 0.022 + 0.49);
+      }
+    } catch (e) {}
+  }
+
   // Background / tab hidden: suspend the Web Audio context so nothing leaks out while backgrounded.
   suspend() {
     this._suspendedByBg = true;
@@ -596,8 +621,8 @@ export class RaceAudio {
       }
       this._rivalDist = r.dist;
       const att = Math.max(0, 1 - r.dist / 95);
-      const g = Math.pow(att, 1.25) * (0.42 + 0.34 * Math.min(1, r.throttle || 0) + (r.boost ? 0.26 : 0));
-      rv.out.gain.setTargetAtTime(g, t, 0.06);
+      const g = Math.pow(att, 1.15) * (0.68 + 0.42 * Math.min(1, r.throttle || 0) + (r.boost ? 0.34 : 0));
+      rv.out.gain.setTargetAtTime(Math.min(1.55, g), t, 0.06);
       const dop = Math.max(0.72, Math.min(1.35, r.doppler || 1));
       const f = 62 + (r.rpm || 0.3) * 300;
       rv.ro1.frequency.setTargetAtTime(f * dop, t, 0.05);

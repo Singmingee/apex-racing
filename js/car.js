@@ -3,7 +3,9 @@
 // LatheGeometry tyres, TubeGeometry halos/flares, CatmullRomCurve3 + MeshPhysicalMaterial
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
-import { createGLBCar, initModels, setModelEnvMap } from './models.js?v=14';
+import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel } from './models.js?v=15';
+import { MODEL_DB } from './modeldb.js?v=15';
 
 let shared = null;
 let savedRenderer = null;
@@ -2152,6 +2154,241 @@ export function buildCar(kind, opts = {}) {
     s.group.rotation.x = notch.pitch || 0;
   };
   return s;
+}
+
+// ============================================================================
+// v14 — ULTRA-LIGHTWEIGHT AI LOD PACK (performance hard gate)
+// All 7 rivals are drawn with 8 InstancedMesh draw calls total (~600 tris for the whole pack)
+// instead of 7 full GLB clones (150k+ tris & 100+ draw calls). One shared material per part.
+// ============================================================================
+function _lodBox(w, h, d, x, y, z) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; }
+function _lodMerge(arr) { const g = mergeGeometries(arr, false); for (const a of arr) a.dispose(); g.computeBoundingSphere(); return g; }
+export function buildAILodPack(kind, count, colors = [0xff8a1e], opts = {}) {
+  count = Math.max(0, count | 0);
+  const sh = getShared();
+  if (savedRenderer && !sh.envMap) buildEnvMap(savedRenderer, sh);
+  const group = new THREE.Group();
+  const night = opts.night !== false;
+  const isF1 = kind === 'f1';
+  // v14.1 — VARIED AI OPPONENT SILHOUETTES (purely visual; physics stays 100% current class/stage balanced).
+  // Each silhouette is an InstancedMesh set → still only ~8 draw calls per silhouette.
+  // iOS / low-power tier caps at 2 silhouettes, desktop gets 4 (zero VRAM spike; tiny ~80-tri geometries).
+  const maxVar = opts.variantCount != null ? Math.max(1, Math.min(4, opts.variantCount | 0)) : (typeof navigator !== 'undefined' && ((navigator.deviceMemory || 8) <= 4) ? 2 : 4);
+  const variantDefs = [0, 1, 2, 3].slice(0, isF1 ? Math.min(3, maxVar) : maxVar);
+  const V = variantDefs.length;
+  // ---- per-variant geometry definitions (origin = ground centre, forward +Z) ----
+  function defVariant(v) {
+    let body = [], glass = [], head = [], tail = [], flame = [], wheelLocal, wheelR = 0.34, width = 0.24;
+    if (isF1) {
+      // v14.8 — distinct F1 silhouettes (long-nose / high-wing / wide-body) with varied team liveries
+      const noseL = [2.2, 2.55, 2.05][v % 3], topW = [1.42, 1.32, 1.52][v % 3], rearY = [0.96, 0.86, 1.08][v % 3];
+      const podW = [1.42, 1.30, 1.55][v % 3], finH = v === 1 ? 0.34 : 0.14;
+      body = [
+        _lodBox(0.52, 0.26, noseL, 0, 0.36, 0.15 + noseL / 2), _lodBox(0.66, 0.42, 1.35, 0, 0.52, 0.35), _lodBox(0.58, 0.40, 1.55, 0, 0.52, -1.05),
+        _lodBox(podW, 0.24, 1.35, 0, 0.30, -0.55), _lodBox(topW + 0.13, 0.07, 0.46, 0, 0.18, 0.15 + noseL + 0.02), _lodBox(topW, 0.08, 0.36, 0, rearY, -1.95), _lodBox(0.12, 0.55, 0.22, 0, 0.68, -1.94),
+        _lodBox(0.10, finH, 1.25, 0, 0.78 + finH / 2, -1.15),
+      ];
+      glass = [_lodBox(0.50, 0.20, 0.62, 0, 0.66, 0.42), _lodBox(0.42, 0.14, 0.42, 0, 0.60, -0.05)];
+      head = [_lodBox(0.16, 0.10, 0.06, 0, 0.48, 0.15 + noseL + 0.03)]; tail = [_lodBox(0.22, 0.14, 0.06, 0, rearY - 0.01, -2.14)]; flame = [_lodBox(0.18, 0.18, 1.05, 0, 0.62, -2.65)];
+      wheelLocal = [[-0.82, 0.33, 1.42], [0.82, 0.33, 1.42], [-0.82, 0.34, -1.36], [0.82, 0.34, -1.36]]; wheelR = 0.33; width = 0.36;
+    } else if (v === 1) {
+      // compact hot hatch — short & tall silhouette
+      body = [
+        _lodBox(1.74, 0.48, 3.55, 0, 0.60, 0), _lodBox(1.66, 0.26, 0.95, 0, 0.85, 1.25), _lodBox(1.58, 0.58, 2.25, 0, 1.07, -0.35),
+        _lodBox(1.70, 0.24, 0.80, 0, 0.82, -1.48), _lodBox(1.48, 0.07, 0.34, 0, 1.22, -1.86), _lodBox(0.18, 0.28, 0.18, -0.78, 1.08, 0.72), _lodBox(0.18, 0.28, 0.18, 0.78, 1.08, 0.72),
+      ];
+      glass = [_lodBox(1.48, 0.34, 1.85, 0, 1.14, -0.34), _lodBox(1.40, 0.18, 0.28, 0, 0.94, 1.16)];
+      head = [_lodBox(0.40, 0.16, 0.07, -0.52, 0.70, 1.80), _lodBox(0.40, 0.16, 0.07, 0.52, 0.70, 1.80)];
+      tail = [_lodBox(0.26, 0.34, 0.07, -0.64, 0.80, -1.80), _lodBox(0.26, 0.34, 0.07, 0.64, 0.80, -1.80)];
+      flame = [_lodBox(0.20, 0.16, 0.7, -0.35, 0.30, -2.0)];
+      wheelLocal = [[-0.80, 0.34, 1.16], [0.80, 0.34, 1.16], [-0.80, 0.34, -1.18], [0.80, 0.34, -1.18]];
+    } else if (v === 2) {
+      // wide low exotic wedge (higher-class silhouette, same physics)
+      body = [
+        _lodBox(1.98, 0.34, 4.36, 0, 0.48, 0), _lodBox(1.84, 0.16, 1.28, 0, 0.66, 1.44), _lodBox(1.36, 0.42, 1.72, 0, 0.80, -0.20),
+        _lodBox(1.90, 0.16, 1.15, 0, 0.62, -1.60), _lodBox(1.92, 0.08, 0.30, 0, 1.02, -2.02), _lodBox(0.16, 0.22, 0.16, -0.88, 0.88, -2.02), _lodBox(0.16, 0.22, 0.16, 0.88, 0.88, -2.02),
+        _lodBox(0.20, 0.10, 1.8, -0.95, 0.36, 0.2), _lodBox(0.20, 0.10, 1.8, 0.95, 0.36, 0.2),
+      ];
+      glass = [_lodBox(1.24, 0.26, 1.42, 0, 0.86, -0.18), _lodBox(1.16, 0.12, 0.22, 0, 0.72, 1.36)];
+      head = [_lodBox(0.48, 0.09, 0.08, -0.62, 0.55, 2.16), _lodBox(0.48, 0.09, 0.08, 0.62, 0.55, 2.16)];
+      tail = [_lodBox(0.56, 0.10, 0.07, -0.60, 0.64, -2.17), _lodBox(0.56, 0.10, 0.07, 0.60, 0.64, -2.17)];
+      flame = [_lodBox(0.26, 0.16, 1.0, -0.32, 0.34, -2.6), _lodBox(0.26, 0.16, 1.0, 0.32, 0.34, -2.6)];
+      wheelLocal = [[-0.96, 0.35, 1.42], [0.96, 0.35, 1.42], [-0.98, 0.36, -1.44], [0.98, 0.36, -1.44]]; wheelR = 0.35; width = 0.28;
+    } else if (v === 3) {
+      // boxy retro muscle / sedan silhouette
+      body = [
+        _lodBox(1.88, 0.50, 4.55, 0, 0.58, 0), _lodBox(1.78, 0.22, 1.25, 0, 0.84, 1.58), _lodBox(1.62, 0.40, 2.25, 0, 1.02, -0.35),
+        _lodBox(1.80, 0.22, 1.05, 0, 0.84, -1.72), _lodBox(1.90, 0.08, 0.32, 0, 0.98, -2.22),
+      ];
+      glass = [_lodBox(1.50, 0.30, 1.85, 0, 1.08, -0.34), _lodBox(1.40, 0.15, 0.26, 0, 0.94, 1.36)];
+      head = [_lodBox(0.26, 0.26, 0.07, -0.62, 0.68, 2.26), _lodBox(0.26, 0.26, 0.07, 0.62, 0.68, 2.26)];
+      tail = [_lodBox(0.50, 0.13, 0.07, -0.58, 0.72, -2.29), _lodBox(0.50, 0.13, 0.07, 0.58, 0.72, -2.29)];
+      flame = [_lodBox(0.22, 0.16, 0.85, -0.40, 0.32, -2.72), _lodBox(0.22, 0.16, 0.85, 0.40, 0.32, -2.72)];
+      wheelLocal = [[-0.88, 0.35, 1.42], [0.88, 0.35, 1.42], [-0.88, 0.35, -1.46], [0.88, 0.35, -1.46]]; wheelR = 0.35; width = 0.26;
+    } else {
+      // sleek GT coupe (base silhouette)
+      body = [
+        _lodBox(1.84, 0.46, 4.28, 0, 0.56, 0), _lodBox(1.70, 0.24, 1.15, 0, 0.82, 1.48), _lodBox(1.54, 0.44, 1.95, 0, 1.00, -0.28),
+        _lodBox(1.72, 0.20, 1.45, 0, 0.78, -1.42), _lodBox(1.62, 0.06, 0.34, 0, 0.98, -2.02),
+      ];
+      glass = [_lodBox(1.42, 0.28, 1.55, 0, 1.06, -0.28), _lodBox(1.32, 0.16, 0.30, 0, 0.88, 1.36)];
+      head = [_lodBox(0.42, 0.14, 0.07, -0.58, 0.66, 2.13), _lodBox(0.42, 0.14, 0.07, 0.58, 0.66, 2.13)];
+      tail = [_lodBox(0.46, 0.14, 0.06, -0.58, 0.72, -2.12), _lodBox(0.46, 0.14, 0.06, 0.58, 0.72, -2.12)];
+      flame = [_lodBox(0.24, 0.18, 0.95, -0.42, 0.32, -2.60), _lodBox(0.24, 0.18, 0.95, 0.42, 0.32, -2.60)];
+      wheelLocal = [[-0.88, 0.34, 1.38], [0.88, 0.34, 1.38], [-0.88, 0.34, -1.38], [0.88, 0.34, -1.38]];
+    }
+    return {
+      bodyG: _lodMerge(body), glassG: _lodMerge(glass), headG: _lodMerge(head), tailG: _lodMerge(tail), flameG: _lodMerge(flame),
+      wheelG: trackWheelGeo(wheelR, width), wheelLocal,
+    };
+  }
+  function trackWheelGeo(r, w) { const g = new THREE.CylinderGeometry(r, r, w, 10); g.rotateZ(Math.PI / 2); return g; }
+  // ---- shared materials ----
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.62, roughness: 0.30, envMap: sh.envMap || null, envMapIntensity: night ? 1.15 : 1.0 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0a1220, metalness: 0.9, roughness: 0.12, envMap: sh.envMap || null, envMapIntensity: 1.25 });
+  const headMat = new THREE.MeshBasicMaterial({ color: night ? 0xfff2cf : 0xf5f7ff });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0x66d8ff, transparent: true, opacity: 0.88, depthWrite: false, blending: THREE.AdditiveBlending });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x14171f, metalness: 0.35, roughness: 0.78 });
+  const auraMat = new THREE.MeshBasicMaterial({ map: sh.glowTex, color: 0x6dff7a, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+  // ---- distribute cars across silhouettes (deterministic shuffled so the grid mixes them) ----
+  const variantOf = new Int32Array(count), localOf = new Int32Array(count), varCaps = new Array(V).fill(0);
+  // assign pattern e.g. 0,1,2,3,0,1,2 for 7 cars — guarantees visibly mixed grid
+  for (let i = 0; i < count; i++) { const v = i % V; variantOf[i] = v; localOf[i] = varCaps[v]++; }
+  const packs = variantDefs.map((v, vi) => {
+    const d = defVariant(v), cap = Math.max(1, varCaps[vi]);
+    const mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = varCaps[vi]; group.add(m); return m; };
+    return {
+      v, def: d, cap, count: varCaps[vi],
+      body: mk(d.bodyG, bodyMat), glass: mk(d.glassG, glassMat), head: mk(d.headG, headMat), tail: mk(d.tailG, tailMat),
+      flame: mk(d.flameG, flameMat), shadow: mk(sh.shadowGeo, sh.shadowMat), wheels: mk(d.wheelG, wheelMat), aura: mk(sh.glowGeo, auraMat),
+    };
+  });
+  const col = new THREE.Color();
+  const dummy = new THREE.Object3D();
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < count; i++) {
+    const p = packs[variantOf[i]], li = localOf[i];
+    col.setHex(colors[i % colors.length] || 0xff8a1e); p.body.setColorAt(li, col);
+    p.body.setMatrixAt(li, zero); p.glass.setMatrixAt(li, zero); p.head.setMatrixAt(li, zero); p.tail.setMatrixAt(li, zero); p.flame.setMatrixAt(li, zero); p.shadow.setMatrixAt(li, zero); p.aura.setMatrixAt(li, zero);
+    for (let w = 0; w < 4; w++) p.wheels.setMatrixAt(li * 4 + w, zero);
+  }
+  for (const p of packs) {
+    if (p.body.instanceColor) p.body.instanceColor.needsUpdate = true;
+    p.body.instanceMatrix.needsUpdate = true; p.glass.instanceMatrix.needsUpdate = true; p.head.instanceMatrix.needsUpdate = true; p.tail.instanceMatrix.needsUpdate = true; p.flame.instanceMatrix.needsUpdate = true; p.shadow.instanceMatrix.needsUpdate = true; p.aura.instanceMatrix.needsUpdate = true; p.wheels.instanceMatrix.needsUpdate = true;
+  }
+  const proxy = {
+    group, isLodPack: true, variants: V, variantCounts: varCaps.slice(),
+    setCar(i, c) {
+      if (i < 0 || i >= count) return;
+      const p = packs[variantOf[i]], li = localOf[i], wl = p.def.wheelLocal;
+      if (!c.visible) { p.body.setMatrixAt(li, zero); p.glass.setMatrixAt(li, zero); p.head.setMatrixAt(li, zero); p.tail.setMatrixAt(li, zero); p.flame.setMatrixAt(li, zero); p.shadow.setMatrixAt(li, zero); p.aura.setMatrixAt(li, zero); for (let w = 0; w < 4; w++) p.wheels.setMatrixAt(li * 4 + w, zero); return; }
+      const { x, y, z, yaw, roll = 0, steer = 0, spin = 0, boost = false, headOn = true, infected = false, t = 0 } = c;
+      dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, roll); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      const m = dummy.matrix;
+      p.body.setMatrixAt(li, m); p.glass.setMatrixAt(li, m); p.head.setMatrixAt(li, m); p.tail.setMatrixAt(li, m);
+      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(2.9, 1, 5.3); dummy.updateMatrix(); p.shadow.setMatrixAt(li, dummy.matrix);
+      if (boost) { dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); p.flame.setMatrixAt(li, dummy.matrix); }
+      else p.flame.setMatrixAt(li, zero);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      for (let w = 0; w < 4; w++) {
+        const lx = wl[w][0], ly = wl[w][1], lz = wl[w][2];
+        const wx = x + lx * cy + lz * sy, wz = z - lx * sy + lz * cy;
+        dummy.position.set(wx, y + ly, wz); dummy.rotation.set(spin, yaw + (w < 2 ? -steer * 0.42 : 0), 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+        p.wheels.setMatrixAt(li * 4 + w, dummy.matrix);
+      }
+      if (infected) {
+        const pulse = 0.9 + Math.sin(t * 9 + i) * 0.16;
+        dummy.position.set(x, y + 0.08, z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(5.6 * pulse, 3.2 * pulse, 1); dummy.updateMatrix(); p.aura.setMatrixAt(li, dummy.matrix);
+      } else p.aura.setMatrixAt(li, zero);
+    },
+    finish() { for (const p of packs) { p.body.instanceMatrix.needsUpdate = true; p.glass.instanceMatrix.needsUpdate = true; p.head.instanceMatrix.needsUpdate = true; p.tail.instanceMatrix.needsUpdate = true; p.flame.instanceMatrix.needsUpdate = true; p.shadow.instanceMatrix.needsUpdate = true; p.aura.instanceMatrix.needsUpdate = true; p.wheels.instanceMatrix.needsUpdate = true; } },
+    dispose() { group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); if (group.parent) group.parent.remove(group); },
+  };
+  return proxy;
+}
+
+// ============================================================================
+// v14.9 — REAL-GLB F1 AI PACK: loads one CC-BY F1 .glb (rm_f1, 49k tris), merges its geometry once into
+// 3 buckets (team paint / accents / dark carbon+tyres) and draws all 7 rivals with InstancedMesh.
+// Shared geometry (zero ×7 VRAM spike) + per-instance team liveries = sleek real F1 cars, only ~4 draw calls.
+// ============================================================================
+export async function buildRealF1AIPack(modelKey, count, colors = [], opts = {}) {
+  const def = MODEL_DB[modelKey]; if (!def) throw new Error('unknown F1 model ' + modelKey);
+  count = Math.max(1, count | 0);
+  const gltf = await loadGLTFModel(modelKey);
+  const sh = getShared(); if (savedRenderer && !sh.envMap) buildEnvMap(savedRenderer, sh);
+  const night = opts.night !== false;
+  const root = gltf.scene.clone(true);
+  const norm = new THREE.Group(); norm.add(root);
+  root.rotation.y = def.yaw || 0; if (def.yLift) root.position.y += def.yLift;
+  norm.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(norm); let size = box.getSize(new THREE.Vector3());
+  const targetLen = def.len || 4.6; const sc = targetLen / Math.max(0.001, Math.max(size.x, size.z));
+  norm.scale.multiplyScalar(sc); norm.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(norm); const ctr = box.getCenter(new THREE.Vector3());
+  norm.position.x -= ctr.x; norm.position.z -= ctr.z; norm.position.y -= box.min.y;
+  norm.updateMatrixWorld(true);
+  const paintSet = new Set(def.paint || []), accentSet = new Set((def.accent || []).concat(def.rim || []));
+  const buckets = { paint: [], accent: [], dark: [] };
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    const nmRaw = String(mat && mat.name || ''); const nm = nmRaw.toLowerCase();
+    const src = o.geometry; const g = src.index ? src.toNonIndexed() : src.clone();
+    g.applyMatrix4(o.matrixWorld);
+    const pos = g.getAttribute('position'); if (!pos) { g.dispose(); return; }
+    const nor = g.getAttribute('normal');
+    const ng = new THREE.BufferGeometry();
+    ng.setAttribute('position', pos.clone());
+    if (nor) ng.setAttribute('normal', nor.clone()); else ng.computeVertexNormals();
+    g.dispose();
+    let bucket = 'dark';
+    if (paintSet.has(nmRaw)) bucket = 'paint';
+    else if (accentSet.has(nmRaw)) bucket = 'accent';
+    else if (/tyre|tire|rubber/.test(nm)) bucket = 'dark';
+    buckets[bucket].push(ng);
+  });
+  const merged = {};
+  for (const k of ['paint', 'accent', 'dark']) {
+    if (!buckets[k].length) { merged[k] = null; continue; }
+    const mg = mergeGeometries(buckets[k], false);
+    for (const g of buckets[k]) g.dispose();
+    mg.computeBoundingSphere(); merged[k] = mg;
+  }
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.58, roughness: 0.28, envMap: sh.envMap || null, envMapIntensity: night ? 1.2 : 1.0 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0x394150, metalness: 0.72, roughness: 0.28, envMap: sh.envMap || null, envMapIntensity: 1.1 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x15181f, metalness: 0.32, roughness: 0.62, envMap: sh.envMap || null, envMapIntensity: 0.55 });
+  const auraMat = new THREE.MeshBasicMaterial({ map: sh.glowTex, color: 0x6dff7a, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+  const mk = (geo, mat) => { if (!geo) return null; const m = new THREE.InstancedMesh(geo, mat, count); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; group.add(m); return m; };
+  const paintI = mk(merged.paint, bodyMat), accentI = mk(merged.accent, accentMat), darkI = mk(merged.dark, darkMat);
+  const shadowI = mk(sh.shadowGeo, sh.shadowMat), auraI = mk(sh.glowGeo, auraMat);
+  const col = new THREE.Color(); const dummy = new THREE.Object3D(); const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < count; i++) {
+    col.setHex(colors[i % Math.max(1, colors.length)] || 0xd81f2a); if (paintI) paintI.setColorAt(i, col);
+    for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.setMatrixAt(i, zero);
+  }
+  if (paintI && paintI.instanceColor) paintI.instanceColor.needsUpdate = true;
+  const proxy = {
+    group, isLodPack: true, realF1: true, modelKey, variants: 1, variantCounts: [count], tris: def.tris || 0,
+    setCar(i, c) {
+      if (i < 0 || i >= count) return;
+      if (!c.visible) { for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.setMatrixAt(i, zero); return; }
+      const { x, y, z, yaw, roll = 0, pitch = 0, infected = false, t = 0 } = c;
+      dummy.position.set(x, y, z); dummy.rotation.set(pitch, yaw, roll); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      if (paintI) paintI.setMatrixAt(i, dummy.matrix); if (accentI) accentI.setMatrixAt(i, dummy.matrix); if (darkI) darkI.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(2.7, 1, 5.2); dummy.updateMatrix(); if (shadowI) shadowI.setMatrixAt(i, dummy.matrix);
+      if (auraI) {
+        if (infected) { const pulse = 0.9 + Math.sin(t * 9 + i) * 0.16; dummy.position.set(x, y + 0.08, z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(5.8 * pulse, 3.4 * pulse, 1); dummy.updateMatrix(); auraI.setMatrixAt(i, dummy.matrix); }
+        else auraI.setMatrixAt(i, zero);
+      }
+    },
+    finish() { for (const m of [paintI, accentI, darkI, shadowI, auraI]) if (m) m.instanceMatrix.needsUpdate = true; },
+    dispose() { for (const g of Object.values(merged)) if (g) g.dispose(); for (const m of [bodyMat, accentMat, darkMat, auraMat]) m.dispose(); if (group.parent) group.parent.remove(group); },
+  };
+  proxy.finish();
+  return proxy;
 }
 
 // v10: unified builder — real .glb model when the car has one, procedural fallback otherwise.

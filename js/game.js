@@ -1,23 +1,23 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=14';
-import { buildWorld } from './world.js?v=14';
-import { buildCar, buildAnyCar, disposeCarModel, initCarEnvironment } from './car.js?v=14';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=14';
-import { getModelStats, preloadModel, RIG_REPORT, auditCarGeometry } from './models.js?v=14';
-import { RaceAudio } from './audio.js?v=14';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS } from './util.js?v=14';
-import * as garage from './garage.js?v=14';
-import { createShowroom } from './showroom.js?v=14';
-import { BgmPlayer } from './bgm.js?v=14';
-import * as cloud from './cloud.js?v=14';
-import * as mp from './multiplayer.js?v=14';
-import * as admin from './admin.js?v=14';
-import * as mail from './mail.js?v=14';
-import * as career from './career.js?v=14';
-import * as pad from './pad.js?v=14';
-import * as presence from './presence.js?v=14';
-import { buildProps } from './props.js?v=14';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=15';
+import { buildWorld } from './world.js?v=15';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=15';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=15';
+import { getModelStats, preloadModel, RIG_REPORT, auditCarGeometry } from './models.js?v=15';
+import { RaceAudio } from './audio.js?v=15';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=15';
+import * as garage from './garage.js?v=15';
+import { createShowroom } from './showroom.js?v=15';
+import { BgmPlayer } from './bgm.js?v=15';
+import * as cloud from './cloud.js?v=15';
+import * as mp from './multiplayer.js?v=15';
+import * as admin from './admin.js?v=15';
+import * as mail from './mail.js?v=15';
+import * as career from './career.js?v=15';
+import * as pad from './pad.js?v=15';
+import * as presence from './presence.js?v=15';
+import { buildProps } from './props.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -97,12 +97,13 @@ const DEFAULT_CAR_STATS = { topSpeed: 1, accel: 1, grip: 1, boostPower: 1, brake
 let renderer, scene, camera, clockLast = 0;
 let world = null, track = null, curMode = null;
 let playerCar = null, aiCars = [];
+let aiLodPack = null;   // v14 — 7-rival instanced low-poly LOD pack (8 draw calls total)
 let showroom = null; // 3D showroom (home / garage / tuning backdrop)
 let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 14; // keep in sync with version.json (update banner compares the server's version.json against this)
+const APP_VERSION = 15; // v14 MEGA RELEASE // keep in sync with version.json (update banner compares the server's version.json against this)
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -123,6 +124,16 @@ let onlineCount = 0;
 let skidSys = null;            // persistent fading rubber skid marks
 let qaCaptureResolve = null;   // QA: resolves with a JPEG data URL on the next rendered frame
 let cineLights = null;         // finish-cinematic hero key/rim lights
+let infectionGateGroup = null; // v14 ☣ infection gates
+let infectionAuraTex = null, playerInfectionAura = null;
+let tutCoinSys = null;         // v14 🎓 tutorial glowing CR coins (max 10,000 CR)
+const TUT_COIN_N = 50, TUT_COIN_VAL = 200;   // 50 × 200 = exactly 10,000 CR hard cap
+const TUT_STEPS = [
+  { key: 'steer', icon: '◀ ▶', txt: '좌우 버튼을 슬라이드해서 조향하세요!' },
+  { key: 'drift', icon: 'DRIFT', txt: 'DRIFT 버튼을 눌러 드리프트! (니트로는 즉시 꺼져요)' },
+  { key: 'boost', icon: '⚡', txt: 'BOOST 버튼으로 니트로 가속!' },
+  { key: 'jump', icon: '⤴', txt: '점프대에서 AIR TIME을 즐겨 보세요!' },
+];
 const INTRO_SEC = 5.0;         // 5-second no-skip map highlight flyover
 const CD_SEC = 3.0;            // 3 · 2 · 1 · GO!
 const ctrl = { mode: 'buttons', wheelSteer: 0, gyroSteer: 0, gyroReady: false, wheelAngle: 0 };
@@ -187,6 +198,8 @@ const isPhoneSized = () => window.innerWidth < 960 && window.innerHeight < 520;
 function refreshTouchState() {
   for (const k of Object.keys(touchState)) touchState[k] = false;
   for (const k of activePointers.values()) if (k in touchState) touchState[k] = true;
+  document.body.classList.toggle('steer-left', !!touchState.left);
+  document.body.classList.toggle('steer-right', !!touchState.right);
 }
 
 function wantsTouchUI() {
@@ -240,12 +253,15 @@ function readInput() {
     else if (ctrl.mode === 'gyro' && ctrl.gyroReady && Math.abs(ctrl.gyroSteer) > 0.03) steer = ctrl.gyroSteer;
   }
   if (pi && Math.abs(pi.steer) > 0.04) steer = pi.steer;
+  const padBt = !!(pi && pi.boostTap), padDt = !!(pi && pi.driftTap);
+  if (pi) { pi.boostTap = false; pi.driftTap = false; }
   return {
     steer,
     throttle: down ? 0 : 1,
     brake: down ? 1 : 0,
     drift: keys.has('Space') || touchState.drift || !!(pi && pi.drift),
     boost: keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.boost || !!(pi && pi.boost),
+    padBt, padDt,
   };
 }
 
@@ -297,7 +313,62 @@ function onKeyUp(e) {
 }
 
 function bindTouchButtons() {
-  document.querySelectorAll('.tbtn').forEach((btn) => {
+  // v14 — SLIDE-TO-STEER: one captured pointer zone across ◀ / ▶; drag thumb left↔right without lifting
+  const zone = document.querySelector('#touch .t-left');
+  const steerBtns = zone ? [...zone.querySelectorAll('.t-steer')] : [];
+  const bL = steerBtns.find((b) => b.dataset.k === 'left'), bR = steerBtns.find((b) => b.dataset.k === 'right');
+  const steerPts = new Map();
+  const setSteerSide = (id, side) => {
+    const prev = activePointers.get(id);
+    if (prev === side) return;
+    if (prev === 'left' || prev === 'right') { /* updated below */ }
+    activePointers.set(id, side);
+    // recompute pressed classes from live pointer map (supports multi-touch + slide)
+    const hasL = [...activePointers.values()].includes('left'), hasR = [...activePointers.values()].includes('right');
+    if (bL) { bL.classList.toggle('pressed', hasL); bL.classList.toggle('active', hasL); }
+    if (bR) { bR.classList.toggle('pressed', hasR); bR.classList.toggle('active', hasR); }
+    if (zone) { zone.classList.toggle('steering', hasL || hasR); zone.dataset.side = hasL ? 'left' : hasR ? 'right' : ''; }
+    document.body.classList.toggle('steer-left', hasL); document.body.classList.toggle('steer-right', hasR);
+    refreshTouchState();
+  };
+  const sideForX = (x) => {
+    if (!bL || !bR) return 'left';
+    const a = bL.getBoundingClientRect(), b = bR.getBoundingClientRect();
+    const mid = (Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2;
+    return x < mid ? 'left' : 'right';
+  };
+  if (zone) {
+    zone.style.pointerEvents = 'auto';
+    zone.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.t-steer')) return;
+      e.preventDefault(); audio && audio.unlock();
+      if (touchCapable) setKeyboardMode(false);
+      try { zone.setPointerCapture(e.pointerId); } catch (err) {}
+      steerPts.set(e.pointerId, { last: null });
+      setSteerSide(e.pointerId, sideForX(e.clientX));
+    });
+    zone.addEventListener('pointermove', (e) => {
+      if (!steerPts.has(e.pointerId)) return;
+      // slide across the whole L/R zone — switches steer seamlessly without lifting
+      setSteerSide(e.pointerId, sideForX(e.clientX));
+    });
+    const steerUp = (e) => {
+      if (!steerPts.has(e.pointerId)) return;
+      steerPts.delete(e.pointerId);
+      activePointers.delete(e.pointerId);
+      const hasL = [...activePointers.values()].includes('left'), hasR = [...activePointers.values()].includes('right');
+      if (bL) { bL.classList.toggle('pressed', hasL); bL.classList.toggle('active', hasL); }
+      if (bR) { bR.classList.toggle('pressed', hasR); bR.classList.toggle('active', hasR); }
+      if (zone && !hasL && !hasR) { zone.classList.remove('steering'); zone.dataset.side = ''; }
+      document.body.classList.toggle('steer-left', hasL); document.body.classList.toggle('steer-right', hasR);
+      refreshTouchState();
+    };
+    zone.addEventListener('pointerup', steerUp);
+    zone.addEventListener('pointercancel', steerUp);
+    zone.addEventListener('lostpointercapture', steerUp);
+    zone.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  document.querySelectorAll('.tbtn:not(.t-steer)').forEach((btn) => {
     const k = btn.dataset.k;
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -305,8 +376,8 @@ function bindTouchButtons() {
       if (touchCapable) setKeyboardMode(false);
       try { btn.setPointerCapture(e.pointerId); } catch (err) {}
       activePointers.set(e.pointerId, k);
-      if (k === 'boost') tapPulse.boost = true;
-      if (k === 'drift') tapPulse.drift = true;
+      if (k === 'boost') { tapPulse.boost = true; document.body.classList.add('boost-active'); }
+      if (k === 'drift') { tapPulse.drift = true; document.body.classList.add('drift-active'); }
       btn.classList.add('pressed');
       refreshTouchState();
     });
@@ -314,6 +385,8 @@ function bindTouchButtons() {
       if (activePointers.get(e.pointerId) === k) {
         activePointers.delete(e.pointerId);
         btn.classList.remove('pressed');
+        if (k === 'boost') document.body.classList.remove('boost-active');
+        if (k === 'drift') document.body.classList.remove('drift-active');
         refreshTouchState();
       }
     };
@@ -378,6 +451,16 @@ function updateSettingsUI() {
   const bc = $('btnCtrlMode'); if (bc) bc.textContent = CTRL_LABEL[ctrl.mode] || 'BTN';
   const xb = $('setXmas');
   if (xb) { const on = showroom ? showroom.getTheme() === 'christmas' : false; xb.textContent = `🎄 크리스마스 가라지 테마 · ${on ? 'ON' : 'OFF'}`; xb.classList.toggle('on', on); }
+  const tutBtn = $('setTutorial'), tutSkip = $('setTutorialSkip');
+  if (tutBtn || tutSkip) {
+    const t = garage.getTutorial();
+    if (tutBtn) tutBtn.textContent = t.paid ? '🎓 튜토리얼 다시 하기 (보상 수령 완료 · 연습 주행)' : t.completed ? '🎓 튜토리얼 다시 하기' : '🎓 첫 드라이빙 튜토리얼 시작';
+    if (tutSkip) tutSkip.classList.toggle('hidden', !!(t.completed || t.paid));
+  }
+  const gfxBtn = $('setGfx'), gfxVal = $('setGfxVal');
+  if (gfxVal) gfxVal.textContent = GFX_LABEL[gfxMode] || GFX_LABEL.auto;
+  if (gfxBtn) gfxBtn.textContent = `그래픽: ${GFX_LABEL[gfxMode] || GFX_LABEL.auto}`;
+  document.querySelectorAll('#setGfx .seg-btn').forEach((b) => b.classList.toggle('on', b.dataset.gfx === gfxMode));
 }
 function openSettings() {
   updateSettingsUI();
@@ -691,11 +774,54 @@ function initGL() {
 
 let maxDpr = 1.5;
 let dpr = 1.5;
+// v14 — adaptive performance optimizer + Settings 그래픽: 자동 / 고화질 / 절전(부드럽게)
+const GFX_LABEL = { auto: '자동', high: '고화질', saver: '절전(부드럽게)' };
+let gfxMode = 'auto';
+let gfxTier = 'high';       // current dynamic tier: high | mid | low
+let gfxAutoTier = 'high';
+let gfxGoodWindows = 0, gfxBadWindows = 0, lowBatteryFlag = false, saveDataFlag = false;
+try { const gm = localStorage.getItem('apex.gfx'); if (gm === 'auto' || gm === 'high' || gm === 'saver') gfxMode = gm; } catch (e) {}
+function setGfxMode(m, silent) {
+  if (!GFX_LABEL[m]) return;
+  gfxMode = m; try { localStorage.setItem('apex.gfx', m); } catch (e) {}
+  gfxAutoTier = 'high'; gfxTier = m === 'saver' ? 'low' : m === 'high' ? 'high' : 'high';
+  gfxGoodWindows = 0; gfxBadWindows = 0;
+  applyGfxTier();
+  if (!silent) { updateSettingsUI(); showHomeToast(`그래픽: ${GFX_LABEL[m]}`); }
+}
+function applyGfxTier() {
+  const tier = gfxMode === 'saver' ? 'low' : gfxMode === 'high' ? 'high' : gfxAutoTier;
+  gfxTier = tier;
+  const cap = tier === 'low' ? 0.72 : tier === 'mid' ? 1.0 : (IS_IOS || touchCapable || isPhoneSized() ? 1.15 : 1.4);
+  maxDpr = Math.min(IS_IOS ? 1.15 : 1.5, cap);
+  dpr = Math.min(window.devicePixelRatio || 1, maxDpr, tier === 'low' ? 0.75 : 99);
+  if (renderer) {
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+  }
+  document.body.dataset.gfx = tier;
+  document.body.classList.toggle('gfx-low', tier === 'low');
+  document.body.classList.toggle('gfx-mid', tier === 'mid');
+  document.body.classList.toggle('low-power', tier === 'low');
+  try { if (world && world.setQuality) world.setQuality(tier); } catch (e) {}
+  try { if (showroom && showroom.setQuality) showroom.setQuality(tier); } catch (e) {}
+  fxDpr = Math.min(window.devicePixelRatio || 1, 1.0);
+  if (fxCanvas) { fxCanvas.width = Math.round(window.innerWidth * fxDpr); fxCanvas.height = Math.round(window.innerHeight * fxDpr); }
+  if (renderer) renderer.setPixelRatio(dpr);
+}
 function detectEnv() {
   touchCapable = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+  saveDataFlag = !!(navigator.connection && navigator.connection.saveData);
+  try {
+    if (navigator.getBattery) navigator.getBattery().then((b) => {
+      lowBatteryFlag = !!(b && !b.charging && b.level <= 0.22);
+      if (b && b.addEventListener) b.addEventListener('levelchange', () => { lowBatteryFlag = !b.charging && b.level <= 0.22; });
+    }).catch(() => {});
+  } catch (e) {}
   maxDpr = touchCapable || isPhoneSized() ? 1.25 : 1.5;
   if (IS_IOS) maxDpr = Math.min(maxDpr, 1.25);   // v11 iOS Safari guard: Retina 2x/3x quadruples WebGL VRAM → cap at 1.25
   dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  if (gfxMode === 'saver') gfxTier = 'low';
 }
 function onResize() {
   if (!renderer) return;
@@ -713,19 +839,36 @@ function onResize() {
 }
 
 let fpsAcc = 0, fpsFrames = 0;
+let perfDbg = { avgMs: 16.7, fps: 60, frames: 0, tier: 'high', windows: 0, minMs: 16.7, maxMs: 16.7 };
 function adaptQuality(dt) {
-  if (IS_AUTOMATED) return;
-  fpsAcc += dt; fpsFrames++;
-  if (fpsAcc < 1.6) return;
+  if (IS_AUTOMATED && !window.__apexForceAdapt) return;
+  fpsAcc += dt; fpsFrames++; perfDbg.frames++;
+  if (fpsAcc < 1.2) return;
   const avg = fpsAcc / fpsFrames;
+  const avgMs = avg * 1000;
+  perfDbg.avgMs = Math.round(avgMs * 10) / 10; perfDbg.fps = Math.round(1 / avg); perfDbg.windows++;
+  perfDbg.tier = gfxTier; perfDbg.frames = perfDbg.frames;
   fpsAcc = 0; fpsFrames = 0;
-  let next = dpr;
-  if (avg > 0.032 && dpr > 0.68) next = Math.max(0.68, dpr * 0.84);
-  else if (avg < 0.0165 && dpr < maxDpr) next = Math.min(maxDpr, dpr * 1.08);
-  if (Math.abs(next - dpr) > 0.01) {
-    dpr = next;
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
+  if (gfxMode === 'high') { if (gfxTier !== 'high') applyGfxTier(); return; }
+  if (gfxMode === 'saver') { if (gfxTier !== 'low') applyGfxTier(); return; }
+  // AUTO mode: dynamic quality scaler (low power mode / older iPads / save-data / battery saver)
+  const slow = avgMs > 28 || saveDataFlag || lowBatteryFlag;
+  const verySlow = avgMs > 48;
+  if (slow) { gfxBadWindows++; gfxGoodWindows = 0; } else if (avgMs < 19.5) { gfxGoodWindows++; gfxBadWindows = 0; } else { gfxGoodWindows = 0; gfxBadWindows = 0; }
+  let next = gfxAutoTier;
+  if (verySlow || gfxBadWindows >= 2) {
+    next = gfxAutoTier === 'high' ? 'mid' : 'low';
+    gfxBadWindows = 0;
+  }
+  if (gfxGoodWindows >= 5 && gfxAutoTier !== 'high') {
+    next = gfxAutoTier === 'low' ? 'mid' : 'high';
+    gfxGoodWindows = 0;
+  }
+  if (next !== gfxAutoTier) { gfxAutoTier = next; applyGfxTier(); perfDbg.tier = gfxTier; }
+  // fine DPR trim inside the tier when still slow
+  if (avgMs > 38 && dpr > 0.65) {
+    dpr = Math.max(0.65, dpr * 0.88);
+    renderer.setPixelRatio(dpr); renderer.setSize(window.innerWidth, window.innerHeight, false);
   }
 }
 
@@ -738,6 +881,7 @@ function buildMode(mode, opts = {}) {
   if (playerCar) { disposeCar(playerCar); playerCar = null; }
   for (const c of aiCars) disposeCar(c);
   aiCars = [];
+  if (aiLodPack) { try { aiLodPack.dispose(); } catch (e) {} aiLodPack = null; }
   if (pickups) { scene.remove(pickups.group); disposeSceneGroup(pickups.group); pickups = null; }
   curMode = mode;
   const mapId = opts.mapId || MODES[mode].map || DEFAULT_MAP[mode] || 'touge';
@@ -752,36 +896,25 @@ function buildMode(mode, opts = {}) {
   playerCar = buildAnyCar(app, { night, isPlayer: true, kind: cfg.carKind });
   playerCar.group.rotation.order = 'YXZ'; // yaw -> pitch (ramp / air) -> roll
   scene.add(playerCar.group);
-  // AI rivals — real .glb models too (same class pool for class-restricted races)
+  // v14 — AI rivals use ONE instanced ultra-low-poly LOD pack (8 draw calls · ~600 tris total).
+  // Player car keeps its full real .glb hero model; zero heavy GLB clones for the 7-car grid.
   const wantAI = opts.noAI ? 0 : (opts.aiCount != null ? opts.aiCount : cfg.ai.count);
-  let pool = [];
-  if (opts.classRace) pool = garage.CARS.filter((c) => c.cls === opts.classRace && c.id !== eqDef.id);
-  if (!pool.length) {
-    const catList = garage.carsByCat(mode).filter((c) => c.id !== eqDef.id);
-    pool = [...catList.slice(3), ...catList];
-    if (!pool.length) pool = garage.CARS.filter((c) => c.id !== eqDef.id);
-  }
-  // v13 — 8-car grid (1 player + 7 AI) with STRICT iOS memory budget:
-  // ALL rivals share ONE lightweight .glb model (one cached GLB, geometry shared across every rival instance)
-  // and only their paint colour differs. Never loads 7 separate heavy GLBs.
-  pool = pool.slice().sort((a, b) => ((MODEL_DB[a.modelKey] && MODEL_DB[a.modelKey].tris) || 999999) - ((MODEL_DB[b.modelKey] && MODEL_DB[b.modelKey].tris) || 999999));
-  let aiDef = pool[0] || null;
-  const LIGHT_F1 = 'rm_f1', LIGHT_ROAD = 'rh_chiron';   // 49k & 30k tri CC-BY 4.0 lightweights
-  const aiTris = (d) => (d && MODEL_DB[d.modelKey] && MODEL_DB[d.modelKey].tris) || 999999;
-  if (!aiDef || aiTris(aiDef) > 120000) aiDef = garage.getCarDef(mode === 'f1' ? LIGHT_F1 : LIGHT_ROAD) || aiDef;
-  if (aiDef && aiTris(aiDef) > 120000) aiDef = garage.getCarDef(LIGHT_ROAD) || aiDef;
-  const aiBaseApp = aiDef ? garage.getAppearance(aiDef.id) : null;
-  for (let i = 0; i < wantAI; i++) {
-    let car;
-    if (aiBaseApp) {
-      const a = { ...aiBaseApp, color: cfg.ai.colors[i % cfg.ai.colors.length], accent: cfg.ai.accents[i % cfg.ai.accents.length], neon: 0 };
-      car = buildAnyCar(a, { night, kind: cfg.carKind });
-    } else {
-      car = buildCar(cfg.carKind, { color: cfg.ai.colors[i % cfg.ai.colors.length], accent: cfg.ai.accents[i % cfg.ai.accents.length], night });
+  if (wantAI > 0) {
+    // v14.1 varied AI silhouettes: 2 distinct models on iOS/low-power, 4 on desktop (same shared materials/instancing)
+    const variantCount = (IS_IOS || IS_LOW_MEM || gfxTier === 'low') ? 2 : 4;
+    aiLodPack = buildAILodPack(cfg.carKind, wantAI, cfg.ai.colors, { night, variantCount });
+    scene.add(aiLodPack.group);
+    for (let i = 0; i < wantAI; i++) aiCars.push(makeAICarProxy(i, cfg.carKind));
+    // v14.9 — F1 rivals upgrade from placeholder to REAL merged rm_f1 .glb InstancedMesh pack (team liveries, ~4 draw calls)
+    if (cfg.carKind === 'f1') {
+      const placeholder = aiLodPack;
+      buildRealF1AIPack('rm_f1', wantAI, cfg.ai.colors, { night }).then((realPack) => {
+        if (aiLodPack !== placeholder) { try { realPack.dispose(); } catch (e) {} return; }
+        try { scene.remove(placeholder.group); placeholder.dispose(); } catch (e) {}
+        aiLodPack = realPack; scene.add(realPack.group);
+        if (R && R.ai) syncAILodPack(R);
+      }).catch(() => {});
     }
-    car.aiDefId = aiDef ? aiDef.id : null;
-    scene.add(car.group);
-    aiCars.push(car);
   }
   buildPickups(track, mode);
   initSkid();
@@ -793,7 +926,40 @@ function buildMode(mode, opts = {}) {
   ensureSmokePool();
   ensureSparkPool();
 }
+function makeAICarProxy(i, kind) {
+  const pos = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+  const rot = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+  const p = {
+    isLodProxy: true, id: i, kind, aiDefId: null,
+    group: { visible: true, position: pos, rotation: rot },
+    _spin: 0, _steer: 0, _brake: false, _boost: false, _drs: false, _head: true,
+    wheels: [], flameSprites: [], headSprites: [], tailSprites: [],
+    setSteer(v) { this._steer = v || 0; },
+    updateWheels(dt, speed) { this._spin += ((speed || 0) * dt) / 0.34; },
+    setBrake(on) { this._brake = !!on; },
+    setBoost(on) { this._boost = !!on; },
+    setDRS(on) { this._drs = !!on; },
+    setHead(on) { this._head = !!on; },
+    setNeon() {}, setPaint() {}, notch() {},
+  };
+  return p;
+}
+function syncAILodPack(race) {
+  if (!aiLodPack || !race) return;
+  const t = performance.now() * 0.001;
+  for (const ai of race.ai) {
+    const c = ai.car; if (!c || !c.isLodProxy) continue;
+    aiLodPack.setCar(ai.id, {
+      visible: !!c.group.visible && (!ai.eliminated || (ai.wreckT || 0) > 0),
+      x: c.group.position.x, y: c.group.position.y, z: c.group.position.z, yaw: c.group.rotation.y, roll: c.group.rotation.z || 0, pitch: c.group.rotation.x || 0,
+      steer: c._steer, spin: c._spin, brake: c._brake, boost: c._boost, headOn: c._head,
+      infected: !!ai.infected, t,
+    });
+  }
+  aiLodPack.finish();
+}
 function disposeCar(car) {
+  if (!car || car.isLodProxy) return;
   scene.remove(car.group);
   disposeCarModel(car);
 }
@@ -1152,9 +1318,23 @@ function resetRace(race) {
   race.fovPunch = 0; race.fovPunchV = 0;
   race.landFlash = 0; race.launchFlash = 0; race.boostFlash = 0;
   race.timeUp = false; race.koResult = null;
-  race.ko = race.rule === 'knockout' ? { nextAt: (race.stage && race.stage.koInterval) || 20, interval: (race.stage && race.stage.koInterval) || 20, round: 0, eliminated: [], done: false } : null;
+  race.noCine = false; race.eliminatedPlayer = false; race.elimWreckT = 0;
+  updateElimDangerHud(false);
+  const isElim = race.rule === 'knockout' || race.rule === 'elimination';
+  race.ko = isElim ? { nextAt: (race.stage && race.stage.koInterval) || 20, interval: (race.stage && race.stage.koInterval) || 20, round: 0, eliminated: [], done: false } : null;
   race.cuts = race.stage && race.stage.rule === 'time' ? career.stageCuts(race.stage) : null;
-  race.targets = race.stage && race.stage.rule === 'drift' ? career.stageTargets(race.stage) : null;
+  race.targets = null;
+  // v14 ☣ INFECTION mode state (10s after launch -> last place infected · tag contagion · gates extend timer)
+  race.infection = null;
+  if (playerCar) setInfectionGlow(playerCar, false);
+  for (const c of aiCars) setInfectionGlow(c, false);
+  if (race.rule === 'infection') {
+    race.infection = { active: false, patient: null, timer: 0, maxTimer: 14, nextAt: 10, gates: [], gatesPassed: {}, gateCount: 8, tags: 0, gateExtends: 0, cured: 0, startAt: 10 };
+    ensureInfectionGates(race);
+  } else hideInfectionGates();
+  // v14 🎓 tutorial state + glowing coins (max 10,000 CR)
+  race.tut = race.tutorial ? { coins: 0, coinCr: 0, flags: { steer: false, drift: false, boost: false, jump: false }, step: 0 } : null;
+  if (race.tutorial) buildTutorialCoins(race); else { disposeTutorialCoins(); const th0 = $('tutorialHud'); if (th0) th0.classList.add('hidden'); }
   clearSmoke();
   for (const sp of sparkPool) { sp.life = 0; sp.sp.visible = false; }
   // player
@@ -1183,7 +1363,7 @@ function resetRace(race) {
   placeCarAt(p, sprint ? pSlot.dist : mod(-pSlot.dist, tr.L), pSlot.lat);
   p.totalDist = sprint ? pSlot.dist : -pSlot.dist;
   p.gauge = cfg.phys.gaugeStart;
-  p.lapsDone = sprint ? 0 : Math.floor(p.totalDist / tr.L);
+  p.lapsDone = 0; p.lapMaxS = 0; p.lapSectors = 0; p.sprintMaxProg = 0; p.finished = false;
   // rivals
   race.ai = [];
   race.allCars = [p];
@@ -1198,12 +1378,17 @@ function resetRace(race) {
       const aiS = sprint ? off : mod(-off, tr.L);
       const pt = tr.pointAt(aiS, lat, {});
       const nr = tr.nearest(pt.x, pt.z, null, 0, {});
+      // v14.2 — spread AI across 5+ lanes (no impenetrable horizontal wall!) & balance skill so P8 → P1 is achievable
+      const halfLane = Math.max(1.4, tr.halfWidth - 1.9);
+      const lanePattern = [-0.74, 0.0, 0.74, -0.38, 0.38, -0.56, 0.56];
+      const laneBias = lanePattern[i % lanePattern.length] * halfLane + (sprint ? 0 : 0);
       const ai = {
         id: i, name: cfg.ai.names[i] || ('RIVAL ' + (i + 1)), car, color: cfg.ai.colors[i % cfg.ai.colors.length],
-        x: pt.x, z: pt.z, yaw: pt.yaw, speed: 0, s: sprint ? aiS : nr.s, idx: nr.idx, lat, laneBias: lat * 0.55,
-        totalDist: sprint ? off : -off, gauge: 0.85, drsActive: false, skill: 0.985 + i * 0.012,
+        x: pt.x, z: pt.z, yaw: pt.yaw, speed: 0, s: sprint ? aiS : nr.s, idx: nr.idx, lat, laneBias,
+        totalDist: sprint ? off : -off, gauge: 0.85, drsActive: false, skill: 0.955 + i * 0.007,
         finished: false, finishTime: 0, eliminated: false, brakingVis: false, prevTarget: 0,
-        boosting: false, boostT: 0, knockT: 0, startBoost: 0.95,
+        boosting: false, boostT: 0, knockT: 0, startBoost: 0.8, infected: false,
+        y: 0, vy: 0, pitch: 0, inAir: false, onRamp: false, airTime: 0, airJumps: 0, rampLove: (i % 3 !== 2 ? 1 : 0.75),
       };
       race.ai.push(ai);
       race.allCars.push(ai);
@@ -1224,6 +1409,7 @@ function resetRace(race) {
       const nr = tr.nearest(pt.x, pt.z, null, 0, {});
       rem.x = rem.tx = pt.x; rem.z = rem.tz = pt.z; rem.yaw = rem.tyaw = pt.yaw; rem.inited = true;
       rem.s = nr.s; rem.speed = 0; rem.totalDist = -off; rem.finished = false; rem.finishTime = 0; rem.boost = false; rem.steer = 0;
+      rem.snaps = []; rem.lastSnapAt = 0; rem.snapSteer = 0; rem.drift = false;
       rem.car.group.position.set(rem.x, 0, rem.z);
       rem.car.group.rotation.y = rem.yaw;
       rem.car.setBrake(false); rem.car.setBoost(false); rem.car.setDRS(false);
@@ -1251,8 +1437,13 @@ function resetRace(race) {
   $('driftMult').textContent = 'x1';
   $('driftScore').textContent = '0';
   $('bankedVal').textContent = '0';
+  race.cdRival = race.ai.length ? race.ai[Math.floor(Math.random() * race.ai.length)] : null;
+  race._cdCamStep = -1; race._cdSnap = false; race._cdLookInit = -1;
+  race._cdRivalIdx = race.ai.length ? Math.floor(Math.random() * race.ai.length) : -1;
   updateCamButton(race);
   setupMinimap(race);
+  updateTutorialHUD(race);
+  { const ht0 = $('hudToast'); if (ht0) ht0.classList.remove('show'); clearTimeout(toastTimeout); }
   setStartLightsDom(0, false, false);
   // snap camera behind the grid
   const f = { x: Math.sin(p.yaw), z: Math.cos(p.yaw) };
@@ -1296,6 +1487,7 @@ function launchRace(opts = {}) {
     totalLaps: opts.laps || cfg.laps, totalCars: 1 + aiCount, result: null, finishedShown: false,
     cornerInfo: null, mm: null, aiProfile: null,
     mapId, stage: opts.stage || null, rule: opts.rule || null, aiCount,
+    earningKind: opts.earningKind || null, tutorial: !!opts.tutorial,
     classRace: opts.classRace || null, ink: !!opts.ink, carDef: eqDef,
     aiCfg: {
       aLat: (baseAi.aLat || 30) * (0.9 + 0.1 * skill), brake: (baseAi.brake || 20) * (0.92 + 0.08 * skill),
@@ -1307,8 +1499,13 @@ function launchRace(opts = {}) {
   state.autoPaused = false;
   attractReady = false;
   demo = null;
-  for (const id of ['home', 'settings', 'title', 'pause', 'results', 'seasonModal', 'stageSelect', 'multi', 'account', 'confirmModal', 'creditsModal', 'shop', 'tuning', 'garageView']) { const el = $(id); if (el) el.classList.add('hidden'); }
-  document.body.classList.remove('tune-open', 'garage-open');
+  for (const id of ['home', 'settings', 'title', 'frontTitle', 'pause', 'results', 'seasonModal', 'stageSelect', 'multi', 'account', 'confirmModal', 'creditsModal', 'shop', 'tuning', 'garageView', 'purchaseReveal', 'preRaceModal', 'modeRuleModal', 'passModal', 'styleModal', 'onlineModal', 'padModal', 'adminModal', 'mailModal', 'ranking', 'inviteToast']) { const el = $(id); if (el) el.classList.add('hidden'); }
+  document.body.classList.remove('tune-open', 'garage-open', 'dealer-open', 'prerace-open', 'reveal-open', 'stage-open', 'steer-left', 'steer-right', 'boost-active', 'drift-active', 'elim-alert');
+  updateElimDangerHud(false);
+  document.body.classList.add('in-race');
+  if (showroom && showroom.setActive) showroom.setActive(false);
+  // Prevent iOS Safari edge swipe-back from leaving an active race: push a history sentinel and pause on back.
+  try { history.pushState({ apexRace: Date.now() }, ''); } catch (e) {}
   if (career.isOpen()) career.closeSeason();
   $('hud').classList.remove('hidden');
   document.body.dataset.mode = mode;
@@ -1329,6 +1526,42 @@ function startMode(mode) {
 }
 
 // v10 season career stage (class car / rule / map / AI difficulty / laps come from career.js)
+function bestOwnedOfClass(cls) {
+  const list = garage.CARS.filter((c) => c.cls === cls && garage.isOwned(c.id));
+  list.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+  return list[0] || null;
+}
+function bestOwnedAny() {
+  const sd = garage.getShowcaseDef(); if (sd && garage.isOwned(sd.id)) return sd;
+  const list = garage.CARS.filter((c) => garage.isOwned(c.id));
+  list.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+  return list[0] || null;
+}
+function raceLapsForMap(mapId) {
+  const td = TRACK_DEFS[mapId];
+  if (!td) return 2;
+  if (td.sprint) return 1;
+  return mapId === 'nord' ? 1 : 2;
+}
+function launchQuickRace(mapId, cls, car) {
+  if (!TRACK_DEFS[mapId]) mapId = 'touge';
+  const c = car || bestOwnedOfClass(cls) || bestOwnedAny();
+  if (!c) { showHomeToast('보유 차량이 없어요 · SHOP에서 차량을 구매하세요'); return; }
+  launchRace({
+    mode: c.cat, mapId, stage: null, rule: 'classic', carDef: c, classRace: cls || c.cls,
+    laps: raceLapsForMap(mapId), aiCount: 7, aiSkill: 0.9 + Math.min(0.12, clsRank(c.cls) * 0.025), earningKind: 'quick-race',
+  });
+}
+function launchDaily(kind, mapId) {
+  if (!TRACK_DEFS[mapId]) mapId = 'touge';
+  if (!garage.canRunDaily(kind)) { showHomeToast('오늘 해당 데일리 레이스 횟수를 모두 사용했어요 · 내일 다시!'); return; }
+  const c = bestOwnedAny(); if (!c) { showHomeToast('보유 차량이 없어요 · SHOP에서 구매하세요'); return; }
+  launchRace({
+    mode: c.cat, mapId, stage: null, rule: 'classic', carDef: c, classRace: null,
+    laps: raceLapsForMap(mapId), aiCount: 7, aiSkill: 0.94, earningKind: kind,
+  });
+}
+
 function startCareerStage(stage, carDef) {
   if (!stage) return;
   // v13 STRICT mode + class eligibility: DRIFT car can NEVER enter STREET / F1 stages (and vice versa)
@@ -1387,7 +1620,7 @@ function initAttract() {
 // ---------------------------------------------------------------------------
 // Home / shop / tuning UI (garage economy + 3D showroom)
 // ---------------------------------------------------------------------------
-const ui = { shopTab: 'drift', tuneTab: 'perf', shopIndex: 0, shopCls: 'ALL' };
+const ui = { shopTab: 'drift', tuneTab: 'perf', shopIndex: 0, shopCls: 'ALL', firstCarMode: false };
 
 function refreshCreditsUI() {
   const cr = garage.formatCR(garage.getCR());
@@ -1409,7 +1642,7 @@ function refreshHomeCarPlate() {
   const cat = garage.CATEGORY_INFO[def.cat];
   const ci = garage.CLASS_INFO[def.cls] || { label: 'CLASS ' + def.cls, color: '#9fb0c6' };
   const catEl = $('cpCat'); if (catEl) { catEl.textContent = cat.label; catEl.style.setProperty('--catc', cat.color); }
-  const brandEl = $('cpBrand'); if (brandEl) brandEl.textContent = def.brand || 'APEX';
+  const brandEl = $('cpBrand'); if (brandEl) brandEl.innerHTML = `${garage.brandBadgeHTML(def.brand, 26)}<span>${escHtml(def.brand || 'APEX')}</span>`;
   const clsEl = $('cpClass'); if (clsEl) { clsEl.innerHTML = `<em>CLASS</em><b>${def.cls}</b>`; clsEl.style.setProperty('--cc', ci.color); clsEl.className = 'hp-class cls-badge c-' + def.cls; }
   const catEl0 = $('cpCat'); const cati = garage.CATEGORY_INFO[def.cat] || { label: String(def.cat || '').toUpperCase(), color: '#2ad8ff' };
   if (catEl0) { catEl0.textContent = cati.label; catEl0.className = 'hp-cat cat-pill cp-' + def.cat; catEl0.style.setProperty('--catc', cati.color); }
@@ -1442,10 +1675,30 @@ function stepShowcase(dir) {
 }
 
 // ---- shop / dealership (v10: class badges + class filter) ----
+function clsRank(cls) { return Math.max(0, garage.CLASS_ORDER.indexOf(cls)); }
+function sortByClassThenPR(list) {
+  return list.slice().sort((a, b) => clsRank(a.cls) - clsRank(b.cls) || garage.getCarSpec(a.id).pr - garage.getCarSpec(b.id).pr || (a.price || 0) - (b.price || 0));
+}
+function groupByClassList(list) {
+  return garage.CLASS_ORDER.map((cls) => ({ cls, items: list.filter((c) => c.cls === cls) })).filter((g) => g.items.length);
+}
+function stripClsHeadHTML(cls, extra) {
+  const ci = garage.CLASS_INFO[cls] || { label: 'CLASS ' + cls, color: '#9fb0c6', ko: '' };
+  return `<div class="strip-cls-head" style="--cc:${ci.color}"><span class="sch-badge"><em>CLASS</em><b>${cls}</b></span><i></i><em class="sch-txt">${escHtml(extra || ci.ko || '')}</em></div>`;
+}
 function shopDefs() {
+  if (ui.shopTab === 'parts') return [];
+  if (ui.firstCarMode) {
+    const d = garage.CARS.filter((c) => c.cls === 'D');
+    const cr = garage.getCR();
+    const newAff = d.filter((c) => !garage.isOwned(c.id) && c.price <= cr);
+    if (newAff.length) return sortByClassThenPR(newAff);
+    const aff = d.filter((c) => c.price <= cr);
+    return sortByClassThenPR(aff.length ? aff : d);
+  }
   const catList = garage.carsByCat(ui.shopTab);
   const list = ui.shopCls === 'ALL' ? catList : catList.filter((c) => c.cls === ui.shopCls);
-  return list.length ? list : catList;
+  return sortByClassThenPR(list.length ? list : catList);
 }
 function shopCurrentDef() {
   const list = shopDefs(); if (!list.length) return null;
@@ -1460,8 +1713,45 @@ function catPillHTML(cat) {
   const ci = garage.CATEGORY_INFO[cat] || { label: String(cat || '').toUpperCase(), color: '#cfd8e6' };
   return `<span class="cat-pill cp-${cat}" style="--catc:${ci.color}">${ci.label}</span>`;
 }
+function renderPartsShop() {
+  const wrap = $('partsShop'); if (!wrap) return;
+  const parts = garage.getParts();
+  const cur = (id) => `<span class="pt-cur">${garage.brandBadgeHTML('CONCEPT', 14)}<em>보유</em><b>${parts[id] || 0}</b></span>`;
+  wrap.innerHTML = `
+    <div class="parts-head">
+      <div><p class="panel-kicker">TUNING PARTS SHOP · CR / GEM</p><h2 class="panel-title">🔧 튜닝 부품 상점</h2></div>
+      <div class="parts-wallet"><span class="cur-chip cr slim"><i class="cc-ico">C</i><b>${garage.formatCR(garage.getCR())}</b><em>CR</em></span><span class="cur-chip gem slim"><i class="cc-ico">◆</i><b>${garage.formatCR(garage.getGEM())}</b><em>GEM</em></span></div>
+    </div>
+    <div class="parts-have">
+      ${garage.PART_IDS.map((id) => `<div class="parts-have-row" style="--pc:${garage.PART_INFO[id].color}"><i>${garage.PART_INFO[id].icon}</i><span>${garage.PART_INFO[id].name}</span><b>${parts[id] || 0}</b></div>`).join('')}
+    </div>
+    <div class="parts-grid">${garage.PART_PACKS.map((pk) => {
+      const pInfo = pk.part === 'all' ? { icon: '📦', name: '올인원 키트', color: '#ffd166' } : garage.PART_INFO[pk.part];
+      const bal = pk.cur === 'GEM' ? garage.getGEM() : garage.getCR();
+      const can = bal >= pk.price;
+      return `<article class="pack-card ${pk.cur === 'GEM' ? 'gem' : 'cr'}" style="--pc:${pInfo.color}">
+        <div class="pc-top"><span class="pc-ico">${pInfo.icon}</span><span class="pc-amt">×${pk.amount}</span></div>
+        <b class="pc-name">${escHtml(pk.name)}</b>
+        <em class="pc-sub">${pk.part === 'all' ? '모든 튜닝 부품 각 ' + pk.amount + '개' : pInfo.name + ' ' + pk.amount + '개'}</em>
+        <div class="pc-foot"><span class="pc-price ${can ? '' : 'poor'}">${garage.formatCR(pk.price)} ${pk.cur}</span><button class="pc-buy" data-pack-buy="${pk.id}" type="button" ${can ? '' : 'disabled'}>${can ? '구매' : '부족'}</button></div>
+      </article>`;
+    }).join('')}</div>
+    <p class="acct-note">레이스 완주(순위·클래스) · 최후의 승자/감염 모드 · 시즌 스테이지에서도 튜닝 부품이 드롭됩니다. 부품은 클라우드 저장에 함께 보관돼요.</p>`;
+}
 function renderShop(dir = 0) {
   if ($('shop').classList.contains('hidden')) return;
+  const spEl = $('shop');
+  const banner = $('shopTutorialBanner'); if (banner) banner.classList.toggle('hidden', !ui.firstCarMode);
+  document.querySelectorAll('#shopTabs .dtab').forEach((b) => b.classList.toggle('on', b.dataset.stab === ui.shopTab));
+  if (ui.shopTab === 'parts') {
+    spEl.classList.add('parts-mode');
+    const ps = $('partsShop'); if (ps) ps.classList.remove('hidden');
+    renderPartsShop();
+    refreshCreditsUI();
+    return;
+  }
+  spEl.classList.remove('parts-mode');
+  const ps0 = $('partsShop'); if (ps0) ps0.classList.add('hidden');
   const list = shopDefs(); if (!list.length) return;
   const def = shopCurrentDef();
   const cat = garage.CATEGORY_INFO[def.cat];
@@ -1485,6 +1775,7 @@ function renderShop(dir = 0) {
   const info = $('shopInfo');
   if (info) info.innerHTML = `
     <div class="dl-badges">${clsBadgeHTML(def.cls)}<span class="dl-cat cat-pill cp-${def.cat}" style="--catc:${cat.color}; background:${cat.color}">${cat.label}</span><span class="dl-tier ${(def.tier || 0) >= 3 ? 'hyper' : ''}">TIER ${def.tier || 0} · ${tierNames[def.tier || 0] || 'STOCK'}</span>${owned ? `<span class="dl-owned">${eq ? '장착 중' : '보유 중'}</span>` : ''}</div>
+    <div class="dl-brand">${garage.brandBadgeHTML(def.brand, 28)}<span>${escHtml(def.brand || 'APEX')}</span></div>
     <h2 class="dl-name">${escHtml(def.name)}</h2>
     <p class="dl-tag">${escHtml(def.tagline || '')}</p>
     <div class="dl-spec">
@@ -1502,10 +1793,14 @@ function renderShop(dir = 0) {
   const cnt = $('shopCount'); if (cnt) cnt.innerHTML = `<b>${ui.shopIndex + 1}</b> / ${list.length}`;
   const strip = $('shopStrip');
   if (strip) {
-    strip.innerHTML = list.map((c, i) => {
-      const own = garage.isOwned(c.id), eqd = garage.isEquipped(c.id);
-      return `<button class="dl-card cls-${c.cls} ${i === ui.shopIndex ? 'on' : ''} ${own ? 'owned' : ''}" data-shop-idx="${i}" type="button" title="${escHtml(c.name)}"><span class="dlc-cls">${c.cls}</span><span class="dlc-name">${escHtml(c.name)}</span><em class="dlc-pr">PR ${garage.getStats(c.id).pr}${eqd ? ' · 장착' : own ? ' · 보유' : ''}</em></button>`;
-    }).join('');
+    const idxOf = new Map(list.map((c, i) => [c.id, i]));
+    strip.innerHTML = groupByClassList(list).map((g) =>
+      `${stripClsHeadHTML(g.cls, `${g.items.length}대 · PR순`)}` + g.items.map((c) => {
+        const i = idxOf.get(c.id);
+        const own = garage.isOwned(c.id), eqd = garage.isEquipped(c.id);
+        return `<button class="dl-card cls-${c.cls} ${i === ui.shopIndex ? 'on' : ''} ${own ? 'owned' : ''}" data-shop-idx="${i}" type="button" title="${escHtml(c.name)}"><span class="dlc-cls">${c.cls}</span><span class="dlc-name">${garage.brandBadgeHTML(c.brand, 15)}${escHtml(c.name)}</span><em class="dlc-pr">PR ${garage.getStats(c.id).pr}${eqd ? ' · 장착' : own ? ' · 보유' : ''}</em></button>`;
+      }).join('')
+    ).join('');
     const active = strip.querySelector('.dl-card.on');
     if (active && active.scrollIntoView) { try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
   }
@@ -1546,7 +1841,8 @@ function updateShowroomShift() {
   if (showroom.setSceneMode) showroom.setSceneMode(inspectOpen ? 'inspect' : 'home');
 }
 function openShop(tab, focusCarId) {
-  if (tab && garage.CATEGORY_INFO[tab]) ui.shopTab = tab;
+  if (tab === 'parts') { ui.shopTab = 'parts'; ui.firstCarMode = false; }
+  else if (tab && garage.CATEGORY_INFO[tab]) { ui.shopTab = tab; ui.firstCarMode = false; }
   $('tuning').classList.add('hidden');
   if ($('garageView')) $('garageView').classList.add('hidden');
   document.body.classList.remove('garage-open');
@@ -1562,15 +1858,69 @@ function openShop(tab, focusCarId) {
 function closeShop() {
   $('shop').classList.add('hidden');
   document.body.classList.remove('dealer-open');
+  ui.firstCarMode = false;
   updateShowroomShift();
   syncShowroomToGarage();
+}
+
+// ---- v14 4-SECOND CAR PURCHASE REVEAL CINEMATIC ----
+const revealState = { def: null, timers: [], tutorial: false, from: 'shop' };
+function clearRevealTimers() { for (const t of revealState.timers) clearTimeout(t); revealState.timers = []; }
+function closePurchaseReveal(goShop) {
+  clearRevealTimers();
+  const el = $('purchaseReveal'); if (el) el.className = 'overlay reveal hidden';
+  document.body.classList.remove('reveal-open');
+  revealState.def = null; revealState.tutorial = false;
+  if (showroom && showroom.setSceneMode) showroom.setSceneMode('inspect');
+  updateShowroomShift();
+  if (goShop) { const sp = $('shop'); if (sp) sp.classList.remove('hidden'); document.body.classList.add('dealer-open'); renderShop(0); }
+}
+function showPurchaseReveal(def, opts = {}) {
+  if (!def) return;
+  clearRevealTimers();
+  revealState.def = def; revealState.tutorial = !!opts.tutorial; revealState.from = opts.from || 'shop';
+  const el = $('purchaseReveal'); if (!el) return;
+  // hide underlying shop/garage so the real 3D studio car shines through the transparent reveal stage
+  for (const id of ['shop', 'garageView', 'tuning', 'preRaceModal', 'mailModal', 'account']) { const x = $(id); if (x) x.classList.add('hidden'); }
+  document.body.classList.remove('dealer-open', 'garage-open', 'tune-open', 'prerace-open');
+  const ci = garage.CLASS_INFO[def.cls] || { label: 'CLASS ' + def.cls, color: '#9fb0c6', ko: '' };
+  const spec = garage.getCarSpec(def.id);
+  const em = $('rvEmblem'); if (em) em.innerHTML = garage.brandBadgeHTML(def.brand, 92);
+  const br = $('rvBrand'); if (br) br.textContent = def.brand || 'APEX';
+  const md = $('rvModel'); if (md) md.textContent = def.model || def.name;
+  const cl = $('rvClass'); if (cl) { cl.innerHTML = `<span class="cls-badge c-${def.cls}" style="--cc:${ci.color}"><em>CLASS</em><b>${def.cls}</b></span><span class="rv-pr">PR <b>${spec.pr}</b></span>`; }
+  const tg = $('rvTag'); if (tg) tg.textContent = opts.tutorial ? '🎓 첫 CLASS D 차량 획득!' : '구매 완료 · 새 차량이 도착했습니다';
+  const hint = $('rvHint'); if (hint) hint.textContent = opts.tutorial ? '다음: 🔧 TUNE에서 튜닝 부품으로 업그레이드한 뒤 PLAY로 첫 레이스에 출전하세요!' : '';
+  el.className = 'overlay reveal'; // p1 -> p4 phase classes drive the 4s cinematic
+  document.body.classList.add('reveal-open');
+  if (showroom) {
+    showroom.setCar(garage.getAppearance(def.id), { animate: true, dir: 1 });
+    if (showroom.setSceneMode) showroom.setSceneMode('reveal');
+    if (showroom.setViewShift) showroom.setViewShift(0);
+  }
+  // 0.0–0.4s blackout/lights warming · 0.4s lights on · 1.8s brand slam · 2.4–4.0 orbit hero hold · 4.0s buttons ready
+  revealState.timers.push(setTimeout(() => { el.classList.add('lights-on'); try { if (audio) audio.gridRev(0); } catch (e) {} }, 420));
+  revealState.timers.push(setTimeout(() => { el.classList.add('phase-slam'); try { if (audio) audio.gridRev(1); } catch (e) {} }, 1850));
+  revealState.timers.push(setTimeout(() => { el.classList.add('phase-hold'); }, 2450));
+  revealState.timers.push(setTimeout(() => { el.classList.add('ready'); }, 4000));
+  if (audio && audio.ui) audio.ui('buy');
+}
+function openFirstCarShop() {
+  ui.firstCarMode = true; ui.shopTab = 'street'; ui.shopCls = 'D'; ui.shopIndex = 0;
+  const sp = $('shop');
+  for (const id of ['tuning', 'garageView', 'preRaceModal']) { const x = $(id); if (x) x.classList.add('hidden'); }
+  document.body.classList.remove('garage-open', 'tune-open', 'prerace-open');
+  if (sp) sp.classList.remove('hidden');
+  document.body.classList.add('dealer-open');
+  renderShop(0);
+  updateShowroomShift();
 }
 
 // ---- v10.1 GARAGE (my cars showcase: spec panel + horizontal car strip + bold CTA bar) ----
 const garageUI = { tab: 'street', focusId: null };
 // v11 (user fix): MY GARAGE shows ONLY the cars the player actually owns — no locked cards, no prices.
 // Buying happens in SHOP (차량 상점), reachable from the garage action bar.
-function garageList() { return garage.carsByCat(garageUI.tab).filter((c) => garage.isOwned(c.id)); }
+function garageList() { return sortByClassThenPR(garage.carsByCat(garageUI.tab).filter((c) => garage.isOwned(c.id))); }
 function garageFocusDef() {
   const list = garageList(); if (!list.length) return null;
   const f = list.find((c) => c.id === garageUI.focusId);
@@ -1628,7 +1978,7 @@ function renderGarage(dir = 0) {
   const info = $('garageSpec');
   if (info) info.innerHTML = `
     <div class="dl-badges">${clsBadgeHTML(def.cls)}<span class="dl-cat cat-pill cp-${def.cat}" style="--catc:${cat.color}; background:${cat.color}">${cat.label}</span><span class="dl-owned">${eq ? '장착 중' : '보유 중'}</span></div>
-    <span class="gr-brand">${escHtml(def.brand || 'APEX')}</span>
+    <span class="gr-brand">${garage.brandBadgeHTML(def.brand, 26)}<span>${escHtml(def.brand || 'APEX')}</span></span>
     <h2 class="gr-name">${escHtml(def.name)}</h2>
     <p class="dl-tag">${escHtml(def.tagline || '')}</p>
     <div class="dl-spec">
@@ -1645,14 +1995,14 @@ function renderGarage(dir = 0) {
     </div>`;
   const strip = $('garageStrip');
   if (strip) {
-    strip.innerHTML = list.map((c) => {
+    strip.innerHTML = groupByClassList(list).map((g) => `${stripClsHeadHTML(g.cls, `${g.items.length}대 · PR순`)}` + g.items.map((c) => {
       const eqd = garage.isEquipped(c.id);
       return `<button class="gr-card cls-${c.cls} ${c.id === def.id ? 'on' : ''} owned" data-garage-id="${c.id}" type="button">
         <span class="grc-top"><span class="grc-cls">${c.cls}</span><em>${eqd ? '장착 중' : '보유'}</em></span>
-        <b class="grc-name">${escHtml(c.name)}</b>
+        <b class="grc-name">${garage.brandBadgeHTML(c.brand, 15)}${escHtml(c.name)}</b>
         <span class="grc-foot"><span>PR ${garage.getStats(c.id).pr}</span><span>${garage.CATEGORY_INFO[c.cat].label}</span></span>
       </button>`;
-    }).join('');
+    }).join('')).join('');
     const act = strip.querySelector('.gr-card.on');
     if (act && act.scrollIntoView) { try { act.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
   }
@@ -1812,21 +2162,27 @@ function renderTuning() {
 
   const body = $('tuneBody'); if (!body) return;
   if (tuneUI.tab === 'perf') {
+    const partsHave = garage.getParts();
     body.innerHTML = garage.TUNE_PARTS.map((part) => {
       const realLv = stState.tune[part.id];
       const pvLv = tuneUI.previewTune[part.id];
       const nextLv = Math.min(garage.TUNE_MAX, realLv + 1);
       const cost = realLv >= garage.TUNE_MAX ? null : garage.TUNE_COSTS[realLv];
+      const need = realLv >= garage.TUNE_MAX ? 0 : garage.partNeed(realLv);
+      const own = partsHave[part.id] || 0;
+      const shortP = own < need;
       const isMax = realLv >= garage.TUNE_MAX;
       const selected = !!(tuneUI.pending && tuneUI.pending.type === 'tune' && tuneUI.pending.part === part.id);
       const pips = Array.from({ length: garage.TUNE_MAX }, (_, i) => `<i class="${i < pvLv ? 'on' : ''} ${i === pvLv - 1 && pvLv > realLv ? 'nv' : ''}"></i>`).join('');
-      return `<button class="titem perf ${selected ? 'on' : ''} ${isMax ? 'maxed' : ''}" data-tune-part="${part.id}" type="button" ${isMax ? 'disabled' : ''}>
-        <div class="ti-head"><b>${part.name}</b><span>Lv.${realLv}${isMax ? ' · MAX' : ` → ${nextLv}`}/${garage.TUNE_MAX}</span></div>
+      const pInfo = garage.PART_INFO[part.id] || { icon: '🔧', name: part.name };
+      return `<button class="titem perf ${selected ? 'on' : ''} ${isMax ? 'maxed' : ''} ${shortP ? 'short-part' : ''}" data-tune-part="${part.id}" type="button" ${isMax ? 'disabled' : ''}>
+        <div class="ti-head"><b>${pInfo.icon} ${part.name}</b><span>Lv.${realLv}${isMax ? ' · MAX' : ` → ${nextLv}`}/${garage.TUNE_MAX}</span></div>
         <div class="ti-pips">${pips}</div>
         <em class="ti-sub">${part.sub}</em>
-        <i class="ti-price">${isMax ? 'MAX 상한 도달' : `${garage.formatCR(cost)} CR`}</i>
+        <span class="ti-parts ${shortP ? 'short' : 'ok'}">${isMax ? 'MAX 도달' : `${pInfo.name} <b>보유 ${own} / 필요 ${need}</b>`}</span>
+        <i class="ti-price">${isMax ? 'MAX 상한 도달' : `${garage.formatCR(cost)} CR + 부품 ${need}`}</i>
       </button>`;
-    }).join('');
+    }).join('') + `<button class="titem parts-shop-btn" data-open-parts="1" type="button"><b>🔧 튜닝 부품 상점</b><span>부족한 부품을 CR · GEM으로 구매 →</span></button>`;
   } else {
     const slot = tuneUI.slot;
     if (!capOf(caps, slot)) {
@@ -1873,7 +2229,7 @@ function tunePickPart(def, partId) {
   const part = garage.TUNE_PARTS.find((p) => p.id === partId) || { name: partId };
   // one pending preview at a time: start from the saved tune, preview the next level of this part
   tuneUI.previewTune = { ...stState.tune, [partId]: realLv + 1 };
-  tuneUI.pending = { type: 'tune', part: partId, key: null, level: realLv + 1, price: garage.TUNE_COSTS[realLv], name: `${part.name} Lv.${realLv + 1}` };
+  tuneUI.pending = { type: 'tune', part: partId, key: null, level: realLv + 1, price: garage.TUNE_COSTS[realLv], partsNeed: garage.partNeed(realLv), partsOwned: garage.getPartCount(partId), name: `${part.name} Lv.${realLv + 1}` };
   if (audio && audio.ui) audio.ui('tap');
   renderTuning();
 }
@@ -1895,16 +2251,23 @@ function openTuneConfirm() {
   const def = garage.getShowcaseDef(); if (!def) return;
   const pend = validatePending(def); if (!pend) return;
   const cr = garage.getCR(), price = pend.price || 0;
+  let needParts = 0, ownParts = 0, pInfo = null, shortParts = false;
+  if (pend.type === 'tune') {
+    needParts = garage.partNeed(pend.level - 1); ownParts = garage.getPartCount(pend.part); pInfo = garage.PART_INFO[pend.part]; shortParts = ownParts < needParts;
+    pend.partsNeed = needParts; pend.partsOwned = ownParts;
+  }
   const cfItem = $('cfItem'), cfRows = $('cfRows'), ok = $('cfOk');
   if (cfItem) cfItem.innerHTML = `<b>${escHtml(pend.name)}</b><span>${escHtml(def.name)} · ${escHtml(garage.CLASS_INFO[def.cls].label)}</span>`;
   if (cfRows) {
     cfRows.innerHTML = `
       <div class="cf-row"><span>항목 가격</span><b>${price > 0 ? garage.formatCR(price) + ' CR' : '무료 (보유)'}</b></div>
+      ${pend.type === 'tune' ? `<div class="cf-row ${shortParts ? 'warn' : ''}"><span>${pInfo.icon} ${pInfo.name}</span><b>보유 ${ownParts} / 필요 ${needParts}${shortParts ? ` · ${needParts - ownParts}개 부족` : ''}</b></div>` : ''}
       <div class="cf-row"><span>보유 잔액</span><b>${garage.formatCR(cr)} CR</b></div>
       <div class="cf-row ${cr < price ? 'warn' : ''}"><span>구매 후 잔액</span><b>${garage.formatCR(Math.max(0, cr - price))} CR</b></div>
       ${cr < price ? `<div class="cf-row warn"><span>부족</span><b>${garage.formatCR(price - cr)} CR 부족</b></div>` : ''}`;
   }
-  if (ok) ok.disabled = cr < price;
+  const cfParts = $('cfParts'); if (cfParts) cfParts.classList.toggle('hidden', !shortParts);
+  if (ok) ok.disabled = cr < price || shortParts;
   $('confirmModal').classList.remove('hidden');
   if (audio && audio.ui) audio.ui('confirm');
 }
@@ -1928,6 +2291,11 @@ function confirmTunePurchase() {
     if (showroom) showroom.setCar(tuneLookAppearance(def, tuneUI.previewLook));
   } else if (res.reason === 'cr') {
     showHomeToast(`CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
+    if (audio && audio.ui) audio.ui('back');
+    closeTuneConfirm();
+  } else if (res.reason === 'parts') {
+    const pi = garage.PART_INFO[res.partId];
+    showHomeToast(`<b>${pi.icon} ${pi.name} ${res.need}개 부족</b> · 부품 상점에서 구매하세요!`);
     if (audio && audio.ui) audio.ui('back');
     closeTuneConfirm();
   } else {
@@ -2010,12 +2378,16 @@ function setupAttractScreen(screen) {
   if ($('multi')) $('multi').classList.add('hidden');
   if ($('ranking')) $('ranking').classList.add('hidden');
   rankUI.modal = false;
-  document.body.classList.remove('dealer-open');
+  document.body.classList.remove('dealer-open', 'in-race', 'prerace-open', 'reveal-open', 'stage-open');
+  for (const id of ['purchaseReveal', 'preRaceModal', 'passModal', 'styleModal', 'onlineModal', 'padModal', 'adminModal', 'mailModal', 'inviteToast', 'tutorialHud', 'elimDanger']) { const el = $(id); if (el) el.classList.add('hidden'); }
+  document.body.classList.remove('elim-alert');
+  disposeTutorialCoins();
   mp.stopRoomListPoll();
   multiUI.open = false;
   document.body.classList.remove('cine');
   $('home').classList.toggle('hidden', state.screen !== 'home');
   $('title').classList.toggle('hidden', state.screen !== 'title');
+  if (showroom && showroom.setActive) showroom.setActive(true);
   document.body.classList.remove('is-touch', 'kb-active');
   refreshTitleRecords();
   refreshCreditsUI();
@@ -2031,8 +2403,15 @@ function setupAttractScreen(screen) {
   updateMuteButtons();
 }
 
-function setupHome() { setupAttractScreen('home'); refreshHomeRank(true); }
-function setupTitle() { setupAttractScreen('title'); }
+function setupHome(force) {
+  // v14.7 single-source-of-truth guard: unintended/async callers can NEVER bring HOME over an active race
+  if (!force && state.screen === 'race' && R && R.phase !== 'finished' && !state.paused) return;
+  setupAttractScreen('home'); refreshHomeRank(true);
+}
+function setupTitle(force) {
+  if (!force && state.screen === 'race' && R && R.phase !== 'finished' && !state.paused) return;
+  setupAttractScreen('title');
+}
 
 // ---------------------------------------------------------------------------
 // v8 — full-screen front main title (double tap / Enter / Space → 3D showroom home)
@@ -2048,10 +2427,10 @@ function hideFrontTitle() {
   frontTitleOpen = false;
   document.body.classList.remove('front-title-open');
   if ($('frontTitle')) $('frontTitle').classList.add('hidden');
-  if ($('home')) $('home').classList.remove('hidden');
+  if ($('home') && state.screen === 'home' && !document.body.classList.contains('in-race')) $('home').classList.remove('hidden');
 }
 function enterFromTitle() {
-  if (!frontTitleOpen) return;
+  if (!frontTitleOpen || state.screen !== 'home' || document.body.classList.contains('in-race')) return;
   hideFrontTitle();
   // synchronous inside the gesture → unlocks Web Audio + BGM on iOS Safari
   if (audio) audio.unlock();
@@ -2061,6 +2440,7 @@ function enterFromTitle() {
   if (audio && audio.lapBeep) audio.lapBeep();
   refreshHomeRank(false);
   if (mail) mail.onLoginChange();
+  maybeStartTutorial();
 }
 // v8.1 (user correction): ONE tap / click anywhere on the title starts the game immediately
 // (still synchronous inside the gesture, so iOS Safari unlocks Web Audio + BGM on that first tap).
@@ -2181,7 +2561,9 @@ function stepPlayer(race, h, inp) {
   const isDrsCar = cfg.gauge === 'drs';
   const inDrsZone = isDrsCar && tr.inDrs(p.s);
   const minBoostSpeed = 1.0; // fires right after GO even at low speed — no dead presses
-  if (race.phase === 'race' && inp.boost && vL > minBoostSpeed && (p.boostLatch ? p.gauge > 0 : p.gauge >= BOOST_MIN)) {
+  const infectedBoost = !!(race.infection && race.infection.active && race.infection.patient === 'player');
+  if (infectedBoost) { p.gauge = 1; p.boostLatch = true; }
+  else if (race.phase === 'race' && inp.boost && vL > minBoostSpeed && (p.boostLatch ? p.gauge > 0 : p.gauge >= BOOST_MIN)) {
     p.boostLatch = true;
   } else {
     p.boostLatch = false;
@@ -2306,20 +2688,39 @@ function postPlayer(race, dt, inp) {
   p.s = nr.s; p.idx = nr.idx; p.lat = nr.lat;
   if (race.phase === 'race') {
     if (tr.sprint) {
-      // v11 A→B SPRINT: point-to-point, no lap looping — finish when the run reaches 100%
+      // v11/v14 A→B SPRINT: point-to-point — finish ONLY at progress >= 99% / 100% of the course
       const d = p.s - prevS;
       if (Math.abs(d) < 60) p.totalDist += d;
-      if (p.totalDist >= tr.L) {
+      p.sprintMaxProg = Math.max(p.sprintMaxProg || 0, p.totalDist / tr.L);
+      if (p.lapsDone < 1 && p.sprintMaxProg >= 0.99 && p.totalDist >= tr.L - 0.05) {
         p.totalDist = tr.L; p.lapsDone = 1;
         onLapComplete(race, 1);
       }
     } else {
       const d = wrapDelta(p.s - prevS, tr.L);
       if (Math.abs(d) < 40) p.totalDist += d;
-      const newLaps = Math.floor(p.totalDist / tr.L);
-      if (newLaps > p.lapsDone && p.totalDist > 0) {
-        p.lapsDone = newLaps;
-        if (newLaps >= 1) onLapComplete(race, newLaps);
+      // v14 SECTOR / CHECKPOINT GUARD: a lap only counts on a genuine forward start-line crossing
+      // AFTER covering >= 75% of the current lap since the previous crossing.
+      // Spawn-wrap, reverse-across-line, teleports or glitches can NEVER increment a lap or finish early.
+      const crossedFwd = prevS > tr.L * 0.72 && p.s < tr.L * 0.28;
+      const crossedBack = prevS < tr.L * 0.28 && p.s > tr.L * 0.72;
+      if (crossedFwd) {
+        // 3-sector checkpoint guard: sectors 0-25%, 25-50%, 50-75% must ALL be visited before the line counts
+        const sectorsOk = ((p.lapSectors || 0) & 7) === 7;
+        const guardOk = sectorsOk && (p.lapMaxS || 0) >= tr.L * 0.75;
+        const distOk = p.totalDist >= (p.lapsDone || 0) * tr.L + tr.L * 0.75 - 15;
+        if (guardOk && distOk && p.totalDist > 0) {
+          p.lapsDone = (p.lapsDone || 0) + 1;
+          p.lapMaxS = 0; p.lapSectors = 0;
+          onLapComplete(race, p.lapsDone);
+        } else {
+          // glitch / spawn / teleport crossing: ignore completely, restart lap progress tracking from the line
+          p.lapMaxS = 0; p.lapSectors = 0;
+        }
+      } else if (!crossedBack) {
+        p.lapMaxS = Math.max(p.lapMaxS || 0, p.s);
+        const sec = Math.min(3, Math.max(0, Math.floor((p.s / tr.L) * 4)));
+        p.lapSectors = (p.lapSectors || 0) | (1 << sec);
       }
     }
   }
@@ -2528,6 +2929,9 @@ function bankDrift(race) {
 }
 
 function onLapComplete(race, lapsDone) {
+  if (race.phase !== 'race') return;
+  // strict duplicate guard: lap numbers must advance exactly 1 → 2 → 3 …
+  if (!lapsDone || lapsDone <= race.lapTimes.length) return;
   const p = race.player, tr = race.track;
   const lapTime = race.raceTime - race.lapStart;
   race.lapTimes.push(lapTime);
@@ -2577,14 +2981,30 @@ function updateAI(race, dt) {
   if (race.phase === 'finished' && race.cine) {
     for (const ai of race.ai) { if (ai.car && ai.car.group) ai.car.group.visible = false; }
     for (const rem of race.remotes || []) { if (rem.car && rem.car.group) rem.car.group.visible = false; }
+    syncAILodPack(race);
     return;
   }
   for (const ai of race.ai) {
-    if (ai.eliminated) { ai.speed = 0; ai.brakingVis = false; if (ai.car && ai.car.group) ai.car.group.visible = false; continue; }
+    if (ai.eliminated) {
+      ai.speed = 0; ai.brakingVis = false;
+      if (ai.car && ai.car.group) {
+        if ((ai.wreckT || 0) > 0) {
+          ai.wreckT -= dt;
+          const k = 1 - Math.max(0, ai.wreckT) / 1.25;
+          const eyW = tr.elevAt ? tr.elevAt(ai.s) : 0;
+          ai.car.group.visible = true;
+          ai.car.group.position.set(ai.x, eyW + Math.sin(k * Math.PI) * 0.55, ai.z);
+          ai.car.group.rotation.set(Math.sin(k * 22) * 0.25, ai.yaw + k * 0.55, k * 1.05);
+          ai.car.setBoost(false); ai.car.setDRS(false); ai.car.setBrake(true);
+        } else ai.car.group.visible = false;
+      }
+      continue;
+    }
     const car = ai.car;
     // v10 KNOCKDOWN spin-out & respawn behind
     if (ai.knockT > 0) {
       ai.knockT -= dt;
+      ai.y = 0; ai.vy = 0; ai.inAir = false; ai.pitch = 0;
       ai.speed = Math.max(0, ai.speed - 26 * dt);
       ai.boosting = false;
       if (car) {
@@ -2613,13 +3033,17 @@ function updateAI(race, dt) {
     const straight = Math.abs(tr.kappa[aheadIdx]) < 0.0085;
     // v10 boost logic: start burst + pickup boost (boostT) + straight-line nitro flames
     let boosting = false;
+    const infectedAI = !!ai.infected;
     if (racing && !ai.finished) {
-      if (ai.boostT > 0) { boosting = true; ai.boostT -= dt; }
+      if (infectedAI) { boosting = true; ai.gauge = 1; ai.boostT = 0.25; }
+      else if (ai.boostT > 0) { boosting = true; ai.boostT -= dt; }
       else if (race.phase === 'race' && straight && ai.speed > 17 && (ai.gauge || 0) > 0.22) boosting = true;
     }
     ai.boosting = boosting;
     ai.drsActive = boosting;
-    if (boosting) {
+    if (infectedAI) {
+      vTarget *= 1.14; ai.gauge = 1;
+    } else if (boosting) {
       ai.gauge = Math.max(0, (ai.gauge || 0) - 0.20 * dt);
       vTarget *= 1.11;
     } else if (racing) {
@@ -2645,31 +3069,112 @@ function updateAI(race, dt) {
       ai.finished = true; ai.finishTime = race.raceTime;
     }
 
-    // lane target: personal bias + inside line + avoidance
+    // lane target: personal spread lane + inside line + smart overtaking avoidance (never a wall)
+    const maxLat = tr.halfWidth - 1.3;
     let targetLat = ai.laneBias + clamp(tr.kappa[aheadIdx] * 42, -2.4, 2.4) * cfg.ai.lineAmount * 0.55;
-    for (const other of race.allCars) {
-      if (other === ai) continue;
-      const gap = other.totalDist - ai.totalDist;
-      if (gap > 0.4 && gap < 14 && Math.abs(other.lat - ai.lat) < 2.4) {
-        targetLat = other.lat + (ai.lat >= other.lat ? 1 : -1) * 2.2;
+    // v14.2 — deliberate ramp seeking: steer toward slim jump ramps and launch airborne!
+    let rampSeek = null;
+    if (racing && !ai.inAir && !ai.finished && (ai.rampLove || 0) > 0.5 && tr.ramps && tr.ramps.length) {
+      for (const r of tr.ramps) {
+        const dR = tr.sprint ? (r.s0 - ai.s) : wrapDelta(r.s0 - ai.s, tr.L);
+        if (dR > 3 && dR < 24 && Math.abs(r.lat) <= maxLat + 0.4) { rampSeek = r; break; }
       }
     }
-    const maxLat = tr.halfWidth - 1.35;
+    if (rampSeek) {
+      const off = ((ai.id % 3) - 1) * 0.52;
+      targetLat = clamp(rampSeek.lat + off, -Math.max(0.5, rampSeek.width / 2 - 0.35), Math.max(0.5, rampSeek.width / 2 - 0.35));
+      // if another car is right beside on the ramp lane, pick the free side of that ramp
+      for (const other of race.allCars) {
+        if (other === ai) continue;
+        const gap = other.totalDist - ai.totalDist;
+        if (gap > -1.5 && gap < 7 && Math.abs((other.lat || 0) - targetLat) < 1.5) {
+          const alt = targetLat > 0 ? targetLat - 1.1 : targetLat + 1.1;
+          targetLat = clamp(alt, -Math.max(0.5, rampSeek.width / 2 - 0.35), Math.max(0.5, rampSeek.width / 2 - 0.35));
+          break;
+        }
+      }
+    } else {
+      // avoidance: pick the side with MORE open room, never push into a wall or stack into other cars
+      let blockedBy = null, bestGap = 1e9;
+      for (const other of race.allCars) {
+        if (other === ai) continue;
+        const gap = other.totalDist - ai.totalDist;
+        if (gap > 0.6 && gap < 12 && Math.abs((other.lat || 0) - ai.lat) < 2.05) {
+          if (gap < bestGap) { bestGap = gap; blockedBy = other; }
+        }
+      }
+      if (blockedBy) {
+        const oLat = blockedBy.lat || 0;
+        const leftRoom = oLat - (-maxLat), rightRoom = maxLat - oLat;
+        const preferLeft = (ai.lat < oLat) || (Math.abs(ai.lat - oLat) < 0.4 && leftRoom > rightRoom);
+        let cand = oLat + (preferLeft ? -2.45 : 2.45);
+        if (Math.abs(cand) > maxLat) cand = oLat + (preferLeft ? 2.45 : -2.45);
+        targetLat = clamp(cand, -maxLat, maxLat);
+      } else {
+        // gentle repulsion from cars alongside so packs fan out across the wider road
+        for (const other of race.allCars) {
+          if (other === ai) continue;
+          const gap = other.totalDist - ai.totalDist;
+          if (Math.abs(gap) <= 1.2 && Math.abs((other.lat || 0) - ai.lat) < 2.2) {
+            const dir = ai.lat >= (other.lat || 0) ? 1 : -1;
+            targetLat = clamp(targetLat + dir * 1.4, -maxLat, maxLat);
+            break;
+          }
+        }
+      }
+    }
     targetLat = clamp(targetLat, -maxLat, maxLat);
-    ai.lat = damp(ai.lat, targetLat, 1.4, dt);
+    ai.lat = damp(ai.lat, targetLat, rampSeek ? 2.8 : 1.8, dt);
     const pt = tr.pointAt(ai.s, ai.lat, tmpP);
     ai.x = pt.x; ai.z = pt.z; ai.yaw = pt.yaw; ai.idx = idx;
+
+    // v14.2 — AI ramp physics: follow wedge height, launch at the ramp lip, fly with real y arc & landing sparks
+    if (racing && !ai.finished) {
+      if (!ai.inAir) {
+        const hitR = tr.rampAt ? tr.rampAt(ai.s, ai.lat) : null;
+        if (hitR) {
+          const r = hitR.ramp;
+          ai.onRamp = true; ai.y = r.height * hitR.progress; ai.pitch = r.angle;
+          if ((hitR.progress >= 0.9 || hitR.progress >= 0.5 && ai.s + Math.max(0, ai.speed) * dt >= r.s1 - 0.05) && ai.speed > 14) {
+            ai.inAir = true; ai.onRamp = false; ai.airTime = 0; ai.y = r.height;
+            ai.vy = ai.speed * r.slope * 1.5 + 1.6 + (ai.boosting ? 1.2 : 0);
+            ai.airJumps = (ai.airJumps || 0) + 1;
+            if (Math.hypot(ai.x - p.x, ai.z - p.z) < 55) spawnSmoke(ai.x, ai.y + 0.2, ai.z, 0, 0, false);
+          }
+        } else { ai.onRamp = false; ai.y = 0; ai.pitch = damp(ai.pitch || 0, 0, 12, dt); }
+      }
+      if (ai.inAir) {
+        ai.airTime = (ai.airTime || 0) + dt;
+        ai.vy -= 26 * dt;
+        ai.y += ai.vy * dt;
+        ai.pitch = damp(ai.pitch || 0, Math.atan2(ai.vy, Math.max(Math.abs(ai.speed), 6)) * 0.85, 10, dt);
+        if (ai.y <= 0) {
+          const impact = Math.max(0, -ai.vy);
+          ai.y = 0; ai.vy = 0; ai.inAir = false; ai.pitch = 0; ai.onRamp = false;
+          const eyL = tr.elevAt ? tr.elevAt(ai.s) : 0;
+          for (let k = 0; k < Math.min(10, 4 + Math.round(ai.airTime * 6)); k++) {
+            const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 6;
+            spawnSpark(ai.x, eyL + 0.25, ai.z, Math.cos(a) * sp, 1.2 + Math.random() * 2.4, Math.sin(a) * sp, k % 2 ? 0xffb040 : 0xcfe4ff, 0.2 + Math.random() * 0.25, 0.35 + Math.random() * 0.3);
+          }
+          for (let k = 0; k < 3; k++) spawnSmoke(ai.x + (Math.random() - 0.5) * 1.4, eyL + 0.25, ai.z + (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, false);
+        }
+      }
+    } else if (race.phase === 'countdown') { ai.y = 0; ai.vy = 0; ai.inAir = false; ai.pitch = 0; }
 
     if (car) {
       car.group.visible = true;
       const eyA = tr.elevAt ? tr.elevAt(ai.s) : 0;
-      car.group.position.set(ai.x, eyA, ai.z);
-      car.group.rotation.set(0, ai.yaw, 0);
+      const cdRev = race.phase === 'countdown';
+      const revBeat = cdRev && (((Math.floor(performance.now() / 95) + ai.id) % 4) !== 0);
+      const revShake = cdRev ? Math.abs(Math.sin(performance.now() * 0.035 + ai.id)) * 0.035 : 0;
+      car.group.position.set(ai.x, eyA + (ai.y || 0) + revShake, ai.z);
+      car.group.rotation.set(ai.pitch || 0, ai.yaw, 0);
+      if (car.setHead) car.setHead(true);
       car.setSteer(-clamp(tr.kappa[aheadIdx] * 22, -1, 1));
       car.updateWheels(dt, ai.speed);
       car.setBrake(decel && !boosting);
-      car.setBoost(boosting);
-      car.setDRS(boosting && cfg.key === 'f1');
+      car.setBoost(cdRev ? revBeat : boosting);
+      car.setDRS((cdRev ? revBeat : boosting) && cfg.key === 'f1');
     }
   }
   // player <-> AI soft collisions + v10 KNOCKDOWN (boosting side-slam / pinning a rival against the wall)
@@ -2713,6 +3218,7 @@ function updateAI(race, dt) {
       }
     }
   }
+  syncAILodPack(race);
 }
 
 // ---------------------------------------------------------------------------
@@ -2782,7 +3288,11 @@ function updateRaceFlow(race, dt) {
         world.setGantry(race.lightsOn);
       }
       const num = String(3 - stepIdx);
-      if (race._cdShown !== num) { race._cdShown = num; setCountdownBig(num, 'num'); audio.countBeep(); }
+      if (race._cdShown !== num) {
+        race._cdShown = num; setCountdownBig(num, 'num'); audio.countBeep(); audio.gridRev(stepIdx); if (bgm) bgm.setDuck(0.86);
+        // v14.10 — brief mode rule explanation appears with the "3" countdown and fades before GO! (never collides with GO!)
+        if (stepIdx === 0) { const md = raceModeDesc(race); if (md && md.desc) showToast(md.title, md.desc, ((md.cls || '') + ' cdmode').trim(), 2.65); }
+      }
     } else {
       // GO!
       race.phase = 'race';
@@ -2795,8 +3305,13 @@ function updateRaceFlow(race, dt) {
       const icGO = $('introCap'); if (icGO) icGO.classList.remove('show');
       audio.goBeep();
       audio.ui('start');
+      if (bgm) bgm.setDuck(1);
+      // v14.10 — dismiss any countdown toast so GO! is clean and never overlaps a mode banner
+      { const ht = $('hudToast'); if (ht) ht.classList.remove('show'); clearTimeout(toastTimeout); }
       // AI launch bursts!
       for (const ai of race.ai) { ai.boostT = Math.max(ai.boostT || 0, ai.startBoost || 1.0); }
+      // v14.6 multiplayer: flush pre-race grid snapshots so remote cars launch immediately on GO!
+      if (race.multi) { for (const rem of race.remotes || []) { rem.snaps = []; rem.lastSnapAt = 0; rem.speed = 0; rem.snapSteer = 0; rem.boost = false; } race._multiGoAt = performance.now(); }
       if (race.cfg && race.cfg.gauge) { /* keep player gauge from reset */ }
     }
     return;
@@ -2811,46 +3326,102 @@ function updateRaceFlow(race, dt) {
         setCountdownBig('');
       }
     }
-    if (race.rule === 'drift' && race.stage && race.stage.timeLimit && race.raceTime >= race.stage.timeLimit) {
-      race.timeUp = true;
-      finishRace(race);
-      return;
+    if ((race.rule === 'knockout' || race.rule === 'elimination') && race.ko && !race.ko.done) updateKnockout(race, dt);
+    if (race.elimWreckT > 0) {
+      race.elimWreckT -= dt;
+      const pe = race.player; pe.speed = 0; pe.vx = 0; pe.vz = 0; pe.vLong = 0; pe.vLat = 0;
+      if (race.elimWreckT <= 0) { race.elimWreckT = 0; race.noCine = true; finishRace(race); return; }
     }
-    if (race.rule === 'knockout' && race.ko && !race.ko.done) updateKnockout(race, dt);
+    if (race.rule === 'infection' && race.infection) updateInfection(race, dt);
   }
 }
 
 // v9 KNOCKOUT rule — every koInterval seconds the last-place car (player or AI) is eliminated; last one standing wins.
+function raceModeDesc(race) {
+  const rule = race.rule || 'free';
+  if (race.earningKind === 'quick-race') return { title: '퀵 레이스 · 파밍 컵', desc: '반복 주행으로 CR + 튜닝 부품을 모으세요!', cls: 'air' };
+  if (race.earningKind === 'daily-credit') return { title: '⚡ 데일리 크레딧 런', desc: 'CR 2배 보상 · 하루 3회 도전 가능!', cls: 'air' };
+  if (race.earningKind === 'daily-parts') return { title: '💰 데일리 부품 컵', desc: '튜닝 부품 2배 드롭 · 엔진/타이어 키트 보장!', cls: 'air' };
+  if (rule === 'tutorial') return { title: '🎓 FIRST DRIVE TUTORIAL', desc: '슬라이드 조향 → DRIFT → BOOST → 점프대로 기본을 익히고 금화를 모으세요!', cls: 'air' };
+  if (rule === 'elimination' || rule === 'knockout') return { title: '🔥 최후의 승자', desc: '최하위가 되면 탈락 카운트다운! 0이 되면 바로 폭발 탈락 — 최후의 1위가 우승!', cls: 'bad' };
+  if (rule === 'infection') return { title: '☣ 감염 모드', desc: '출발 10초 후 최하위 감염 · 접촉 전염 · 무한 니트로 · 게이트로 시간 연장!', cls: 'bad' };
+  if (rule === 'sprint') return { title: 'SPRINT · A→B', desc: '원샷 점대점 질주 — 100% 결승선을 먼저 통과하세요!', cls: 'air' };
+  if (rule === 'time') return { title: 'TIME ATTACK', desc: '컷 타임 안에 완주해 ★1·★2·★3을 노리세요!', cls: 'air' };
+  if (rule === 'classic' || rule === 'free') return { title: `CLASSIC · ${race.totalLaps} LAPS`, desc: `${race.totalLaps}랩 레이스 — ★1 완주 · ★2 2위 · ★3 1위!`, cls: '' };
+  return { title: 'RACE START', desc: '', cls: '' };
+}
+function updateElimDangerHud(show, timeLeft) {
+  const el = $('elimDanger'); if (!el) return;
+  if (!show) {
+    if (!el.classList.contains('hidden')) el.classList.add('hidden');
+    document.body.classList.remove('elim-alert');
+    return;
+  }
+  const n = Math.max(0, Math.ceil(timeLeft || 0));
+  const num = $('elimDangerNum');
+  if (num && num.textContent !== String(n)) { num.textContent = String(n); void num.offsetWidth; }
+  el.classList.remove('hidden');
+  el.classList.toggle('critical', n <= 5);
+  document.body.classList.add('elim-alert');
+}
+function spawnExplosion(x, y, z, big = true) {
+  const n = big ? 44 : 24;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * (big ? 14 : 8), up = 2 + Math.random() * (big ? 8 : 5);
+    spawnSpark(x, y + Math.random() * 0.5, z, Math.cos(a) * sp, up, Math.sin(a) * sp,
+      i % 3 === 0 ? 0xffe27a : i % 3 === 1 ? 0xff7a1a : 0xff2f1e, 0.45 + Math.random() * 0.55, 0.55 + Math.random() * 0.55);
+  }
+  for (let i = 0; i < (big ? 12 : 6); i++) {
+    spawnSmoke(x + (Math.random() - 0.5) * 2.4, y + 0.3, z + (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 7, 2 + Math.random() * 5, true);
+  }
+}
+// v9/v14.3 ELIMINATION (최후의 승자) — every interval the last-place car is eliminated.
+// • player in LAST place → big pulsing red danger countdown (탈락 위험! N..1) + red screen-edge pulse
+// • countdown reaches 0 → NO finish cinematic: car explodes on the spot (sparks + crash SFX)
+//   AI wrecks tilted while the race roars on; player gets a ~1.2s wreck impact then goes straight to Results.
 function updateKnockout(race, dt) {
   const ko = race.ko;
-  if (!ko || ko.done) return;
-  if (race.raceTime < ko.nextAt) return;
+  if (!ko || ko.done) { updateElimDangerHud(false); return; }
   const p = race.player;
   const alive = [{ isPlayer: true, d: p.totalDist }, ...race.ai.filter((a) => !a.eliminated).map((a) => ({ isPlayer: false, ai: a, d: a.totalDist }))];
-  if (alive.length <= 1) return;
+  if (alive.length <= 1) { updateElimDangerHud(false); return; }
   let low = alive[0];
   for (const c of alive) if (c.d < low.d) low = c;
+  const timeLeft = Math.max(0, ko.nextAt - race.raceTime);
+  // danger countdown whenever the PLAYER is currently last
+  updateElimDangerHud(low.isPlayer, timeLeft);
+  if (race.raceTime < ko.nextAt) return;
   const round = ko.round + 1;
   ko.round = round;
+  updateElimDangerHud(false);
   if (low.isPlayer) {
     ko.eliminated.push('YOU');
     ko.done = true;
     race.koResult = { won: false, survived: Math.max(0, round - 1), place: alive.length, totalCars: race.totalCars, round };
     p.rank = alive.length;
-    showToast('ELIMINATED!', `${round}라운드 탈락 · ${alive.length}위`, 'bad', 1.8);
-    if (audio) audio.crash(0.6);
-    finishRace(race);
+    // 💥 immediate explosion on the spot — NO finish cinematic
+    const ey = race.track && race.track.elevAt ? race.track.elevAt(p.s) : 0;
+    spawnExplosion(p.x, ey + 0.8, p.z, true);
+    p.speed = 0; p.vx = 0; p.vz = 0; p.vLong = 0; p.vLat = 0; p.boosting = false; p.boostLatch = false; p.drifting = false; p.gauge = 0;
+    if (playerCar) playerCar.group.visible = true;
+    race.shake = 1; race.elimWreckT = 1.25; race.eliminatedPlayer = true;
+    showCallout('💥 탈락!', 'bad', 2.0);
+    showToast('ELIMINATED!', `최하위 탈락 · ${alive.length}위`, 'bad', 1.9);
+    if (audio) { audio.crash(1); audio.ui('wreck'); audio.engineOn(false); }
     return;
   }
   const ai = low.ai;
   ai.eliminated = true;
   ai.finished = true;
   ai.finishTime = race.raceTime;
-  if (ai.car && ai.car.group) ai.car.group.visible = false;
+  ai.speed = 0; ai.boosting = false; ai.boostT = 0; ai.wreckT = 1.25;
+  const eyA = race.track && race.track.elevAt ? race.track.elevAt(ai.s) : 0;
+  spawnExplosion(ai.x, eyA + 0.75, ai.z, true);
+  if (ai.car && ai.car.group) ai.car.group.visible = true;
   ko.eliminated.push(ai.name);
   const remain = alive.length - 1;
-  showToast(`${ai.name} OUT!`, `녹아웃 ${round} · 남은 ${remain}대`, '', 1.7);
-  if (audio) audio.comboChime(2);
+  showToast(`💥 ${ai.name} OUT!`, `최후의 승자 ${round}라운드 · 남은 ${remain}대`, 'bad', 1.8);
+  if (audio) { audio.comboChime(2); audio.crash(0.65); }
   if (remain <= 1) {
     ko.done = true;
     race.koResult = { won: true, survived: round, place: 1, totalCars: race.totalCars, round };
@@ -2860,31 +3431,306 @@ function updateKnockout(race, dt) {
   ko.nextAt += ko.interval || 20;
 }
 
+// ---------------------------------------------------------------------------
+// v14 ☣ INFECTION MODE — 10s after launch the last-place car is infected (toxic green glow,
+// unlimited nitro, contact contagion tag, glowing gates extend the countdown). Timer 0 → BOOM clean respawn.
+// ---------------------------------------------------------------------------
+function ensureInfectionGlowTex() {
+  if (infectionAuraTex) return infectionAuraTex;
+  infectionAuraTex = new THREE.CanvasTexture(makeCanvas(128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 2, 64, 64, 64);
+    g.addColorStop(0, 'rgba(150,255,120,0.95)'); g.addColorStop(0.42, 'rgba(60,255,80,0.55)'); g.addColorStop(1, 'rgba(30,200,60,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  }));
+  infectionAuraTex.colorSpace = THREE.SRGBColorSpace;
+  return infectionAuraTex;
+}
+function makeInfectionAura(carGroup) {
+  const mat = new THREE.SpriteMaterial({ map: ensureInfectionGlowTex(), color: 0x6dff7a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+  const sp = new THREE.Sprite(mat);
+  sp.position.set(0, 0.65, 0); sp.scale.set(4.4, 2.4, 1); sp.visible = false;
+  if (carGroup) carGroup.add(sp);
+  return sp;
+}
+function setInfectionGlow(car, on) {
+  if (!car || !car.group || car.isLodProxy) return;
+  if (!car._infectAura) car._infectAura = makeInfectionAura(car.group);
+  car._infectAura.visible = !!on;
+  if (on) { const t = performance.now() * 0.006; car._infectAura.material.opacity = 0.72 + Math.sin(t) * 0.24; }
+}
+function ensureInfectionGates(race) {
+  if (!infectionGateGroup) {
+    infectionGateGroup = new THREE.Group();
+    scene.add(infectionGateGroup);
+  }
+  while (infectionGateGroup.children.length) { const c = infectionGateGroup.children.pop(); if (c.geometry && c.geometry.__infGate) c.geometry.dispose(); if (c.material && c.material.__infGate) c.material.dispose(); }
+  const tr = race.track, half = tr.halfWidth;
+  const mat = new THREE.MeshBasicMaterial({ color: 0x45ff8a }); mat.__infGate = true;
+  const matDim = new THREE.MeshBasicMaterial({ color: 0x1d7a45 }); matDim.__infGate = true;
+  const postG = new THREE.BoxGeometry(0.34, 6.0, 0.34); postG.__infGate = true;
+  const beamG = new THREE.BoxGeometry((half + 1.6) * 2, 0.34, 0.34); beamG.__infGate = true;
+  const N = race.infection.gateCount || 8;
+  const gates = [];
+  for (let k = 0; k < N; k++) {
+    const s = ((k + 0.6) / N) * tr.L;
+    const p = tr.pointAt(s, 0, {});
+    const g = new THREE.Group(); g.position.set(p.x, (tr.elevAt ? tr.elevAt(s) : 0), p.z); g.rotation.y = p.yaw;
+    for (const sx of [-1, 1]) { const po = new THREE.Mesh(postG, mat); po.position.set(sx * (half + 1.45), 3.0, 0); g.add(po); }
+    const bm = new THREE.Mesh(beamG, mat); bm.position.set(0, 6.0, 0); g.add(bm);
+    g.userData.mat = mat; g.userData.gate = true;
+    infectionGateGroup.add(g);
+    gates.push({ s, group: g, done: false });
+  }
+  race.infection.gates = gates;
+  infectionGateGroup.visible = true;
+}
+function hideInfectionGates() { if (infectionGateGroup) infectionGateGroup.visible = false; }
+function resetInfectionGates(race) {
+  if (!race.infection || !infectionGateGroup) return;
+  race.infection.gatesPassed = {};
+  for (const gt of race.infection.gates) { gt.done = false; gt.group.visible = true; gt.group.scale.setScalar(1); }
+}
+function choosePatient(race) {
+  const p = race.player;
+  const list = [{ isPlayer: true, d: p.totalDist }];
+  for (const ai of race.ai) if (!ai.eliminated && !ai.finished) list.push({ isPlayer: false, ai, d: ai.totalDist });
+  if (list.length < 2) return null;
+  let low = list[0]; for (const c of list) if (c.d < low.d) low = c;
+  return low.isPlayer ? 'player' : low.ai.id;
+}
+function setPatient(race, who) {
+  const inf = race.infection; if (!inf) return;
+  // clear old glow
+  if (playerCar) setInfectionGlow(playerCar, false);
+  for (const ai of race.ai) { ai.infected = false; if (ai.car) setInfectionGlow(ai.car, false); }
+  inf.patient = who; inf.active = !!who; inf.timer = inf.maxTimer || 14;
+  if (who === 'player') {
+    setInfectionGlow(playerCar, true);
+    showCallout('☣ INFECTED!', 'infect', 1.7);
+    if (audio) audio.ui('start');
+  } else if (who != null) {
+    const ai = race.ai[who]; if (ai) { ai.infected = true; if (ai.car) setInfectionGlow(ai.car, true); ai.boostT = 0.4; }
+    showCallout(`☣ ${ai ? ai.name : 'RIVAL'} INFECTED!`, 'infect', 1.5);
+  }
+}
+function infectionExplode(race, who) {
+  const inf = race.infection; if (!inf) return;
+  if (who === 'player') {
+    const p = race.player;
+    for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 11; spawnSpark(p.x, 0.3 + Math.random() * 0.5, p.z, Math.cos(a) * sp, 1.5 + Math.random() * 5, Math.sin(a) * sp, i % 2 ? 0x6dff7a : 0xffb040, 0.35 + Math.random() * 0.4, 0.5 + Math.random() * 0.45); }
+    for (let i = 0; i < 8; i++) spawnSmoke(p.x + (Math.random() - 0.5) * 2, 0.4, p.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, true);
+    p.wreckedT = 1.15; p.vx = 0; p.vz = 0; p.speed = 0; p.vLong = 0; p.vLat = 0; p.inAir = false; p.y = 0; p.boosting = false; p.boostLatch = false;
+    race.wreck = { t: 0, x: p.x, z: p.z }; race.shake = 1;
+    showCallout('☣ BOOM!', 'bad', 1.5);
+    if (audio) { audio.ui('wreck'); audio.crash(0.9); }
+  } else {
+    const ai = race.ai[who];
+    if (ai) {
+      for (let i = 0; i < 20; i++) { const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 9; spawnSpark(ai.x, 0.35 + Math.random() * 0.4, ai.z, Math.cos(a) * sp, 1.5 + Math.random() * 4, Math.sin(a) * sp, i % 2 ? 0x6dff7a : 0xffb040, 0.3 + Math.random() * 0.35, 0.45 + Math.random() * 0.4); }
+      ai.knockT = 1.05; ai.speed *= 0.35; ai.boostT = 0; ai.infected = false;
+      if (ai.car) setInfectionGlow(ai.car, false);
+      showCallout(`☣ ${ai.name} BOOM!`, 'infect', 1.3);
+    }
+    if (audio) audio.crash(0.5);
+  }
+  inf.active = false; inf.patient = null; inf.cured = (inf.cured || 0) + 1; inf.nextAt = race.raceTime + 8;
+}
+function updateInfection(race, dt) {
+  const inf = race.infection; if (!inf || race.phase !== 'race') return;
+  const tr = race.track, p = race.player;
+  // gates pulse & expire visibility
+  for (const gt of inf.gates || []) {
+    if (gt.done) continue;
+    gt.group.scale.setScalar(1 + Math.sin(performance.now() * 0.006 + gt.s) * 0.025);
+  }
+  if (!inf.active) {
+    if (race.raceTime >= inf.nextAt) {
+      const who = choosePatient(race);
+      if (who != null) setPatient(race, who);
+    }
+    return;
+  }
+  inf.timer -= dt;
+  // patient position helper
+  const patPlayer = inf.patient === 'player';
+  const patAI = patPlayer ? null : race.ai[inf.patient];
+  if (!patPlayer && (!patAI || patAI.eliminated)) { setPatient(race, null); inf.nextAt = race.raceTime + 4; return; }
+  // passing glowing gates extends timer (+3s)
+  const patS = patPlayer ? p.s : patAI.s;
+  const patLat = patPlayer ? p.lat : patAI.lat;
+  for (let gi = 0; gi < (inf.gates || []).length; gi++) {
+    const gt = inf.gates[gi]; if (gt.done) continue;
+    if (Math.abs(wrapDelta(patS - gt.s, tr.L)) < 4.2 && Math.abs(patLat) < tr.halfWidth + 0.5 && !(patPlayer && p.inAir)) {
+      gt.done = true; gt.group.visible = false; inf.gatesPassed[gi] = 1; inf.gateExtends++; inf.timer = Math.min(30, inf.timer + 3);
+      showCallout('GATE +3s', 'infect', 1.0);
+      if (audio && audio.ui) audio.ui('pickup');
+    }
+  }
+  // contact contagion (tag): patient touches a healthy car -> that car becomes patient, old patient recovers
+  const targets = [];
+  if (patPlayer) { for (const ai of race.ai) if (!ai.eliminated && !ai.finished && ai.knockT <= 0) targets.push({ who: ai.id, x: ai.x, z: ai.z }); }
+  else {
+    if (!p.finished && p.wreckedT <= 0) targets.push({ who: 'player', x: p.x, z: p.z });
+    for (const ai of race.ai) if (ai.id !== patAI.id && !ai.eliminated && !ai.finished && !ai.infected && ai.knockT <= 0) targets.push({ who: ai.id, x: ai.x, z: ai.z });
+  }
+  const px_ = patPlayer ? p.x : patAI.x, pz_ = patPlayer ? p.z : patAI.z;
+  for (const t of targets) {
+    if (Math.hypot(t.x - px_, t.z - pz_) < 2.7) {
+      inf.tags++; inf.maxTimer = 14;
+      setPatient(race, t.who);
+      inf.timer = Math.min(22, (inf.maxTimer || 14) + 2);
+      if (audio) audio.ui('knockdown');
+      break;
+    }
+  }
+  if (inf.timer <= 0) infectionExplode(race, inf.patient);
+}
+
+// ---------------------------------------------------------------------------
+// v14 🎓 INTERACTIVE FIRST-TIME TUTORIAL — guided steering/drift/boost/jump with glowing CR coins
+// (hard cap 10,000 CR per account, paid once; finish → SHOP filtered to affordable CLASS D starters)
+// ---------------------------------------------------------------------------
+function disposeTutorialCoins() {
+  if (!tutCoinSys) return;
+  try { scene.remove(tutCoinSys.mesh); tutCoinSys.mesh.geometry.dispose(); tutCoinSys.mesh.material.dispose(); } catch (e) {}
+  tutCoinSys = null;
+}
+function buildTutorialCoins(race) {
+  disposeTutorialCoins();
+  const tr = race.track;
+  const geo = new THREE.CylinderGeometry(0.42, 0.42, 0.10, 14);
+  geo.rotateX(Math.PI / 2);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffc23a, emissive: 0xffa200, emissiveIntensity: 1.35, metalness: 0.85, roughness: 0.22 });
+  const mesh = new THREE.InstancedMesh(geo, mat, TUT_COIN_N);
+  mesh.frustumCulled = false;
+  const coins = [];
+  for (let i = 0; i < TUT_COIN_N; i++) {
+    const s = tr.L * (0.055 + (0.89 * i) / (TUT_COIN_N - 1));
+    const idx = Math.max(0, Math.min(tr.n - 1, Math.floor((s / tr.ds) % tr.n)));
+    const kp = tr.kappa[idx] || 0;
+    let lat = clamp(-kp * 52, -(tr.halfWidth - 1.5), tr.halfWidth - 1.5) + Math.sin(i * 1.17) * 0.55;
+    lat = clamp(lat, -(tr.halfWidth - 1.2), tr.halfWidth - 1.2);
+    const pt = tr.pointAt(s, lat, {});
+    const gy = pt.y + 1.15;
+    coins.push({ s, lat, x: pt.x, z: pt.z, y: gy, active: true, phase: i * 0.37 });
+  }
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(mesh);
+  tutCoinSys = { mesh, coins, dummy: new THREE.Object3D() };
+  updateTutorialCoins(race, 0);
+}
+function updateTutorialCoins(race, dt) {
+  if (!tutCoinSys || !race.tutorial) return;
+  const sys = tutCoinSys, p = race.player, tr = race.track, t = performance.now() * 0.001;
+  const tut = race.tut || (race.tut = { coins: 0, coinCr: 0, flags: { steer: false, drift: false, boost: false, jump: false }, step: 0 });
+  for (let i = 0; i < sys.coins.length; i++) {
+    const c = sys.coins[i];
+    if (c.active && race.phase === 'race') {
+      if (Math.hypot(p.x - c.x, p.z - c.z) < 2.45 && Math.abs((tr.elevAt ? tr.elevAt(p.s) : 0) + p.y + 0.8 - c.y) < 2.4) {
+        c.active = false; tut.coins++; tut.coinCr = Math.min(10000, tut.coinCr + TUT_COIN_VAL);
+        showCallout(`CR +${TUT_COIN_VAL}`, 'pickup', 0.75);
+        if (audio && audio.ui) audio.ui('pickup');
+        race.pickupFlash = 1;
+      }
+    }
+    sys.dummy.position.set(c.x, c.y + Math.sin(t * 2.6 + c.phase) * 0.12, c.z);
+    sys.dummy.rotation.set(0, t * 2.5 + c.phase, 0);
+    const sc = c.active ? 1 : 0;
+    sys.dummy.scale.set(sc, sc, sc);
+    sys.dummy.updateMatrix();
+    sys.mesh.setMatrixAt(i, sys.dummy.matrix);
+  }
+  sys.mesh.instanceMatrix.needsUpdate = true;
+}
+function updateTutorialHUD(race) {
+  const el = $('tutorialHud'); if (!el) return;
+  if (!race || !race.tutorial) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const tut = race.tut || { coins: 0, coinCr: 0, flags: {}, step: 0 };
+  const f = tut.flags || {};
+  let step = 0;
+  for (const st of TUT_STEPS) { if (f[st.key]) step++; else break; }
+  tut.step = Math.min(step, TUT_STEPS.length);
+  const cur = TUT_STEPS[tut.step];
+  const stepEl = $('tutStep'); if (stepEl) stepEl.innerHTML = cur ? `<span class="tut-ico">${cur.icon}</span><b>${escHtml(cur.txt)}</b>` : `<span class="tut-ico">🏁</span><b>결승선까지 질주! 금화를 모아 최대 10,000 CR 획득!</b>`;
+  const coinEl = $('tutCoin'); if (coinEl) coinEl.innerHTML = `<em>🪙 ${tut.coins}/${TUT_COIN_N}</em><b>+${garage.formatCR(tut.coinCr)} CR</b> <small>/ 10,000</small>`;
+  const dots = $('tutDots');
+  if (dots) dots.innerHTML = TUT_STEPS.map((st, i) => `<span class="tut-dot ${f[st.key] ? 'done' : ''} ${i === tut.step ? 'now' : ''}" title="${escHtml(st.txt)}">${f[st.key] ? '✓' : st.icon}</span>`).join('');
+}
+function updateTutorialProgress(race, inp) {
+  if (!race.tutorial) return;
+  const p = race.player; const tut = race.tut || (race.tut = { coins: 0, coinCr: 0, flags: { steer: false, drift: false, boost: false, jump: false }, step: 0 });
+  if (race.phase !== 'race') return;
+  const f = tut.flags;
+  if (!f.steer && Math.abs(inp.steer) > 0.35 && p.speed > 5) f.steer = true;
+  if (!f.drift && (p.drifting || driveLatch.drift) && p.speed > 7) f.drift = true;
+  if (!f.boost && p.boosting) f.boost = true;
+  if (!f.jump && (p.inAir || (p.airJumps || 0) > 0)) f.jump = true;
+}
+function startTutorial() {
+  if (audio) audio.unlock(); if (bgm) bgm.unlock();
+  const car = garage.getCarDef('rh_boxer') || garage.getEquippedDef('street') || bestOwnedAny();
+  if (!car) return;
+  launchRace({ mode: 'street', mapId: 'touge', laps: 1, aiCount: 0, rule: 'tutorial', carDef: car, tutorial: true });
+}
+function skipTutorial() {
+  const wasTut = (R && R.tutorial) || state.screen === 'race' && R && R.rule === 'tutorial';
+  if (R && R.tutorial) {
+    garage.markTutorialCompleted(true);
+    try { cloud.saveNow(); } catch (e) {}
+  }
+  $('results').classList.add('hidden');
+  document.body.classList.remove('cine');
+  if (audio) audio.stopRace();
+  setupHome(true);
+  showHomeToast(wasTut ? '🎓 튜토리얼을 건너뛰었어요 · 설정에서 언제든 다시 시작할 수 있어요' : '튜토리얼을 건너뛰었어요');
+}
+function maybeStartTutorial() {
+  try {
+    const tut = garage.getTutorial();
+    if (!tut.completed && !tut.paid) { setTimeout(() => { if (state.screen === 'home' && !frontTitleOpen) startTutorial(); }, 260); return true; }
+  } catch (e) {}
+  return false;
+}
+
 function finishRace(race) {
   const p = race.player, cfg = race.cfg;
   if (race.phase === 'finished') return;
   bankDrift(race);
+  updateElimDangerHud(false);
+  document.body.classList.remove('elim-alert');
   race.phase = 'finished';
   p.finished = true;
   p.finishTime = race.raceTime;
   setStartLightsDom(0, false, false);
   world.setGantry(0);
-  audio.engineOn(true);
-  audio.finishBeep();
-  if (audio) audio.setFinishMix(true);          // v10: engine/rivals drop to a whisper, BGM rises to full (1.0)
-  if (bgm) bgm.setMode('finish');
-  setCineLights(true);
-  // v10 multi-cut cinematic finish: hero lights on, car cruises on the centre line
-  race.cine = { t: 0, cut: -1 };
-  document.body.classList.add('cine');
+  const noCine = !!race.noCine;
+  if (noCine) {
+    if (audio) audio.setFinishMix(true);
+    if (bgm) bgm.setMode('finish');
+    setCineLights(false);
+    race.cine = null;
+    document.body.classList.remove('cine');
+    updateElimDangerHud(false);
+  } else {
+    audio.engineOn(true);
+    audio.finishBeep();
+    if (audio) audio.setFinishMix(true);          // v10: engine/rivals drop to a whisper, BGM rises to full (1.0)
+    if (bgm) bgm.setMode('finish');
+    setCineLights(true);
+    // v10/v14 multi-cut cinematic finish: hero lights on, car cruises on the centre line
+    race.cine = { t: 0, cut: -1 };
+    document.body.classList.add('cine');
+  }
   const total = race.raceTime;
   const laps = race.lapTimes.slice();
   if (race.track && race.track.sprint && !laps.length) laps.push(total);
   const sessionBest = laps.length ? Math.min(...laps) : total;
   let rank = p.rank;
-  if (race.rule === 'knockout' && race.koResult) rank = race.koResult.won ? 1 : race.koResult.place;
+  if ((race.rule === 'knockout' || race.rule === 'elimination') && race.koResult) rank = race.koResult.won ? 1 : race.koResult.place;
   const res = { mode: race.mode, total, laps, sessionBest, rank, totalCars: race.totalCars, driftScore: p.bankedScore, maxCombo: p.bestCombo, topKmh: p.topKmh, newFlags: {},
     rule: race.rule || 'free', mapId: race.mapId || null, stageId: race.stage ? race.stage.id : null,
+    earningKind: race.earningKind || null, carClass: race.carDef ? race.carDef.cls : 'D',
     timeUp: !!race.timeUp, cuts: race.cuts || null, knockout: race.koResult || null,
     airTotal: p.airTotal || 0, airJumps: p.airJumps || 0 };
   if (race.multi) {
@@ -2922,7 +3768,22 @@ function finalizeRace(race, res, isMulti) {
   if (saved) records.save();
   res.saved = saved;
   // CR / GEM rewards (garage economy)
+  if (race.tutorial) {
+    const earned = race.tut ? race.tut.coinCr : 0;
+    const trw = garage.claimTutorialReward(earned, race.tut ? race.tut.coins : 0);
+    res.tutorialReward = trw;
+    res.reward = { cr: trw.granted, gem: 0, lines: [], parts: trw.parts || null, passXp: 0 };
+    if (trw.already) res.reward.lines.push({ label: '🎓 연습 주행 완료 · 보상은 이미 수령했어요 (최대 10,000 CR)', cr: 0 });
+    else {
+      res.reward.lines.push({ label: `🎓 튜토리얼 코인 보상 (${race.tut ? race.tut.coins : 0}/${TUT_COIN_N}개 · 최대 10,000 CR)`, cr: trw.granted });
+      if (trw.capped > 0) res.reward.lines.push({ label: '🪙 10,000 CR 상한 적용', cr: 0 });
+      if (trw.parts) res.reward.lines.push({ label: '🔧 첫 튜닝 키트 · 엔진 ×1 · 타이어 ×1', parts: trw.parts });
+    }
+    garage.addPassXp(80);
+    try { cloud.saveNow(); } catch (e) {}
+  } else {
   res.reward = garage.grantReward(race.mode, res);
+  }
   if (res.reward && res.reward.passXp) {
     res.reward.lines.push({ label: `배틀패스 XP +${res.reward.passXp}`, cr: 0 });
     if (res.reward.passTierAfter > res.reward.passTierBefore) res.reward.lines.push({ label: `★ 배틀패스 TIER ${res.reward.passTierAfter} 도달!`, cr: 0 });
@@ -2994,8 +3855,8 @@ function buildStandings(race, res) {
       }
       rows.push({ name: pl.name || 'RACER', carName: pl.carName || '', me: isMe, finished, time, dist, placeHint, place: 0 });
     }
-  } else if (race.rule === 'knockout') {
-    // v9 knockout standings: survivors first (by distance), then eliminated cars (latest elimination ranks higher)
+  } else if (race.rule === 'knockout' || race.rule === 'elimination') {
+    // v14 최후의 승자 standings: survivors first (by distance), then eliminated cars (latest elimination ranks higher)
     const meName = getMyDisplayName(race);
     const p = race.player, ko = race.ko || {};
     const elimList = ko.eliminated || [];
@@ -3111,24 +3972,24 @@ function showResults(race) {
   // ---- Step 1: cinematic finish badge ----
   const badge = $('resBadge'), kicker = $('resBadgeKicker'), bsub = $('resBadgeSub');
   if (badge) {
-    if (res.timeUp) badge.textContent = 'TIME UP';
+    if (race.tutorial) badge.textContent = 'TUTORIAL CLEAR';
+    else if (res.timeUp) badge.textContent = 'TIME UP';
     else if (ranked) badge.textContent = ordinal(res.rank);
     else badge.textContent = 'FINISH';
-    badge.classList.toggle('win', ranked && res.rank === 1);
-    badge.classList.toggle('fail', res.timeUp || (res.rule === 'knockout' && res.knockout && !res.knockout.won));
+    badge.classList.toggle('win', race.tutorial || (ranked && res.rank === 1));
+    badge.classList.toggle('fail', !race.tutorial && (res.timeUp || ((res.rule === 'knockout' || res.rule === 'elimination') && res.knockout && !res.knockout.won)));
   }
-  if (kicker) kicker.textContent = `${cfg.title} · ${race.track.name || cfg.sub}${race.multi ? ' · FRIEND ROOM' : ''}`;
-  if (bsub) bsub.textContent = race.stage ? `STAGE ${race.stage.idx} · ${race.stage.name}` : (res.rule === 'knockout' ? 'KNOCKOUT SURVIVAL' : 'RACE COMPLETE');
+  if (kicker) kicker.textContent = race.tutorial ? `🎓 FIRST DRIVE TUTORIAL · ${race.track.name || cfg.sub}` : `${cfg.title} · ${race.track.name || cfg.sub}${race.multi ? ' · FRIEND ROOM' : ''}`;
+  if (bsub) bsub.textContent = race.tutorial ? `🪙 ${race.tut ? race.tut.coins : 0}/${TUT_COIN_N} 코인 · 최대 10,000 CR` : race.stage ? `STAGE ${race.stage.idx} · ${race.stage.name}` : ((res.rule === 'knockout' || res.rule === 'elimination') ? '🔥 최후의 승자' : res.rule === 'infection' ? '☣ 감염 모드' : 'RACE COMPLETE');
   // ---- Step 2: standings card header ----
   $('resKicker').textContent = race.multi ? 'MULTI · FRIEND ROOM · RACE COMPLETE' : `${cfg.title} · ${race.track.name || cfg.sub}`;
-  $('resTitle2').textContent = res.rule === 'knockout' ? '녹아웃 결과' : '순위';
+  $('resTitle2').textContent = (res.rule === 'knockout' || res.rule === 'elimination') ? '최후의 승자 결과' : res.rule === 'infection' ? '감염 모드 결과' : '순위';
   renderResultsStandings(race);
   // ---- Step 3: rewards & next actions ----
   $('resKicker3').textContent = race.stage ? `STAGE ${race.stage.idx} · ${race.stage.name} · REWARD` : 'RACE COMPLETE · REWARD';
-  $('resTitle').textContent = res.timeUp ? 'TIME UP' : (ranked && res.rank === 1 ? 'WINNER!' : 'FINISH!');
+  $('resTitle').textContent = race.tutorial ? 'TUTORIAL CLEAR! 🎓' : res.timeUp ? 'TIME UP' : (ranked && res.rank === 1 ? 'WINNER!' : 'FINISH!');
   const rankEl = $('resRank');
-  if (res.rule === 'drift') rankEl.textContent = `${Math.round(res.driftScore).toLocaleString('en-US')} PTS`;
-  else if (res.rule === 'time') rankEl.textContent = fmtTime(res.total);
+  if (res.rule === 'time') rankEl.textContent = fmtTime(res.total);
   else rankEl.textContent = `${res.rank}위 / ${standings.length}`;
   // stars (career stages)
   const starsEl = $('resStars');
@@ -3155,11 +4016,7 @@ function showResults(race) {
     } else { cnote.classList.add('hidden'); cnote.innerHTML = ''; }
   }
   const rows = [];
-  if (res.rule === 'drift') {
-    rows.push(['DRIFT SCORE', Math.round(res.driftScore).toLocaleString('en-US')]);
-    rows.push(['MAX COMBO', `x${res.maxCombo}`]);
-    rows.push(['TOTAL TIME', fmtTime(res.total)]);
-  } else if (res.rule === 'time' && res.cuts) {
+  if (res.rule === 'time' && res.cuts) {
     rows.push(['TOTAL TIME', fmtTime(res.total)]);
     res.cuts.forEach((c, i) => rows.push([`★${i + 1} 컷 타임`, fmtTime(c)]));
     rows.push(['BEST LAP', fmtTime(res.sessionBest)]);
@@ -3169,7 +4026,8 @@ function showResults(race) {
     rows.push(['TOP SPEED', `${Math.round(res.topKmh)} km/h`]);
     if (res.airJumps) rows.push(['AIR TIME', `${res.airTotal.toFixed(2)}s · ${res.airJumps}회`]);
     rows.push(['DRIFT SCORE', Math.round(res.driftScore).toLocaleString('en-US')]);
-    if (res.rule !== 'knockout') res.laps.forEach((t, i) => rows.push([`LAP ${i + 1}`, fmtTime(t)]));
+    if (res.rule !== 'knockout' && res.rule !== 'elimination') res.laps.forEach((t, i) => rows.push([`LAP ${i + 1}`, fmtTime(t)]));
+    if (res.rule === 'infection' && race.infection) rows.push(['감염 태그 / 게이트', `${race.infection.tags}회 / ${race.infection.gateExtends}회`]);
   }
   $('resRows').innerHTML = rows.map((r) => `<div class="res-row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
   // reward breakdown (CR / GEM)
@@ -3178,7 +4036,11 @@ function showResults(race) {
   if (rcEl) rcEl.textContent = `+${garage.formatCR(rw.cr)}`;
   if (rgEl) rgEl.textContent = `+${rw.gem}`;
   const rlEl = $('resRewardLines');
-  if (rlEl) rlEl.innerHTML = rw.lines.map((l, i) => `<span class="rw-line" style="--d:${i * 70}ms"><i>${escHtml(l.label)}</i><b>${l.cr ? `+${garage.formatCR(l.cr)} CR` : ''}${l.cr && l.gem ? ' · ' : ''}${l.gem ? `+${l.gem} GEM` : ''}</b></span>`).join('');
+  if (rlEl) rlEl.innerHTML = rw.lines.map((l, i) => {
+    const ptxt = l.parts ? Object.entries(l.parts).map(([id, n]) => `${garage.PART_INFO[id].icon}${n}`).join(' ') : '';
+    const val = `${l.cr ? `+${garage.formatCR(l.cr)} CR` : ''}${l.cr && l.gem ? ' · ' : ''}${l.gem ? `+${l.gem} GEM` : ''}${ptxt ? `${(l.cr || l.gem) ? ' · ' : ''}부품 ${ptxt}` : ''}`;
+    return `<span class="rw-line" style="--d:${i * 70}ms"><i>${escHtml(l.label)}</i><b>${val}</b></span>`;
+  }).join('');
   const rtEl = $('resTotal');
   if (rtEl) rtEl.textContent = `보유: ${garage.formatCR(garage.getCR())} CR · ${garage.getGEM()} GEM`;
   const flags = res.newFlags;
@@ -3195,13 +4057,15 @@ function showResults(race) {
   // buttons
   const nextStage = race.stage ? career.getStage(race.stage.cat, race.stage.idx + 1) : null;
   const canNext = !!(race.stage && nextStage && res.career && res.career.best >= 1);
-  $('resNextStage').classList.toggle('hidden', !canNext);
+  $('resNextStage').classList.toggle('hidden', !canNext || !!race.tutorial);
   if (canNext) $('resNextStage').textContent = `다음 스테이지 ▶`;
-  $('resRetry').classList.toggle('hidden', !!race.multi);
+  $('resRetry').classList.toggle('hidden', !!race.multi || !!race.tutorial);
   $('resRetry').textContent = race.stage ? '한 판 더 하기' : '한 판 더 하기';
-  $('resQuit').classList.toggle('hidden', !!race.multi);
+  $('resQuit').classList.toggle('hidden', !!race.multi || !!race.tutorial);
   if (race.stage) $('resQuit').textContent = '스테이지 목록';
   else $('resQuit').textContent = '모드 선택';
+  const tutBtn = $('resTutorialShop'); if (tutBtn) tutBtn.classList.toggle('hidden', !race.tutorial);
+  if (tutBtn) tutBtn.textContent = (res.tutorialReward && !res.tutorialReward.already) ? '🎓 튜토리얼 보상으로 첫 CLASS D 차량 구매 ▶' : '🛒 CLASS D 상점 보기 ▶';
   $('resRoom').classList.toggle('hidden', !race.multi);
   $('resHome').classList.remove('hidden');
   const rEl = $('results');
@@ -3312,7 +4176,32 @@ function updateCamera(race, dt) {
   const speedRatio = clamp(p.speed / cfg.phys.maxSpeed, 0, 1.2);
   const boost = p.boosting ? 1 : 0;
   let mode = race.camMode;
-  if (race.phase === 'countdown') mode = 'intro';
+  // v14 — countdown camera storytelling: "3" player side close-up · "2" random rival side close-up · "1" snap to player's racing view
+  let cdStep = -1;
+  if (race.phase === 'countdown') {
+    const goAt = (race.multi && race.multiStartAt) ? mp.COUNTDOWN_SEC : CD_SEC;
+    cdStep = Math.min(2, Math.floor(race.countdownT / (goAt / 3)));
+    if (race._cdCamStep !== cdStep) { race._cdCamStep = cdStep; race._cdSnap = true; if (race._cdRivalIdx == null) race._cdRivalIdx = race.ai.length ? Math.floor(Math.random() * race.ai.length) : -1; }
+    mode = cdStep < 2 ? 'intro' : race.camMode;
+  }
+  const snapCam = !!race._cdSnap && cdStep === 2;
+  if (snapCam) {
+    // hard snap into the player's active racing view for the "1" second → GO!
+    const sc = cfg.camChase;
+    if (mode === 'chase' || mode === 'far') {
+      const cc = mode === 'far' ? cfg.camFar : cfg.camChase;
+      camera.position.set(p.x - Math.sin(p.yaw) * cc.dist, camElev + cc.h, p.z - Math.cos(p.yaw) * cc.dist);
+      camLookCur.set(p.x + Math.sin(p.yaw) * cc.lookAhead, camElev + 1.1, p.z + Math.cos(p.yaw) * cc.lookAhead);
+      race.fov = (mode === 'far' ? cfg.chaseFov + 3 : cfg.chaseFov);
+    } else if (mode === 'hood') {
+      const hd = cfg.camHood; camera.position.set(p.x + Math.sin(p.yaw) * hd.z, camElev + hd.h, p.z + Math.cos(p.yaw) * hd.z);
+      camLookCur.set(p.x + Math.sin(p.yaw) * 16, camElev + hd.lookY, p.z + Math.cos(p.yaw) * 16); race.fov = cfg.fovBase;
+    } else if (mode === 'bumper') {
+      const b = cfg.camBumper; camera.position.set(p.x + Math.sin(p.yaw) * b.z, camElev + b.h, p.z + Math.cos(p.yaw) * b.z);
+      camLookCur.set(p.x + Math.sin(p.yaw) * 14, camElev + b.h + 0.12, p.z + Math.cos(p.yaw) * 14); race.fov = cfg.fovBase;
+    }
+    race._cdSnap = false;
+  }
   // v9 dynamic FOV punch (boost / DRS / 280km/h+) — spring with elastic kick-back on landings
   const punchTarget = (race.phase === 'race' && mode !== 'intro') ? (p.boosting ? (p.drsActive ? 16 : 14) : (p.kmh > 280 ? 6 : 0)) : 0;
   race.fovPunchV = (race.fovPunchV || 0) + ((punchTarget - (race.fovPunch || 0)) * 60 - (race.fovPunchV || 0) * 8.5) * dt;
@@ -3404,19 +4293,42 @@ function updateCamera(race, dt) {
     targetRoll = -p.steer * 0.01;
     targetFov = cfg.chaseFov + 3 + Math.min(1, speedRatio) * cfg.fovRange * 0.6 + boost * 2 + race.fovPunch;
     fxI = clamp((speedRatio - 0.6) / 0.4, 0, 1) * 0.35 + boost * 0.45 + (p.kmh > 280 ? 0.25 : 0);
-  } else { // countdown intro
-    const c = cfg.camChase;
-    const ang = p.yaw + 0.3;
-    const dist = c.dist + 1.8 - Math.min(1.0, race.countdownT * 0.25);
-    const tx = p.x - Math.sin(ang) * dist, tz = p.z - Math.cos(ang) * dist;
-    camera.position.x = damp(camera.position.x, tx, 4, dt);
-    camera.position.y = camElev + damp(camera.position.y - camElev, c.h + 0.45, 4, dt);
-    camera.position.z = damp(camera.position.z, tz, 4, dt);
-    camLookCur.x = damp(camLookCur.x, p.x + fx * 10, 6, dt);
-    camLookCur.y = camElev + damp(camLookCur.y - camElev, 1.6, 6, dt);
-    camLookCur.z = damp(camLookCur.z, p.z + fz * 10, 6, dt);
-    targetFov = cfg.chaseFov + 4;
+  } else { // v14 countdown close-ups: "3" player · "2" random rival · ("1" handled above as racing view)
+    const tr = race.track;
+    const step = race._cdCamStep === 1 ? 1 : 0;
+    let tx0, ty0, tz0, tyaw, tlat, ts;
+    if (step === 1 && race.ai.length) {
+      const ai = race.ai[((race._cdRivalIdx == null ? 0 : race._cdRivalIdx) % race.ai.length + race.ai.length) % race.ai.length];
+      tx0 = ai.x; tz0 = ai.z; tyaw = ai.yaw; tlat = ai.lat || 0; ts = ai.s || 0; ty0 = (tr.hasElev && tr.elevAt ? tr.elevAt(ts) : 0) + (ai.y || 0);
+      race._cdTarget = 'rival';
+    } else {
+      tx0 = p.x; tz0 = p.z; tyaw = p.yaw; tlat = p.lat || 0; ts = p.s || 0; ty0 = camElev + (p.y || 0);
+      race._cdTarget = 'player';
+    }
+    const tfx = Math.sin(tyaw), tfz = Math.cos(tyaw), trx = Math.cos(tyaw), trz = -Math.sin(tyaw);
+    const side = tlat > 0 ? -1 : 1;                         // put the camera on the inside so it can never clip a wall
+    const maxLat = Math.max(0.6, (tr.halfWidth || 8) - 0.55);
+    const sideDist = race.cfg.key === 'f1' ? 4.9 : 4.15;     // low tight side close-up with the whole car cleanly framed
+    const relLat = clamp(tlat + side * sideDist, -maxLat, maxLat) - tlat;
+    const beat = Math.sin(performance.now() * 0.004);
+    const offF = -0.35 + beat * 0.08, h = 0.84 + Math.abs(beat) * 0.03;
+    const tx = tx0 + tfx * offF + trx * relLat, tz = tz0 + tfz * offF + trz * relLat;
+    const trackY = (tr.hasElev && tr.elevAt) ? tr.elevAt(ts) : 0;
+    let ty = ty0 + h; const floorY = trackY + 0.55; if (ty < floorY) ty = floorY;
+    if (race._cdSnap) { camera.position.set(tx, ty, tz); race._cdSnap = false; }
+    else {
+      camera.position.x = damp(camera.position.x, tx, 11, dt);
+      camera.position.y = damp(camera.position.y, ty, 11, dt);
+      camera.position.z = damp(camera.position.z, tz, 11, dt);
+    }
+    const lx = tx0 + tfx * 0.1, lz = tz0 + tfz * 0.1;
+    const ly = ty0 + (step === 1 ? 0.74 : 0.68);
+    if (race._cdLookInit !== step) { race._cdLookInit = step; camLookCur.set(lx, ly, lz); } else { camLookCur.x = damp(camLookCur.x, lx, 16, dt); camLookCur.y = damp(camLookCur.y, ly, 16, dt); camLookCur.z = damp(camLookCur.z, lz, 16, dt); }
+    targetRoll = (step === 1 ? -0.022 : 0.022);
+    targetFov = step === 1 ? 35 : 36;
+    fxI = step === 1 && aiIsInfected(race) ? 0.6 : 0.12;
   }
+  function aiIsInfected(r) { return !!(r.infection && r.infection.active && r.infection.patient !== 'player'); }
   // hard guard: the chase camera can never dip below the road surface (elevated decks / steep climbs)
   const minCamY = camElev + 0.42;
   if (camera.position.y < minCamY) camera.position.y = minCamY;
@@ -3579,6 +4491,12 @@ function setText(id, v) {
 function updateHUD(race, dt) {
   const p = race.player, cfg = race.cfg, tr = race.track;
   updateRuleHUD(race, dt);
+  updateTutorialHUD(race);
+  // v14 unmistakable steering / boost / drift screen-edge aura feedback
+  if (wantsTouchUI() && !document.body.classList.contains('kb-active')) {
+    document.body.classList.toggle('boost-active', !!(touchState.boost || p.boosting));
+    document.body.classList.toggle('drift-active', !!(touchState.drift || p.drifting));
+  }
   setText('hudSpeed', String(Math.round(p.kmh)));
   setText('hudGear', String(p.gear));
   const rpmP = (p.rpm * 100).toFixed(1) + '%';
@@ -3620,7 +4538,7 @@ function updateHUD(race, dt) {
   else bestShown = recBest || sessBest;
   setText('hudBest', bestShown ? fmtTime(bestShown) : '-:--.---');
 
-  const lapNum = clamp(Math.floor(Math.max(0, p.totalDist) / tr.L) + 1, 1, race.totalLaps);
+  const lapNum = tr.sprint ? 1 : clamp((p.lapsDone || 0) + 1, 1, race.totalLaps);
   const pct = tr.sprint ? clamp(p.totalDist / tr.L, 0, 1) : clamp(mod(p.totalDist, tr.L) / tr.L, 0, 1);
   if (tr.sprint) {
     setText('hudLap', `${Math.round(pct * 100)}%`);
@@ -3668,25 +4586,29 @@ function updateHUD(race, dt) {
 function updateRuleHUD(race, dt) {
   const el = $('hudRule'); if (!el) return;
   const rule = race.rule;
-  if (!rule || rule === 'free' || race.multi) { if (el.dataset.on !== '0') { el.dataset.on = '0'; el.classList.add('hidden'); } return; }
+  if (!rule || rule === 'free' || rule === 'tutorial' || race.multi) { if (el.dataset.on !== '0') { el.dataset.on = '0'; el.classList.add('hidden'); } return; }
   if (el.dataset.on !== '1') { el.dataset.on = '1'; el.classList.remove('hidden'); }
   const stage = race.stage || {};
   let txt = '', cls = 'rule-chip rule-' + rule;
   if (rule === 'classic') txt = `CLASSIC · ${race.totalLaps}랩 · 현재 ${race.player.rank}/${race.totalCars}위`;
-  else if (rule === 'drift') {
-    const t = race.targets || [0, 0, 0];
-    const sc = Math.round((race.player.bankedScore || 0) + (race.player.pendingScore || 0));
-    const left = Math.max(0, (stage.timeLimit || 60) - race.raceTime);
-    txt = `DRIFT · ${sc.toLocaleString('en-US')} / ${Math.round(t[0]).toLocaleString('en-US')} PTS · ${left.toFixed(1)}s`;
+  else if (rule === 'infection') {
+    const inf = race.infection || {};
+    const gateDone = Object.keys(inf.gatesPassed || {}).length;
+    if (!inf.active) txt = `☣ 감염 모드 · ${Math.max(0, (inf.nextAt || 10) - race.raceTime).toFixed(1)}s 후 최하위 감염 · ${race.player.rank}/${race.totalCars}위`;
+    else if (inf.patient === 'player') txt = `☣ 감염됨! · ${Math.max(0, inf.timer).toFixed(1)}s · 무한 니트로 · 게이트 통과로 연장 (${gateDone}/${inf.gateCount})`;
+    else {
+      const pName = race.ai[inf.patient] ? race.ai[inf.patient].name : 'RIVAL';
+      txt = `☣ ${pName} 감염 · ${Math.max(0, inf.timer).toFixed(1)}s · 접촉하면 내가 감염! · ${race.player.rank}/${race.totalCars}위`;
+    }
   } else if (rule === 'time') {
     const cuts = race.cuts || [];
     txt = `TIME ATTACK · ★1 컷 ${cuts.length ? fmtTime(cuts[0]) : '-'} · ${fmtTime(race.raceTime)}`;
     if (cuts.length && race.raceTime > cuts[0]) cls += ' warn';
-  } else if (rule === 'knockout') {
+  } else if (rule === 'knockout' || rule === 'elimination') {
     const ko = race.ko || {};
     const alive = 1 + race.ai.filter((a) => !a.eliminated).length;
     const left = Math.max(0, (ko.nextAt || 0) - race.raceTime);
-    txt = `KNOCKOUT · 다음 탈락 ${left.toFixed(1)}s · 생존 ${alive}/${race.totalCars}`;
+    txt = `🔥 최후의 승자 · 다음 탈락 ${left.toFixed(1)}s · 생존 ${alive}/${race.totalCars}`;
   } else if (rule === 'sprint') {
     const pct = Math.round(clamp(race.player.totalDist / race.track.L, 0, 1) * 100);
     const remKm = Math.max(0, (race.track.L - race.player.totalDist) / 1000);
@@ -3746,66 +4668,83 @@ function updateCinematic(race, dt) {
 function updateCineCamera(race, dt) {
   const p = race.player, tr = race.track, t = race.cine.t;
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
-  // v12: the finish cinematic camera is LOCKED to the winner's exact world position + elevation.
+  // v14 — 6-CUT TV-BROADCAST HIGHLIGHT REEL (2.2 s per cut · strictly clamped above road + inside corridor)
+  //   0 front-wheel close-up · 1 side fly-by · 2 low front 3/4 sprint · 3 diagonal roof/wing crossover
+  //   4 low exhaust/taillight chase · 5 high drone pull-back hero finish
   const trackY = (tr.hasElev && tr.elevAt) ? tr.elevAt(p.s) : 0;
   const carY = trackY + (p.y || 0);
-  const cut = t < 3.4 ? 0 : t < 6.8 ? 1 : 2;
-  const cutStart = cut === 0 ? 0 : cut === 1 ? 3.4 : 6.8;
-  const newCut = race.cine.cut !== cut;
-  race.cine.cut = cut;
+  const CUT_LEN = 2.2, CUTS = 6;
+  const cut = Math.min(CUTS - 1, Math.floor(t / CUT_LEN));
+  const cutStart = cut * CUT_LEN;
+  if (race.cine.cut !== cut) { race.cine.cut = cut; race.cine.cutFlash = 0.12; }
   const u = t - cutStart;
-  let offF, offR, h, lookF, lookH, fovT = 42;   // all offsets relative to the car
+  const k = clamp(u / CUT_LEN, 0, 1);
+  const e = k * k * (3 - 2 * k);
+  const carLat = p.lat || 0;
+  const maxLat = Math.max(0.6, tr.halfWidth - 0.5);
+  let offF = 0, offR = 0, h = 1, lookF = 0, lookR = 0, lookH = 0.6, fovT = 42, rollT = 0;
   if (cut === 0) {
-    // 1) hero FRONT 3/4 low rolling shot — 4.8 m ahead · 2.6 m lateral · 1.1 m above the car
-    const k = clamp(u / 3.4, 0, 1);
-    offF = 4.8 - k * 0.5; offR = 2.6 - k * 0.5; h = 1.1 + Math.sin(u * 0.9) * 0.04;
-    lookF = 0.2; lookH = 0.75; fovT = 40;
+    // 1) LOW SPINNING FRONT WHEEL CLOSE-UP on wet tarmac
+    const ang = -0.7 + e * 1.25;
+    offF = 1.55 + Math.cos(ang) * 1.05; offR = 1.45 + Math.sin(ang) * 0.55;
+    h = 0.46 + 0.06 * Math.sin(e * Math.PI); lookF = 1.32; lookR = 0.78; lookH = 0.34; fovT = 35; rollT = -0.025;
   } else if (cut === 1) {
-    // 2) graceful REAR 3/4 exhaust cruise — 5.2 m behind · 2.2 m lateral · 1.4 m above the car
-    const k = clamp(u / 3.4, 0, 1);
-    offF = -(5.2 - k * 0.4); offR = 2.2 - k * 0.3; h = 1.4 + Math.sin(u * 0.8) * 0.05;
-    lookF = 0.25; lookH = 0.85; fovT = 41;
+    // 2) FAST SIDE FLY-BY SWEEP crossing the car (rear → front along the flank)
+    offF = lerp(-5.8, 6.4, e); offR = 2.75 - e * 0.35; h = 0.72 + 0.12 * Math.sin(e * Math.PI);
+    lookF = lerp(-0.8, 0.9, e); lookR = 0; lookH = 0.62; fovT = 40 + 6 * e; rollT = 0.04 * (0.5 - e);
+  } else if (cut === 2) {
+    // 3) LOW FRONT 3/4 SPRINT SHOT
+    offF = 4.6 - e * 1.1; offR = 2.25 - e * 0.65; h = 0.58 + 0.08 * Math.sin(e * Math.PI);
+    lookF = 0.35; lookR = 0.05; lookH = 0.68; fovT = 44 - e * 4; rollT = 0.016;
+  } else if (cut === 3) {
+    // 4) DIAGONAL ROOF & REAR-WING CROSSOVER SWEEP
+    offF = -3.3 + e * 6.4; offR = 2.8 - e * 5.3; h = 2.35 + 0.75 * Math.sin(e * Math.PI);
+    lookF = -0.15 + e * 0.35; lookR = 0.15 - e * 0.3; lookH = 1.02; fovT = 46; rollT = 0.05 * Math.cos(e * Math.PI);
+  } else if (cut === 4) {
+    // 5) LOW EXHAUST / TAILLIGHT CHASE
+    offF = -(4.3 - e * 1.0); offR = 0.85 - e * 0.35; h = 0.48 + 0.04 * Math.sin(e * Math.PI);
+    lookF = -0.55; lookR = 0; lookH = 0.56; fovT = 38; rollT = -0.018;
   } else {
-    // 3) gentle wide 3/4 pull-back orbit (stays well above the deck & inside the corridor)
-    const k = Math.min(1, (t - 6.8) / 3.2);
-    const ang = 0.85 + k * 0.5;
-    offF = -Math.cos(ang) * (6.2 + k * 1.2); offR = Math.sin(ang) * (6.2 + k * 1.2);
-    h = 2.3 + 0.35 * Math.sin(k * Math.PI); lookF = 0.2; lookH = 0.75; fovT = 40;
+    // 6) HIGH DRONE PULL-BACK HERO FINISH
+    offF = -(4.8 + e * 5.8); offR = 1.7 + e * 1.5; h = 2.5 + e * 3.0;
+    lookF = 0.1; lookR = 0; lookH = 0.72; fovT = 40 - e * 3; rollT = 0;
   }
   // clamp inside the road corridor (lateral <= halfWidth - 0.5) so it can never sit behind a wall
-  const maxLat = Math.max(0.6, tr.halfWidth - 0.5);
-  const carLat = p.lat || 0;
   const relLat = clamp(carLat + offR, -maxLat, maxLat) - carLat;
   const tx = p.x + fx * offF + rx * relLat;
   const tz = p.z + fz * offF + rz * relLat;
   let ty = carY + h;
   // hard floor: never dip below the road surface under the camera (min 0.8 m clearance)
-  const nr = tr.nearest(tx, tz, p.idx, 24, tmpN);
+  const nr = tr.nearest(tx, tz, p.idx, 28, tmpN);
   const camTrackY = (tr.hasElev && tr.elevAt) ? tr.elevAt(nr.s) : 0;
   const minY = camTrackY + 0.8;
   if (ty < minY) ty = minY;
-  const lx = p.x + fx * lookF, ly = carY + lookH, lz = p.z + fz * lookF;
+  const lx = p.x + fx * lookF + rx * lookR, ly = carY + lookH, lz = p.z + fz * lookF + rz * lookR;
   camera.position.set(tx, ty, tz);
   camLookCur.set(lx, ly, lz);
   camera.lookAt(camLookCur);
-  race.roll = damp(race.roll, -p.steer * 0.01 + (cut === 0 ? 0.012 : 0), 4, dt);
+  race.roll = damp(race.roll, rollT + (cut === 5 ? 0 : Math.sin(t * 3.1) * 0.006), 6, dt);
   camera.rotateZ(race.roll);
-  race.fov = damp(race.fov, fovT + Math.min(5, p.speed * 0.08), 4, dt);
+  race.fov = damp(race.fov, fovT + Math.min(5, p.speed * 0.06), 6, dt);
   if (Math.abs(camera.fov - race.fov) > 0.02) { camera.fov = race.fov; camera.updateProjectionMatrix(); }
-  race.fxIntensity = damp(race.fxIntensity || 0, 0.10, 4, dt);
+  race.fxIntensity = damp(race.fxIntensity || 0, 0.12, 4, dt);
   race.fovPunch = damp(race.fovPunch || 0, 0, 3, dt);
+  race.cine.cutFlash = Math.max(0, (race.cine.cutFlash || 0) - dt * 0.8);
   if (playerCar) playerCar.group.visible = true;
   if (bumperPool) bumperPool.visible = false;
   // hero key/rim/warm lights locked to the car's elevation → winning paint & taillights glow
   if (cineLights) {
     const C = cineLights;
-    C.key.position.set(p.x + rx * 2.8 + fx * (cut === 0 ? 3.2 : 2.6), carY + 2.9, p.z + rz * 2.8 + fz * (cut === 0 ? 3.2 : 2.6));
-    C.key.target.position.set(p.x, carY + 0.55, p.z);
+    const keyA = cut === 0 ? 0.5 : cut === 2 ? 0.65 : cut === 4 ? 2.6 : 0.55;
+    C.key.position.set(p.x + rx * (cut === 0 ? 1.5 : 2.9) + fx * keyA, carY + (cut === 0 ? 1.1 : 2.9), p.z + rz * (cut === 0 ? 1.5 : 2.9) + fz * keyA);
+    C.key.target.position.set(p.x + fx * (cut === 0 ? 1.2 : 0), carY + (cut === 0 ? 0.35 : 0.55), p.z + fz * (cut === 0 ? 1.2 : 0));
     C.rim.position.set(p.x - rx * 3.4 - fx * 2.4, carY + 2.0, p.z - rz * 3.4 - fz * 2.4);
     C.rim.target.position.set(p.x, carY + 0.6, p.z);
     C.warm.position.set(p.x - fx * 2.8, carY + 1.1, p.z - fz * 2.8);
-    C.warm.intensity = cut === 1 ? 14 : 8;
+    C.warm.intensity = cut === 4 ? 26 : cut === 1 ? 12 : 8;
   }
+  if (race.cine.cutFlash > 0 && race.cine.cutFlash > 0.115) document.body.classList.add('cine-flash');
+  else document.body.classList.remove('cine-flash');
 }
 
 // ---------------------------------------------------------------------------
@@ -3835,7 +4774,7 @@ function startMultiRace(room) {
         night: mode !== 'f1',
       });
     scene.add(car.group);
-    remotes.push({ pid: pl.pid, name: pl.name || 'RACER', carName: pl.carName || '', look: lk, car, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, speed: 0, steer: 0, boost: false, drift: false, totalDist: -100, finished: false, finishTime: 0, inited: false });
+    remotes.push({ pid: pl.pid, name: pl.name || 'RACER', carName: pl.carName || '', look: lk, car, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, speed: 0, steer: 0, boost: false, drift: false, totalDist: -100, finished: false, finishTime: 0, inited: false, snaps: [], lastSnapAt: 0, snapSteer: 0 });
   }
   const myIdx = Math.max(0, players.findIndex((pl) => pl.pid === mp.getPid()));
   R = {
@@ -3866,26 +4805,63 @@ function startMultiRace(room) {
 function updateMulti(race, dt) {
   const m = race.multi; if (!m) return;
   const p = race.player, L = race.track.L, totalLaps = race.totalLaps;
+  const now = performance.now();
+  const RENDER_DELAY_MS = 110;   // v14 snapshot interpolation buffer (~110ms) + velocity dead reckoning
   for (const rem of race.remotes || []) {
     if (!rem.inited) { rem.inited = true; rem.x = rem.tx; rem.z = rem.tz; rem.yaw = rem.tyaw; }
-    const far = Math.hypot(rem.tx - rem.x, rem.tz - rem.z) > 14;
-    if (far) { rem.x = rem.tx; rem.z = rem.tz; rem.yaw = rem.tyaw; }
-    else { rem.x = damp(rem.x, rem.tx, 14, dt); rem.z = damp(rem.z, rem.tz, 14, dt); rem.yaw += wrapAngle(rem.tyaw - rem.yaw) * (1 - Math.exp(-14 * dt)); }
+    let ix = null, iz = null, iyaw = null, isp = rem.speed || 0, ist = rem.snapSteer || 0, ib = false, ibr = false;
+    const snaps = rem.snaps || (rem.snaps = []);
+    if (snaps.length) {
+      while (snaps.length > 2 && now - snaps[0].at > 1600) snaps.shift();
+      const rt = now - RENDER_DELAY_MS;
+      let a = null, b = null;
+      for (let k = 0; k < snaps.length; k++) { if (snaps[k].at <= rt) a = snaps[k]; else { b = snaps[k]; break; } }
+      if (a && b) {
+        const span = Math.max(1, b.at - a.at);
+        const f = clamp((rt - a.at) / span, 0, 1);
+        ix = lerp(a.x, b.x, f); iz = lerp(a.z, b.z, f);
+        iyaw = a.yaw + wrapAngle(b.yaw - a.yaw) * f;      // shortest-path heading slerp
+        isp = lerp(a.speed, b.speed, f); ist = lerp(a.steer, b.steer, f); ib = b.boost; ibr = b.drift;
+      } else {
+        const base = b || a || snaps[snaps.length - 1];
+        const ex = b ? 0 : clamp((rt - base.at) / 1000, 0, 0.34);   // velocity dead-reckoning between packets
+        ix = base.x + Math.sin(base.yaw) * base.speed * ex; iz = base.z + Math.cos(base.yaw) * base.speed * ex;
+        iyaw = base.yaw; isp = base.speed; ist = base.steer; ib = base.boost; ibr = base.drift;
+      }
+    }
+    if (ix == null) {
+      const far = Math.hypot(rem.tx - rem.x, rem.tz - rem.z) > 14;
+      if (far) { rem.x = rem.tx; rem.z = rem.tz; rem.yaw = rem.tyaw; }
+      else { rem.x = damp(rem.x, rem.tx, 14, dt); rem.z = damp(rem.z, rem.tz, 14, dt); rem.yaw += wrapAngle(rem.tyaw - rem.yaw) * (1 - Math.exp(-14 * dt)); }
+    } else {
+      // dead-reckoning + interpolation position; snap only on huge jumps (respawn/teleport)
+      const jump = Math.hypot(ix - rem.x, iz - rem.z) > 16;
+      if (jump) { rem.x = ix; rem.z = iz; rem.yaw = iyaw; }
+      else {
+        const k = 1 - Math.exp(-dt * 26);                 // tiny residual smoothing fights jitter without adding lag
+        rem.x = lerp(rem.x, ix, k); rem.z = lerp(rem.z, iz, k);
+        rem.yaw += wrapAngle(iyaw - rem.yaw) * (1 - Math.exp(-dt * 22));
+      }
+      rem.speed = isp; rem.snapSteer = ist; rem.boost = ib; rem.drift = ibr;
+    }
     const car = rem.car;
     car.group.position.set(rem.x, 0, rem.z);
     car.group.rotation.y = rem.yaw;
-    car.setSteer(rem.steer || 0);
+    car.setSteer(rem.snapSteer || 0);
     car.updateWheels(dt, rem.speed || 0);
     car.setBoost(!!rem.boost);
     car.setDRS(!!rem.boost && race.cfg.key === 'f1');
     car.setBrake(false);
   }
-  if (race.phase === 'race') {
-    let rank = 1;
-    for (const rem of race.remotes || []) if (rem.finished || (rem.totalDist || 0) > p.totalDist) rank++;
-    p.rank = rank;
+  if (race.phase === 'race' || race.phase === 'countdown') {
+    if (race.phase === 'race') {
+      let rank = 1;
+      for (const rem of race.remotes || []) if (rem.finished || (rem.totalDist || 0) > p.totalDist) rank++;
+      p.rank = rank;
+    }
     m.liveAcc += dt;
-    if (m.liveAcc >= 0.12) {
+    // publish grid state during countdown + fast ~14Hz during racing → snapshots are always fresh when GO fires
+    if (m.liveAcc >= (race.phase === 'race' ? 0.065 : 0.1)) {
       m.liveAcc = 0; m.pubCount++;
       mp.publishLive({ x: p.x, z: p.z, yaw: p.yaw, speed: p.speed, steer: p.steer, boost: p.boosting ? 1 : 0, drift: p.drifting ? 1 : 0, s: p.s, d: p.totalDist, lap: Math.floor(Math.max(0, p.totalDist) / L) + 1, finished: false, kmh: p.kmh });
     }
@@ -3907,13 +4883,46 @@ function onMultiRoomUpdate(room) {
     R.multi.room = room;
     const live = room.live || {};
     const results = room.results || {};
+    // v14.6 remove disconnected peers immediately so their ghost car never stays frozen on track
+    if (room.players && typeof room.players === 'object') {
+      for (let ri = (R.remotes || []).length - 1; ri >= 0; ri--) {
+        const rem = R.remotes[ri];
+        if (!room.players[rem.pid]) {
+          try { if (rem.car && rem.car.group) scene.remove(rem.car.group); disposeCarModel(rem.car); } catch (e) {}
+          R.remotes.splice(ri, 1);
+        }
+      }
+      R.multi.players = room.players;
+      R.totalCars = Math.max(1, Object.keys(room.players).length);
+    }
     for (const rem of R.remotes) {
       const l = live[rem.pid];
-      if (l && typeof l.x === 'number') {
-        rem.tx = l.x; rem.tz = l.z; rem.tyaw = l.yaw || 0;
-        rem.speed = l.speed || 0; rem.steer = l.steer || 0; rem.boost = !!l.boost; rem.drift = !!l.drift;
-        if (typeof l.d === 'number') rem.totalDist = Math.max(rem.totalDist, l.d);
-        if (l.finished) rem.finished = true;
+      if (l) {
+        let x, z, yaw, speed, steer, boost, drift, d, fin = false;
+        // compact q may arrive as an Array OR an RTDB numeric-key object {"0":...} — handle both
+        let q = l.q;
+        if (typeof q === 'string') { try { q = JSON.parse(q); } catch (e) { q = null; } }
+        const compact = q && typeof q === 'object' && q[0] != null;
+        if (compact) {
+          x = Number(q[0]) / 10; z = Number(q[1]) / 10; yaw = Number(q[2]) / 1000; speed = Number(q[3]) / 10; steer = Number(q[4]) / 100;
+          const f = Number(l.f) || 0; boost = !!(f & 1); drift = !!(f & 2); fin = !!(f & 4);
+          d = typeof l.d === 'number' ? l.d / 10 : rem.totalDist;
+        } else if (typeof l.x === 'number') {
+          x = l.x; z = l.z; yaw = l.yaw || 0; speed = l.speed || 0; steer = l.steer || 0; boost = !!l.boost; drift = !!l.drift; d = l.d; fin = !!l.finished;
+        } else { x = null; }
+        if (x != null && isFinite(x) && isFinite(z)) {
+          const at = performance.now();
+          rem.tx = x; rem.tz = z; rem.tyaw = yaw; rem.lastSnapAt = at;
+          // avoid duplicate identical snapshot (poll can return same payload twice) — keep buffer clean
+          const prev = rem.snaps[rem.snaps.length - 1];
+          if (!prev || Math.abs(prev.x - x) > 0.01 || Math.abs(prev.z - z) > 0.01 || Math.abs(prev.speed - speed) > 0.01) {
+            rem.snaps.push({ at, x, z, yaw, speed, steer, boost, drift });
+            if (rem.snaps.length > 18) rem.snaps.shift();
+          } else { prev.at = Math.max(prev.at, at - 20); prev.speed = speed; prev.yaw = yaw; }
+          rem.speed = speed; rem.steer = steer;
+          if (typeof d === 'number') rem.totalDist = Math.max(rem.totalDist || -100, d);
+          if (fin) rem.finished = true;
+        }
       }
       const rr = results[rem.pid];
       if (rr) { rem.finished = true; rem.finishTime = rr.finishTime || rem.finishTime; rem.totalDist = Math.max(rem.totalDist || 0, R.totalLaps * R.track.L + 1); }
@@ -3956,12 +4965,16 @@ function updateRace(dt) {
     else { race.slowmo.t -= dt; if (race.slowmo.t <= 0) race.slowmo = null; }
   }
   const dtSim = (race.slowmo && !race.multi) ? dt * race.slowmo.scale : dt;
+  const wreckedElim = (race.elimWreckT || 0) > 0;
   const cine = race.phase === 'finished' && !!race.cine;
-  const inp = cine ? { steer: 0, throttle: 1, brake: 0, drift: false, boost: false } : readInput();
+  const noDrive = cine || wreckedElim;
+  const inp = noDrive ? { steer: 0, throttle: 0, brake: 1, drift: false, boost: false } : readInput();
   let inpEff = inp;
-  if (!cine) {
+  if (!noDrive) {
     // v13 arcade latches: BOOST = one-tap toggle until empty / tap again / brake · DRIFT = tap-to-engage until steer-release 0.35s / slow / boost / brake / tap again
     const rawBoost = !!inp.boost, rawDrift = !!inp.drift;
+    if (inp.padBt) tapPulse.boost = true;
+    if (inp.padDt) tapPulse.drift = true;
     const boostTap = (rawBoost && !driveLatch.prevBoost) || tapPulse.boost;
     const driftTap = (rawDrift && !driveLatch.prevDrift) || tapPulse.drift;
     driveLatch.prevBoost = rawBoost; driveLatch.prevDrift = rawDrift;
@@ -3971,12 +4984,18 @@ function updateRace(dt) {
       if (boostTap && pL.gauge >= 0.04) driveLatch.boost = !driveLatch.boost;
       if (driveLatch.boost && (inp.brake > 0 || pL.gauge <= 0.002)) driveLatch.boost = false;
       if (driftTap) { driveLatch.drift = !driveLatch.drift; driveLatch.driftGrace = 0; }
+      // v14 steering rule: entering / holding DRIFT immediately cancels any active one-tap BOOST/NITRO latch
+      if (driftTap || driveLatch.drift || pL.drifting) driveLatch.boost = false;
       if (driveLatch.drift) {
         if (Math.abs(inp.steer) < 0.08) driveLatch.driftGrace += dt; else driveLatch.driftGrace = 0;
-        if (driveLatch.driftGrace > 0.35 || inp.brake > 0 || driveLatch.boost || pL.kmh < 45) driveLatch.drift = false;
+        if (driveLatch.driftGrace > 0.35 || inp.brake > 0 || pL.kmh < 45) driveLatch.drift = false;
       } else driveLatch.driftGrace = 0;
     } else { driveLatch.boost = false; driveLatch.drift = false; }
     inpEff = { ...inp, boost: driveLatch.boost, drift: driveLatch.drift };
+    // if drift just became active, also kill the boost latch inside stepPlayer via inpEff.boost=false
+    if (inpEff.drift) inpEff.boost = false;
+    // ☣ infected patient gets unlimited nitro
+    if (race.infection && race.infection.active && race.infection.patient === 'player') { inpEff.boost = true; race.player.gauge = 1; }
     const bEl = $('btnBoost'); if (bEl) bEl.classList.toggle('latched', driveLatch.boost);
     const dEl = document.querySelector('.tbtn.t-drift'); if (dEl) dEl.classList.toggle('latched', driveLatch.drift);
   }
@@ -3984,7 +5003,7 @@ function updateRace(dt) {
 
   if (cine) {
     updateCinematic(race, dtSim);
-  } else if (race.phase === 'race' || race.phase === 'finished') {
+  } else if (race.phase === 'race' && !wreckedElim) {
     const steps = dtSim > 0.02 ? 2 : 1;
     const h = dtSim / steps;
     for (let i = 0; i < steps; i++) stepPlayer(race, h, inpEff);
@@ -3993,6 +5012,8 @@ function updateRace(dt) {
   updateAI(race, dtSim);
   if (race.multi) updateMulti(race, dtSim);
   updatePickups(race, dt);
+  updateTutorialProgress(race, inpEff);
+  updateTutorialCoins(race, dt);
   if (propSys) { propSys.update(dtSim); propSys.checkHit(race, dtSim); }
   updateSkid(dt);
   updateSmoke(dt);
@@ -4021,9 +5042,16 @@ function updateRace(dt) {
   playerCar.setBrake(cine ? false : (inp.brake > 0 || race.phase === 'finished' || (inp.throttle === 0 && p.speed > 4 && race.phase === 'race')));
   playerCar.setBoost(cine ? (race.cine.t > 0.15 && race.cine.t < 1.15) : (p.boosting && race.phase === 'race'));
   playerCar.setDRS(p.drsActive && race.cfg.key === 'f1' && !cine);
-  playerCar.group.rotation.z = damp(playerCar.group.rotation.z, clamp(-p.vLat * 0.006 - p.steer * 0.03, -0.08, 0.08), 8, dt);
+  if (wreckedElim) {
+    const k = 1 - Math.max(0, race.elimWreckT) / 1.25;
+    playerCar.group.position.y += Math.sin(k * Math.PI) * 0.55;
+    playerCar.group.rotation.x += Math.sin(k * 24) * 0.22;
+    playerCar.group.rotation.z = Math.sin(k * 27) * 0.3 * (1 - k * 0.5);
+    playerCar.group.visible = true;
+  } else playerCar.group.rotation.z = damp(playerCar.group.rotation.z, clamp(-p.vLat * 0.006 - p.steer * 0.03, -0.08, 0.08), 8, dt);
   // wreck hiding + 2s invulnerability blink
-  if (p.wreckedT > 0) playerCar.group.visible = false;
+  if (wreckedElim) playerCar.group.visible = true;
+  else if (p.wreckedT > 0) playerCar.group.visible = false;
   else if (p.invulnT > 0 && Math.floor(performance.now() / 85) % 2 === 0 && race.camMode !== 'bumper') playerCar.group.visible = false;
 
   // v9 boost exhaust sparks
@@ -4060,16 +5088,17 @@ function updateRace(dt) {
   // nearest rival (AI or multiplayer ghost)
   if (race.phase === 'race' && !cine) {
     let nr = null, nd = 1e9;
-    for (const ai of race.ai) { if (ai.eliminated) continue; const d = Math.hypot(ai.x - p.x, ai.z - p.z); if (d < nd) { nd = d; nr = { speed: ai.speed, boost: ai.boosting, rpm: clamp(ai.speed / 60, 0.2, 1) }; } }
-    for (const rem of race.remotes || []) { const d = Math.hypot(rem.x - p.x, rem.z - p.z); if (d < nd) { nd = d; nr = { speed: rem.speed || 0, boost: !!rem.boost, rpm: clamp((rem.speed || 0) / 60, 0.2, 1) }; } }
+    for (const ai of race.ai) { if (ai.eliminated) continue; const d = Math.hypot(ai.x - p.x, ai.z - p.z); if (d < nd) { nd = d; nr = { x: ai.x, z: ai.z, speed: ai.speed, boost: ai.boosting, rpm: clamp(ai.speed / 60, 0.2, 1) }; } }
+    for (const rem of race.remotes || []) { const d = Math.hypot(rem.x - p.x, rem.z - p.z); if (d < nd) { nd = d; nr = { x: rem.x, z: rem.z, speed: rem.speed || 0, boost: !!rem.boost, rpm: clamp((rem.speed || 0) / 60, 0.2, 1) }; } }
     if (nr) {
       const dx = nr.x - p.x, dz = nr.z - p.z;
       const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
       const pan = clamp((dx * rx + dz * rz) / Math.max(1.5, nd), -1, 1);
       const closing = (race._nrPrev != null) ? (race._nrPrev - nd) / Math.max(0.001, dt) : 0;
       race._nrPrev = nd;
-      audio.updateRival({ active: nd < 80, rpm: nr.rpm, throttle: 1, boost: nr.boost, dist: nd, pan, doppler: 1 + clamp(closing * 0.006, -0.22, 0.28) });
+      audio.updateRival({ active: nd < 80, rpm: nr.rpm, throttle: 1, boost: nr.boost, dist: nd, pan, doppler: 1 + clamp(closing * 0.006, -0.22, 0.22) });
     } else audio.updateRival({ active: false });
+    if (bgm) bgm.setDuck(race.phase === 'race' ? (p.boosting ? 0.82 : 0.94) : 1);
   } else audio.updateRival({ active: false });
 }
 
@@ -4080,6 +5109,7 @@ function frame(now) {
   const dt = clamp(isFinite(dtRaw) && dtRaw > 0 ? dtRaw : 0.016, 0.001, 0.05);
   if (state.screen === 'home' || state.screen === 'title') {
     if (showroom) { showroom.update(dt * qaSlowmo); if (!qaFreezeRender) showroom.render(); }
+    adaptQuality(dt);
     drawFx(0);
   } else if (R) {
     if (!state.paused) {
@@ -4221,6 +5251,10 @@ async function checkForUpdate(force) {
 }
 async function applyUpdate() {
   if (updatingNow) return;
+  if (state.screen === 'race' && R && R.phase !== 'finished' && !state.paused) {
+    showHomeToast('레이스 중에는 업데이트를 적용할 수 없어요 · 정지 메뉴나 홈에서 다시 시도하세요');
+    return;
+  }
   updatingNow = true;
   const btn = $('updateNow'); if (btn) { btn.disabled = true; btn.textContent = '업데이트 중…'; }
   try {
@@ -4792,9 +5826,44 @@ function stylePick(slot, key) {
 // v11 — PRE-RACE OWNED CAR SELECT (PLAY → stage → pick owned car → RACE ▶)
 // ---------------------------------------------------------------------------
 const preRaceUI = { stage: null, carId: null };
+// v14.4 — Pre-Race mode rule popup with per-mode "다시 보지 않기" (localStorage)
+const MODE_RULE_SEEN_KEY = 'apex.modeRuleSeen.v1';
+const MODE_RULE_INFO = {
+  classic: { title: 'CLASSIC 레이스', desc: '정해진 랩 수를 완주하는 기본 레이스 — 완주하면 스테이지 첫 클리어 보상(100% CR·GEM)을 받습니다!', points: ['정해진 랩 수를 완주하면 결승!', '★1 완주 · ★2 2위 · ★3 1위', '드리프트·부스트·점프대로 추월하고, 이미 클리어한 스테이지는 재완주 35% CR만 지급'] },
+  time: { title: '⏱ TIME ATTACK', desc: '컷 타임 안에 완주해야 별을 얻는 타임 어택!', points: ['제한 없이 질주하되, 빠를수록 ★1·★2·★3 달성', '컷 타임을 넘기면 실패 (★0)', '드리프트보다 깔끔한 라인과 부스트 타이밍이 승부수!'] },
+  sprint: { title: '🏁 A→B SPRINT', desc: '랩 반복 없이 A 지점에서 B 지점까지 원샷 질주!', points: ['진행률 100%(결승선)를 먼저 통과하면 결승', '랩 개념 없음 — 0% → 100% 한 번의 질주', '1위 ★3 · 2위 ★2 · 그 외 완주 ★1'] },
+  elimination: { title: '🔥 최후의 승자', desc: '일정 시간마다 최하위 1대가 폭발 탈락 — 최후의 1대가 우승!', points: ['최하위가 되면 화면에 빨간 탈락 카운트다운이 표시됩니다!', '카운트다운 0초 → 그 자리에서 바로 폭발 탈락 (결과 화면이 안 열리고 차가 부서짐!)', 'AI도 탈락하며 최후의 1위만 남으면 우승!', '★1 생존 · ★2 결승 · ★3 우승'] },
+  infection: { title: '☣ 감염 모드', desc: '출발 10초 후 최하위 차량이 감염됩니다 — 접촉 전염과 게이트로 시간을 연장하세요!', points: ['출발 10초 후 최하위 차량 감염 (이후 약 8초마다 재감염)', '감염되면 독성 네온 + 무한 니트로! 접촉한 상대에게 전염됩니다', '녹색 게이트를 통과하면 타이머 +3초, 타이머 0초 → 폭발 후 리스폰', '결승선을 먼저 통과하면 승리! ★1 완주 · ★2 2위 · ★3 1위'] },
+  quick: { title: '⚡ 퀵 레이스 · 파밍 컵', desc: '어떤 트랙이든 보유 차량으로 반복 주행하며 CR과 튜닝 부품을 모으세요!', points: ['항상 열려 있는 반복 파밍 모드', '1위 보너스 대신 CR +25% · 튜닝 부품 드롭', '최하위 없이 완주만 하면 보상!'] },
+  'daily-credit': { title: '⚡ 데일리 크레딧 런', desc: '하루 3회 한정 · CR 2배 보상 레이스!', points: ['완주 시 CR 2배 + 부품 드롭 1.5배', '하루 3회 (한국 시간 자정 초기화)', '실패해도 횟수 차감!'] },
+  'daily-parts': { title: '💰 데일리 부품 컵', desc: '하루 2회 한정 · 튜닝 부품 2배 드롭 레이스!', points: ['부품 드롭 2배 + 엔진/타이어 키트 보장', '하루 2회 (한국 시간 자정 초기화)', '튜닝이 막혔다면 여기서 부품을 모으세요!'] },
+};
+function modeRuleSeenMap() { try { return JSON.parse(localStorage.getItem(MODE_RULE_SEEN_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function markModeRuleSeen(key) { try { const m = modeRuleSeenMap(); m[key] = 1; localStorage.setItem(MODE_RULE_SEEN_KEY, JSON.stringify(m)); } catch (e) {} }
+function showModeRule(ruleKey, opts = {}) {
+  const key = opts.seenKey || ruleKey;
+  if (!opts.force && modeRuleSeenMap()[key]) { opts.onGo && opts.onGo(); return; }
+  const info = MODE_RULE_INFO[ruleKey] || { title: opts.title || String(ruleKey || 'RACE'), desc: opts.desc || '레이스를 시작합니다!', points: [] };
+  const m = $('modeRuleModal'); if (!m) { opts.onGo && opts.onGo(); return; }
+  modeRuleUI.pending = { key, onGo: opts.onGo };
+  const t = $('mrTitle'), d = $('mrDesc'), p = $('mrPoints'), k = $('mrKicker'), chk = $('mrDontShow');
+  if (k) k.textContent = opts.kicker || 'MODE RULES · ' + String(key).toUpperCase();
+  if (t) t.textContent = opts.title ? `${info.title} · ${opts.title}` : info.title;
+  if (d) d.textContent = info.desc;
+  if (p) p.innerHTML = (info.points || []).map((x) => `<li>${escHtml(x)}</li>`).join('');
+  if (chk) chk.checked = false;
+  m.classList.remove('hidden');
+  if (audio && audio.ui) audio.ui('switch');
+}
+const modeRuleUI = { pending: null };
+function closeModeRule() { const m = $('modeRuleModal'); if (m) m.classList.add('hidden'); modeRuleUI.pending = null; }
 function openPreRace(stage) {
   if (!stage) return;
-  const list = career.eligibleCarsForStage(stage);
+  showModeRule(stage.rule, { seenKey: 'rule:' + stage.rule, title: stage.name, onGo: () => openPreRaceNow(stage) });
+}
+function openPreRaceNow(stage) {
+  if (!stage) return;
+  const list = sortByClassThenPR(career.eligibleCarsForStage(stage));
   preRaceUI.stage = stage;
   const eq = garage.getEquippedId(stage.cat);
   const pref = list.find((c) => c.id === eq) || list.find((c) => garage.isEquipped(c.id)) || list[0] || null;
@@ -4815,15 +5884,15 @@ function closePreRace() {
 // v13 — redesigned PRE-RACE: live 3D car stays crystal-clear in the luxury garage; slim top bar + bottom owned-car dock
 function renderPreRace() {
   const stage = preRaceUI.stage; if (!stage) return;
-  const list = career.eligibleCarsForStage(stage);
+  const list = sortByClassThenPR(career.eligibleCarsForStage(stage));
   const def = list.find((c) => c.id === preRaceUI.carId) || list[0] || null;
   if (def) preRaceUI.carId = def.id;
   const rule = career.RULES[stage.rule] || { label: stage.rule, ko: stage.rule };
   const ci = garage.CLASS_INFO[stage.cls] || { label: 'CLASS ' + stage.cls, color: '#9fb0c6' };
   const cati = garage.CATEGORY_INFO[stage.cat] || { label: String(stage.cat).toUpperCase(), color: '#2ad8ff' };
   const obj = stage.rule === 'sprint' ? `A→B 스프린트 · ${(career.mapLength(stage.map) / 1000).toFixed(2)}km`
-    : stage.rule === 'drift' ? `${stage.timeLimit}초 드리프트 스코어`
-    : stage.rule === 'knockout' ? `${stage.koInterval}초 녹아웃`
+    : stage.rule === 'infection' ? '감염 모드 · 출발 10초 후 최하위 감염'
+    : (stage.rule === 'knockout' || stage.rule === 'elimination') ? `${stage.koInterval}초 최후의 승자`
     : stage.rule === 'time' ? '타임 어택'
     : `${stage.laps}랩 레이스`;
   const gridTxt = stage.aiCount > 0 ? `${1 + stage.aiCount}대 그리드 · AI ${stage.aiCount}대` : '솔로 타임 어택';
@@ -4836,24 +5905,27 @@ function renderPreRace() {
       <span class="cat-pill cp-${stage.cat}" style="--catc:${cati.color}">${cati.label}</span>
       <span class="prr-map">${escHtml(career.mapName(stage.map))} · ${obj}</span>
       <span class="prr-grid">${gridTxt}</span>
-      <span class="prr-reward">★1+ +${garage.formatCR(stage.reward.cr)} CR · +${stage.reward.gem} GEM</span>
+      <span class="prr-reward">${garage.getStageStars(stage.id) >= 1 ? `🔁 재완주 +${garage.formatCR(Math.round(stage.reward.cr * 0.35))} CR (GEM 없음)` : `첫 클리어 ★1+ +${garage.formatCR(stage.reward.cr)} CR · +${stage.reward.gem} GEM`}</span>
+      <span class="prr-rule-desc">📖 ${escHtml(rule.desc || '')}</span>
     </div>`;
   const body = $('preRaceBody');
   if (body) {
     if (!list.length) {
       body.innerHTML = `<div class="prr-empty"><b>${cati.label} · CLASS ${stage.cls} 차량이 없어요</b><span>이 스테이지에는 ${cati.label} 모드의 CLASS ${stage.cls} 차량만 출전할 수 있습니다.</span></div>`;
     } else {
-      body.innerHTML = `<div class="prr-grid">` + list.map((c, i) => {
+      body.innerHTML = groupByClassList(list).map((g) => `
+        ${stripClsHeadHTML(g.cls, `CLASS ${g.cls} 보유 ${g.items.length}대 · PR순`)}
+        <div class="prr-grid">` + g.items.map((c, i) => {
         const st = garage.getStats(c.id);
         const on = c.id === preRaceUI.carId;
         const cci = garage.CLASS_INFO[c.cls] || { color: '#9fb0c6' };
         return `<button class="prr-card ${on ? 'on' : ''}" type="button" data-prerace-car="${c.id}" style="--cc:${cci.color}">
-          <span class="prr-card-top"><span class="cls-badge c-${c.cls}" style="--cc:${cci.color}"><em>CLASS</em><b>${c.cls}</b></span><em class="prr-pr">PR ${st.pr}</em>${i === 0 ? '<em class="prr-rec">★ 추천</em>' : ''}${garage.isEquipped(c.id) ? '<em class="prr-eq">장착 중</em>' : ''}</span>
-          <b class="prr-name">${escHtml(c.name)}</b>
-          <span class="prr-stats"><span>${escHtml(c.brand || 'APEX')}</span><span>MAX ${garage.getCarSpec(c.id).maxPr}</span></span>
+          <span class="prr-card-top"><span class="cls-badge c-${c.cls}" style="--cc:${cci.color}"><em>CLASS</em><b>${c.cls}</b></span><em class="prr-pr">PR ${st.pr}</em>${garage.isEquipped(c.id) ? '<em class="prr-eq">장착 중</em>' : ''}</span>
+          <b class="prr-name">${garage.brandBadgeHTML(c.brand, 16)}${escHtml(c.name)}</b>
+          <span class="prr-stats"><span class="prr-brand">${garage.brandBadgeHTML(c.brand, 18)}${escHtml(c.brand || 'APEX')}</span><span>MAX ${garage.getCarSpec(c.id).maxPr}</span></span>
           <span class="prr-bars"><i style="width:${clamp(st.ratings.topSpeed, 0, 100)}%"></i></span>
         </button>`;
-      }).join('') + `</div>`;
+      }).join('') + `</div>`).join('');
       const act = body.querySelector('.prr-card.on'); if (act && act.scrollIntoView) { try { act.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) {} }
     }
   }
@@ -5044,8 +6116,9 @@ function bindUI() {
   document.querySelectorAll('#shopTabs .dtab').forEach((b) => {
     b.addEventListener('click', () => {
       if (ui.shopTab === b.dataset.stab) return;
-      ui.shopTab = b.dataset.stab;
+      ui.shopTab = b.dataset.stab; ui.firstCarMode = false;
       ui.shopIndex = Math.max(0, shopDefs().findIndex((c) => c.id === garage.getEquippedId(ui.shopTab)));
+      if (ui.shopTab !== 'parts' && ui.shopCls !== 'ALL' && !garage.carsByCat(ui.shopTab).some((c) => c.cls === ui.shopCls)) ui.shopCls = 'ALL';
       renderShop(1);
       unlockAudio();
     });
@@ -5055,9 +6128,27 @@ function bindUI() {
   const scf = $('shopClsFilter');
   if (scf) scf.addEventListener('click', (e) => {
     const b = e.target.closest('[data-shop-cls]'); if (!b) return;
-    unlockAudio(); ui.shopCls = b.dataset.shopCls; ui.shopIndex = 0;
+    if (ui.shopTab === 'parts') return;
+    unlockAudio(); ui.firstCarMode = false; ui.shopCls = b.dataset.shopCls; ui.shopIndex = 0;
     if (audio && audio.ui) audio.ui('switch');
     renderShop(0);
+  });
+  const partsShopEl = $('partsShop');
+  if (partsShopEl) partsShopEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pack-buy]'); if (!b) return;
+    unlockAudio();
+    const res = garage.buyPartsPack(b.dataset.packBuy);
+    if (res.ok) {
+      const txt = Object.entries(res.got).map(([id, n]) => `${garage.PART_INFO[id].name} ×${n}`).join(' · ');
+      showHomeToast(`<b>${res.pack.name}</b> 구매 완료! · ${txt}`);
+      if (audio && audio.ui) audio.ui('buy');
+      try { cloud.saveNow(); } catch (e) {}
+      admin.logActivity('shop', `부품 팩 구매 ${res.pack.name} (-${garage.formatCR(res.spent)} ${res.cur})`);
+      renderPartsShop(); refreshCreditsUI();
+    } else {
+      showHomeToast(res.reason === 'gem' ? `GEM이 부족합니다 · ${res.need} GEM 더 필요` : `CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
+      if (audio && audio.ui) audio.ui('back');
+    }
   });
   const shopStripEl = $('shopStrip');
   if (shopStripEl) shopStripEl.addEventListener('click', (e) => {
@@ -5071,6 +6162,7 @@ function bindUI() {
   });
   $('shopAction').addEventListener('click', () => {
     unlockAudio();
+    if (ui.shopTab === 'parts') return;
     const def = shopCurrentDef(); if (!def) return;
     if (garage.isOwned(def.id)) {
       const res = garage.equipCar(def.id);
@@ -5081,13 +6173,14 @@ function bindUI() {
         renderShop(0);
       }
     } else {
+      const wasFirstCar = ui.firstCarMode;
       const res = garage.buyCar(def.id);
       if (res.ok) {
         admin.logActivity('buy', `${res.car.name} 구매 (-${garage.formatCR(res.spent)} CR)`);
-        showHomeToast(`<b>${res.car.name}</b> 구매 · 장착 완료! · -${garage.formatCR(res.spent)} CR`);
         if (audio && audio.lapBeep) audio.lapBeep();
         try { cloud.saveNow(); } catch (e) {}
-        renderShop(0);
+        ui.firstCarMode = false;
+        showPurchaseReveal(res.car, { tutorial: wasFirstCar });
       } else if (res.reason === 'cr') {
         showHomeToast(`CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`);
       }
@@ -5115,6 +6208,8 @@ function bindUI() {
   $('tuneBody').addEventListener('click', (e) => {
     unlockAudio();
     const def = garage.getShowcaseDef(); if (!def) return;
+    const openParts = e.target.closest('[data-open-parts]');
+    if (openParts) { unlockAudio(); closeTuning(); openShop('parts'); return; }
     const partBtn = e.target.closest('[data-tune-part]');
     if (partBtn) { tunePickPart(def, partBtn.dataset.tunePart); return; }
     const lookBtn = e.target.closest('[data-look-slot]');
@@ -5123,6 +6218,7 @@ function bindUI() {
   bindClick('tuneApply', () => { unlockAudio(); openTuneConfirm(); });
   bindClick('cfCancel', () => { closeTuneConfirm(); if (audio && audio.ui) audio.ui('back'); });
   bindClick('cfOk', () => { unlockAudio(); confirmTunePurchase(); });
+  bindClick('cfParts', () => { unlockAudio(); closeTuneConfirm(); closeTuning(); openShop('parts'); });
   bindClick('tuneReset', () => { if (audio && audio.ui) audio.ui('back'); resetTunePreview(); renderTuning(); });
 
   // ---- credits modal ----
@@ -5178,7 +6274,15 @@ function bindUI() {
   $('pauseCam').addEventListener('click', () => { toggleCamera(); });
   $('pauseMute').addEventListener('click', () => toggleMute());
   $('pauseQuit').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.stopRace(); setupTitle(); });
-  $('pauseHome').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.stopRace(); setupHome(); });
+  $('pauseHome').addEventListener('click', () => { $('pause').classList.add('hidden'); if (R && R.multi) mp.leaveRoom(); audio.stopRace(); setupHome(true); });
+  // iOS Safari edge swipe-back / browser Back during a race -> pause only (never silently leave the race screen)
+  window.addEventListener('popstate', () => {
+    if (state.screen === 'race' && R && R.phase !== 'finished') {
+      try { history.pushState({ apexRace: Date.now() }, ''); } catch (e) {}
+      if (!state.paused) setPaused(true);
+      showHomeToast('레이스 중에는 뒤로 나갈 수 없어요 · 정지 메뉴의 [홈으로]를 이용하세요');
+    }
+  });
   $('resRetry').addEventListener('click', () => {
     if (!R) return;
     $('results').classList.add('hidden');
@@ -5203,6 +6307,14 @@ function bindUI() {
     document.body.classList.remove('cine');
     if (R && R.multi) mp.leaveRoom();
     setupHome();
+  });
+  if ($('resTutorialShop')) $('resTutorialShop').addEventListener('click', () => {
+    unlockAudio();
+    $('results').classList.add('hidden'); document.body.classList.remove('cine');
+    if (audio) audio.stopRace();
+    if (R && R.multi) mp.leaveRoom();
+    setupHome();
+    openFirstCarShop();
   });
   $('resRoom').addEventListener('click', async () => {
     if (!R || !R.multi) return;
@@ -5256,6 +6368,16 @@ function bindUI() {
   });
   bindClick('inviteAccept', () => { unlockAudio(); const el = $('inviteToast'); acceptInvite(el ? el.dataset.code : ''); });
   bindClick('inviteDecline', () => { const el = $('inviteToast'); if (el) el.classList.add('hidden'); presence.clearInvite(); });
+  // v14.4 pre-race mode rule popup
+  bindClick('mrCancel', () => { unlockAudio(); if (audio && audio.ui) audio.ui('back'); closeModeRule(); });
+  bindClick('mrGo', () => {
+    unlockAudio(); const pd = modeRuleUI.pending; const chk = $('mrDontShow');
+    if (pd && chk && chk.checked) markModeRuleSeen(pd.key);
+    closeModeRule();
+    if (audio && audio.ui) audio.ui('start');
+    if (pd && pd.onGo) pd.onGo();
+  });
+  if ($('modeRuleModal')) $('modeRuleModal').addEventListener('click', (e) => { if (e.target === $('modeRuleModal')) closeModeRule(); });
   // pre-race car select
   bindClick('preRaceClose', () => { if (audio && audio.ui) audio.ui('back'); const st = preRaceUI.stage; closePreRace(); if (st) career.openSeason(st.cat, st.cls); });
   if ($('preRaceModal')) $('preRaceModal').addEventListener('click', (e) => { if (e.target === $('preRaceModal')) { const st = preRaceUI.stage; closePreRace(); if (st) career.openSeason(st.cat, st.cls); } });
@@ -5267,6 +6389,27 @@ function bindUI() {
     if (showroom) showroom.setCar(garage.getAppearance(preRaceUI.carId), { animate: true, dir: 1 });
   });
   bindClick('preRaceGo', () => { unlockAudio(); confirmPreRace(); });
+  // v14 purchase reveal cinematic buttons
+  bindClick('rvDrive', () => {
+    unlockAudio(); const d = revealState.def; const tut = revealState.tutorial;
+    closePurchaseReveal(false);
+    if (d) {
+      const cfg = MODES[d.cat];
+      launchRace({ mode: d.cat, mapId: DEFAULT_MAP[d.cat], laps: d.cat === 'f1' ? 2 : 2, aiCount: 7, rule: 'classic', carDef: d, tutorial: tut ? false : undefined });
+    }
+  });
+  bindClick('rvBrowse', () => {
+    unlockAudio(); const tut = revealState.tutorial; const from = revealState.from;
+    if (tut) {
+      closePurchaseReveal(false); setupHome();
+      showHomeToast('🎓 첫 차 구매 완료! 🔧 TUNE에서 튜닝 부품으로 업그레이드하고 PLAY로 레이스에 출전하세요!');
+      setTimeout(() => { try { $('homeToast').classList.add('show'); } catch (e) {} }, 80);
+    } else if (from === 'mail' || from === 'coupon') {
+      closePurchaseReveal(false); setupHome();
+      showHomeToast('🎁 새 차량이 차고에 보관되었습니다! PLAY → 모드 선택에서 바로 탈 수 있어요');
+      setTimeout(() => { try { $('homeToast').classList.add('show'); } catch (e) {} }, 80);
+    } else closePurchaseReveal(true);
+  });
   bindClick('preRaceTune', () => {
     unlockAudio();
     const id = preRaceUI.carId; if (!id || !garage.isOwned(id)) return;
@@ -5285,14 +6428,31 @@ function bindUI() {
     updateSettingsUI();
     showHomeToast(next ? '🎄 크리스마스 가라지 테마 ON' : '크리스마스 테마 OFF');
   });
+  // v14 settings: adaptive graphics preset + tutorial replay / skip
+  document.querySelectorAll('#setGfx .seg-btn').forEach((b) => b.addEventListener('click', () => {
+    unlockAudio(); setGfxMode(b.dataset.gfx); if (audio && audio.ui) audio.ui('switch');
+  }));
+  bindClick('setTutorial', () => {
+    unlockAudio(); closeSettings();
+    showHomeToast('🎓 첫 드라이빙 튜토리얼을 시작합니다!');
+    setTimeout(() => startTutorial(), 60);
+  });
+  bindClick('setTutorialSkip', () => {
+    unlockAudio(); garage.markTutorialCompleted(true); try { cloud.saveNow(); } catch (e) {}
+    closeSettings(); updateSettingsUI();
+    showHomeToast('🎓 튜토리얼을 건너뛰었어요 · 설정에서 언제든 다시 시작할 수 있어요');
+  });
+  const tutSkipBtn = $('tutSkip'); if (tutSkipBtn) tutSkipBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); skipTutorial(); });
   // v10 full-screen stage select hookup
   career.init({
     onPreRace: (stage) => { unlockAudio(); openPreRace(stage); },
     onStart: (stage, car) => { unlockAudio(); startCareerStage(stage, car); },
     onClassEvent: (ev, car) => { unlockAudio(); startClassEvent(ev, car); },
-    onFree: (cat) => { unlockAudio(); launchRace({ mode: cat, mapId: MODES[cat].map, laps: MODES[cat].laps, aiCount: MODES[cat].ai.count, rule: 'classic' }); },
+    onFree: (cat) => { unlockAudio(); showModeRule('classic', { seenKey: 'rule:classic', title: 'FREE RUN', onGo: () => launchRace({ mode: cat, mapId: MODES[cat].map, laps: MODES[cat].laps, aiCount: MODES[cat].ai.count, rule: 'classic' }) }); },
+    onQuickRace: ({ mapId, cls, car }) => { unlockAudio(); showModeRule('quick', { seenKey: 'rule:quick', onGo: () => launchQuickRace(mapId, cls, car) }); },
+    onDaily: (kind, mapId) => { unlockAudio(); showModeRule(kind, { seenKey: 'rule:' + kind, onGo: () => launchDaily(kind, mapId) }); },
     onToast: (msg) => { if (audio && audio.ui) audio.ui('back'); showHomeToast(escHtml(msg)); },
-    onClose: () => { refreshCreditsUI(); if (state.screen === 'title' || state.screen === 'race') setupHome(); else { setupHome(); } updateShowroomShift(); },
+    onClose: () => { refreshCreditsUI(); if (state.screen === 'race') return; setupHome(); updateShowroomShift(); },
   });
   setupSteerWheel();
   updateSettingsUI();
@@ -5343,6 +6503,7 @@ function boot() {
   if (pad.isPadMode()) { pad.bootPad(); return; }
   initGL();
   detectEnv();
+  applyGfxTier();
   bindUI();
   initMultiplayer();
   pad.initHost({ onToast: (msg) => showHomeToast(msg) });
@@ -5369,6 +6530,13 @@ function boot() {
   mail.initMail({
     onToast: (msg) => showHomeToast(msg),
     onClaim: (m) => admin.logActivity('mailClaim', `${m.title} (+${m.cr} CR / +${m.gem} GEM)`),
+    onReward: ({ newCars }) => {
+      refreshCreditsUI(); refreshHomeCarPlate(); refreshModeCars(); syncShowroomToGarage();
+      if (newCars && newCars.length) {
+        try { mail.closeMailModal(); } catch (e) { const mm = $('mailModal'); if (mm) mm.classList.add('hidden'); }
+        showPurchaseReveal(newCars[newCars.length - 1], { tutorial: false, from: 'mail' });
+      }
+    },
   });
   refreshAdminUI();
   // First entry: the Main Title is already on screen. Guests see the login gate on top of it;
@@ -5404,8 +6572,13 @@ function boot() {
           screen: state.screen, mode: R.mode, phase: R.phase, paused: state.paused, autoPaused: state.autoPaused,
           countdownT: R.countdownT, lightsOn: R.lightsOn,
           camMode: R.camMode, kmh: Math.round(p.kmh), speed: p.speed, gear: p.gear, rpm: p.rpm,
-          lap: Math.floor(Math.max(0, p.totalDist) / R.track.L) + 1, totalDist: p.totalDist,
+          lap: R.track.sprint ? 1 : clamp((p.lapsDone || 0) + 1, 1, R.totalLaps), lapsDone: p.lapsDone || 0, lapMaxS: Math.round((p.lapMaxS || 0) * 10) / 10, sprintMaxProg: Math.round((p.sprintMaxProg || 0) * 1000) / 1000, totalDist: p.totalDist, totalLaps: R.totalLaps,
           lapTimes: R.lapTimes.slice(), raceTime: R.raceTime, rank: p.rank, totalCars: R.totalCars,
+          infection: R.infection ? { active: R.infection.active, patient: R.infection.patient, timer: Math.round(R.infection.timer * 10) / 10, nextAt: R.infection.nextAt, tags: R.infection.tags, gateExtends: R.infection.gateExtends, gatesPassed: Object.keys(R.infection.gatesPassed || {}).length, gateCount: R.infection.gateCount } : null,
+          tutorial: R.tut ? { coins: R.tut.coins, coinCr: R.tut.coinCr, flags: { ...R.tut.flags }, step: R.tut.step } : null,
+          elimWreckT: Math.round((R.elimWreckT || 0) * 100) / 100, eliminatedPlayer: !!R.eliminatedPlayer, noCine: !!R.noCine,
+          danger: { visible: !!($('elimDanger') && !$('elimDanger').classList.contains('hidden')), num: $('elimDangerNum') ? $('elimDangerNum').textContent : null, critical: !!($('elimDanger') && $('elimDanger').classList.contains('critical')) },
+          earnKind: R.earningKind || null, gfxTier, gfxMode, perf: perfDbg,
           gauge: p.gauge, boosting: p.boosting, drsActive: p.drsActive, ersActive: !!p.ersActive, boostLatch: !!p.boostLatch,
           boostReady: p.gauge >= 0.04, inDrs: R.cfg.gauge === 'drs' && R.track.inDrs(p.s), drifting: p.drifting, slipAngle: p.slipAngle,
           combo: p.combo, pendingScore: p.pendingScore, bankedScore: p.bankedScore, bestCombo: p.bestCombo,
@@ -5479,6 +6652,7 @@ function boot() {
         preRaceOpen: !!$('preRaceModal') && !$('preRaceModal').classList.contains('hidden'),
         onlineCount, pass: garage.passState(), cosmetics: garage.getEquippedCosmetics(),
         presence: presence.getDebug(),
+        gfxTier, gfxMode, perf: perfDbg,
         carDef: R ? { id: R.carDef ? R.carDef.id : null, cls: R.carDef ? R.carDef.cls : null, modelKey: R.carDef ? R.carDef.modelKey : null } : null,
       };
     },
@@ -5683,6 +6857,38 @@ function boot() {
       auditShowroom() { const c = showroom && showroom.getCar ? showroom.getCar() : null; if (!c) return null; try { return auditCarGeometry(c); } catch (e) { return { error: String(e && e.message ? e.message : e) }; } },
       auditRace() { if (!playerCar) return null; try { return auditCarGeometry(playerCar); } catch (e) { return { error: String(e && e.message ? e.message : e) }; } },
       setDist(d) { if (R) { const v = Number(d) || 0; R.player.totalDist = v; R.player.lapsDone = Math.floor(v / R.track.L); return R.player.totalDist; } return null; },
+      tp(s, lat, speed) {
+        if (!R) return null;
+        const tr = R.track, p = R.player; const ss = mod(Number(s) || 0, tr.L);
+        const pt = tr.pointAt(ss, lat || 0, {});
+        p.x = pt.x; p.z = pt.z; p.yaw = pt.yaw; p.vx = Math.sin(pt.yaw) * (speed || 0); p.vz = Math.cos(pt.yaw) * (speed || 0);
+        p.vLong = speed || 0; p.vLat = 0; p.speed = speed || 0;
+        const nr = tr.nearest(p.x, p.z, null, 0, {}); p.idx = nr.idx; p.s = nr.s; p.lat = nr.lat;
+        return { s: p.s, lat: p.lat };
+      },
+      skipTutorial() { skipTutorial(); return true; },
+      lapProbe(o = {}) {
+        if (!R) return null;
+        const tr = R.track, p = R.player;
+        if (o.totalDist != null) p.totalDist = Number(o.totalDist);
+        if (o.lapMaxS != null) p.lapMaxS = Number(o.lapMaxS);
+        if (o.lapSectors != null) p.lapSectors = Number(o.lapSectors);
+        if (o.sprintMaxProg != null) p.sprintMaxProg = Number(o.sprintMaxProg);
+        if (o.lapsDone != null) p.lapsDone = Number(o.lapsDone);
+        if (o.s != null) {
+          const pt = tr.pointAt(Number(o.s), Number(o.lat) || 0, {}); const sp = Number(o.speed) || 38;
+          p.x = pt.x; p.z = pt.z; p.yaw = pt.yaw; p.vx = Math.sin(pt.yaw) * sp; p.vz = Math.cos(pt.yaw) * sp; p.vLong = sp; p.vLat = 0; p.speed = sp;
+          const nr = tr.nearest(p.x, p.z, null, 0, {}); p.idx = nr.idx; p.s = nr.s; p.lat = nr.lat;
+        }
+        return { lapsDone: p.lapsDone || 0, totalDist: p.totalDist, lapMaxS: p.lapMaxS || 0, lapSectors: p.lapSectors || 0, sprintMaxProg: p.sprintMaxProg || 0, s: p.s, times: R.lapTimes.length, phase: R.phase };
+      },
+      cineAt(t) { if (R && R.cine) { R.cine.t = Number(t) || 0; return { cut: Math.floor(R.cine.t / 2.2) }; } return null; },
+      cdAt(t) { if (R) { R.phase = 'countdown'; R.countdownT = Number(t) || 0; R._cdShown = null; R._cdCamStep = -1; R._cdLookInit = -1; R._cdSnap = false; } return !!R; },
+      simAdapt(n = 120, dt = 0.03) { const orig = window.__apexForceAdapt; window.__apexForceAdapt = true; for (let i = 0; i < n; i++) { fpsAcc += dt; fpsFrames++; perfDbg.frames++; adaptQuality(dt); } window.__apexForceAdapt = false; return { gfxTier, gfxMode, auto: gfxAutoTier, body: document.body.className, perf: { ...perfDbg }, lowBatteryFlag, saveDataFlag }; },
+      setTutCoins(n) { if (R && R.tut) { R.tut.coins = Math.max(0, Number(n) | 0); R.tut.coinCr = Math.min(10000, R.tut.coins * 200); return R.tut; } return null; },
+      aiInfo() { return R ? R.ai.map((a) => ({ id: a.id, name: a.name, s: Math.round(a.s * 10) / 10, lat: Math.round(a.lat * 100) / 100, totalDist: Math.round(a.totalDist * 10) / 10, y: Math.round((a.y || 0) * 100) / 100, inAir: !!a.inAir, airJumps: a.airJumps || 0, eliminated: !!a.eliminated, wreckT: Math.round((a.wreckT || 0) * 100) / 100 })) : null; },
+      variantInfo() { return aiLodPack ? { variants: aiLodPack.variants, counts: aiLodPack.variantCounts, realF1: !!aiLodPack.realF1, modelKey: aiLodPack.modelKey || null } : null; },
+      tpAi(i, s, lat, speed) { if (!R || !R.ai[i]) return null; const a = R.ai[i], tr = R.track; const ss = tr.sprint ? s : mod(s, tr.L); const pt = tr.pointAt(ss, lat || 0, {}); a.x = pt.x; a.z = pt.z; a.yaw = pt.yaw; a.s = tr.sprint ? ss : tr.nearest(pt.x, pt.z, null, 0, {}).s; a.lat = lat || 0; a.totalDist = s; a.speed = speed || 0; return { s: a.s, lat: a.lat }; },
       ko() { return R && R.ko ? { nextAt: R.ko.nextAt, round: R.ko.round, eliminated: R.ko.eliminated.slice(), done: !!R.ko.done, result: R.koResult || null } : null; },
       toDrs() {
         if (!R || !R.track.drsZone) return false;
@@ -5697,6 +6903,8 @@ function boot() {
       },
     },
     setTimeScale(scale) { /* reserved */ },
+    openFirstCarShop, closePurchaseReveal, startTutorial, skipTutorial, setGfxMode, showPurchaseReveal,
+    showroomSetMode: (m) => { if (showroom && showroom.setSceneMode) showroom.setSceneMode(m); return true; },
     audio: () => (audio ? audio.getDebug() : null),
     info: () => (renderer ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures } : null),
   };

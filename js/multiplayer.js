@@ -4,7 +4,7 @@
 //   /racing/rooms/{CODE}/live/{pid}     { x, z, yaw, speed, steer, boost, drift, s, d, lap, finished, t }
 //   /racing/rooms/{CODE}/results/{pid}  { pid, name, place, finishTime, carId, carName, at }
 // No geolocation / distance limits: join with a 6-char code or from the open room list, from anywhere.
-import * as garage from './garage.js?v=14';
+import * as garage from './garage.js?v=15';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -156,7 +156,7 @@ async function poll() {
     roomCode = data.code || code;
     isHostFlag = data.hostId === pid;
     if (data.state === 'countdown' || data.state === 'racing') {
-      schedulePoll(130);
+      schedulePoll(90);
     } else {
       schedulePoll(600);
     }
@@ -303,13 +303,24 @@ export async function startRace() {
   return room;
 }
 
+// v14 — compact quantized live state (~70% smaller RTDB payloads, adaptive 70–110ms send rate)
+// q = [x*10, z*10, yaw*1000, speed*10, steer*100], f = boost|drift<<1|finished<<2, s/d = *10
+function packLive(p) {
+  return {
+    q: [Math.round((Number(p.x) || 0) * 10), Math.round((Number(p.z) || 0) * 10), Math.round((Number(p.yaw) || 0) * 1000), Math.round((Number(p.speed) || 0) * 10), Math.round((Number(p.steer) || 0) * 100)],
+    f: (p.boost ? 1 : 0) | (p.drift ? 2 : 0) | (p.finished ? 4 : 0),
+    s: Math.round((Number(p.s) || 0) * 10), d: Math.round((Number(p.d) || 0) * 10),
+    t: Date.now(),
+  };
+}
 export async function publishLive(payload) {
   if (!roomCode) return;
   const now = Date.now();
-  if (now - lastLiveSent < 110) return;
+  const minGap = liveFails > 0 ? 120 : 70;
+  if (now - lastLiveSent < minGap) return;
   lastLiveSent = now;
   try {
-    await put(`/rooms/${enc(roomCode)}/live/${pid}`, { ...payload, pid, name: getRacerName(), t: now });
+    await put(`/rooms/${enc(roomCode)}/live/${pid}`, { ...packLive(payload), pid, t: now });
     liveFails = 0;
   } catch (e) { liveFails++; }
 }

@@ -1,5 +1,5 @@
 // APEX RACING — lightweight network-first service worker (offline fallback)
-const CACHE = 'apex-racing-v14';
+const CACHE = 'apex-racing-v15';
 // NOTE: audio/BGM MP3 files are intentionally NOT precached (large 27-track playlists stream with preload="none").
 const CORE = [
   './', './index.html', './css/style.css', './manifest.json',

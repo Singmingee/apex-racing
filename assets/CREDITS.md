@@ -1,10 +1,10 @@
-# APEX RACING v13 · Credits & Licenses
+# APEX RACING v14 · Credits & Licenses
 
 All third-party `.glb` models, recorded audio, props and track data used in APEX RACING are credited below under
 their original licenses. Models were texture-optimised (≤512px), normalised for in-game use (forward +Z, ground y=0,
 wheel rigging) and — where noted — trimmed of non-essential clutter before shipping; original licenses are preserved.
 
-## Vehicles (35 curated real `.glb` cars)
+## Vehicles (42 curated real `.glb` cars)
 
 | Model file | Size | Car in game | Class | Original title | Author | Source | License |
 |---|---|---|---|---|---|---|---|
@@ -19,6 +19,13 @@ wheel rigging) and — where noted — trimmed of non-essential clutter before s
 | `assets/models/ferrari_laferrari.glb` | 10.1 MB | FERRARI LAFERRARI | CLASS S | Ferrari LaFerrari | wwwvecarzcom | sketchfab.com (via TencentYoutuResearch/Palm-Applications) | CC BY 4.0 |
 | `assets/models/fr_458.glb` | 1.60 MB | FERRARI 458 ITALIA | CLASS A | Ferrari 458 Italia | three.js examples contributors | github.com/mrdoob/three.js | MIT |
 | `assets/models/rh_boxer.glb` | 0.22 MB | SUBARU IMPREZA WRX STI | CLASS D | 2006 Impreza WRX STI (low-poly) | iammoney45 (via game-rhyflitzer) | sketchfab.com/iammoney45 | CC BY 4.0 |
+| `assets/models/rh_beetle.glb` | 0.59 MB | VOLKSWAGEN BEETLE | CLASS D | VW Beetle Florida v2 | Libau Media / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
+| `assets/models/rh_mini.glb` | 0.34 MB | MINI COOPER CLASSIC | CLASS D | Mr Bean Car (Mini Classic) | Sxi.Sai / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
+| `assets/models/rh_duck.glb` | 0.80 MB | CITROEN 2CV | CLASS D | Citroen 2CV | 3DDomino / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
+| `assets/models/rh_estate.glb` | 0.85 MB | SKODA OCTAVIA COMBI | CLASS D | 2009 Skoda Octavia Combi | tonielpro520 / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
+| `assets/models/rh_tourer.glb` | 0.32 MB | ASTON MARTIN DB5 | CLASS C | Aston Martin DB5 | AngryBearr / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
+| `assets/models/rh_pony.glb` | 0.70 MB | FORD MUSTANG 1965 | CLASS C | 1965 Ford Mustang Convertible | kristian123 / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY 4.0 |
+| `assets/models/rh_coupe.glb` | 0.50 MB | BMW 1M COUPE | CLASS C | 2012 BMW 1M Coupe | OUTPISTON / freaxnx01 (game-rhyflitzer) | github.com/freaxnx01/game-rhyflitzer | CC BY-NC-SA 4.0 |
 | `assets/models/rh_bulldog.glb` | 0.44 MB | APEX CLASSIC V8 SEDAN | CLASS C | Classic Sedan (low-poly) | popit228fm (via game-rhyflitzer) | sketchfab.com/popit228fm | CC BY 4.0 |
 | `assets/models/rh_chiron.glb` | 0.82 MB | BUGATTI CHIRON | CLASS A | Bugatti Chiron (low-poly) | ALIEEEN (via game-rhyflitzer) | sketchfab.com/ALIEEEN | CC BY 4.0 |
 | `assets/models/rh_dmc.glb` | 0.18 MB | DELOREAN DMC-12 | CLASS D | DeLorean DMC-12 (low-poly) | JEX-D (via game-rhyflitzer) | sketchfab.com/JEX-D | CC BY 4.0 |
@@ -43,6 +50,10 @@ wheel rigging) and — where noted — trimmed of non-essential clutter before s
 | `assets/models/dg_mustang.glb` | 5.33 MB | FORD MUSTANG GT 2024 | CLASS B | 2024 Ford Mustang GT (S650) | Ddiaz Design (via Chen931222/dream-car-garage) | github.com/Chen931222/dream-car-garage | CC BY-NC-SA 4.0 |
 | `assets/models/tr_amg_gt3.glb` | 6.43 MB | MERCEDES-AMG GT3 EVO | CLASS A | Mercedes-AMG GT3 Evo | Ddiaz Design (via TRAMAC) | sketchfab.com (via Unknown-fig/TRAMAC) | CC BY-NC-SA 4.0 |
 | `assets/models/ferrari_sf90.glb` | 6.91 MB | FERRARI SF90 SPIDER | CLASS S | Ferrari SF90 Spider | mos9527 / Foundation-Resources | github.com/mos9527/Foundation-Resources | CC0 1.0 |
+
+- **v14 additions (7)**: `rh_beetle`, `rh_mini`, `rh_duck`, `rh_estate` (CLASS D) and `rh_tourer`, `rh_pony`, `rh_coupe` (CLASS C) from `freaxnx01/game-rhyflitzer` — CC BY 4.0 with attribution to the original authors above; `rh_coupe` (BMW 1M Coupe) is CC BY-NC-SA 4.0 and remains a non-commercial fan-project asset under the same licence. All 7 are normalised (forward +Z, ground y=0, wheel rig) and fully credited here.
+- **v14 F1 rivals**: all 7 AI rivals in F1 races reuse the merged geometry of `rm_f1.glb` (CC BY 4.0, Blender458) via InstancedMesh with per-team livery colours — one shared geometry set in memory, ~4 draw calls for the whole grid.
+- **v14 world tour structures**: instanced tunnels, suspension bridges, cliffs, biome landmarks (torii · sky lanterns · ferris wheel · lighthouse · canyon arch · waterfall · grandstands · pit tower · blimp · palace · castle) — all procedural © APEX RACING.
 
 - **v13 additions (9)**: real mesh decimation via `fast_simplification` (Draco/KHR_mesh_quantization dequantised, attribute-replayed, textures rescaled ≤512px, UV channel clamped to 0) — `dg_w202` 402k→133.6k tris, `dg_mx5` 522k→129.6k, `dg_mazda3` 110.3k, `dg_cx5` 123.7k, `dg_x5` 37.1k, `dg_mustang` 144.4k, `av_911` 652k→152.6k (4 wheels split L/R), `tr_amg_gt3` 497k→155.7k, `ferrari_sf90` 176.7k (interior scene dropped, 4 wheels split L/R). Every one passes the wheel-rig audit (`wheels: 4`, `rigDelta 0.000 m`).
 - **v13 licence notes**: the 3 CC BY-NC-SA 4.0 vehicles remain non-commercial fan-project assets shared under the same licence; all CC BY 4.0 / CC0 authors are attributed above.

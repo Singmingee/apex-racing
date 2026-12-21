@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=14" />
+<link rel="stylesheet" href="css/style.css?v=15" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -54,6 +54,22 @@
   </div>
 
   <!-- ===================== RACE HUD ===================== -->
+  <!-- v14 screen-edge feedback auras + tutorial HUD -->
+  <div class="screen-aura aura-left" id="auraL" aria-hidden="true"></div>
+  <div class="screen-aura aura-right" id="auraR" aria-hidden="true"></div>
+  <div class="screen-aura aura-boost" id="auraB" aria-hidden="true"></div>
+  <div class="screen-aura aura-drift" id="auraD" aria-hidden="true"></div>
+  <div class="screen-aura aura-elim" id="auraE" aria-hidden="true"></div>
+  <div id="elimDanger" class="elim-danger hidden" aria-live="assertive">
+    <span class="ed-top">탈락 위험!</span>
+    <b class="ed-num" id="elimDangerNum">5</b>
+    <span class="ed-sub">최하위 탈락까지</span>
+  </div>
+  <div id="tutorialHud" class="tut-hud hidden" aria-live="polite">
+    <div class="tut-top"><span class="tut-badge">🎓 FIRST DRIVE TUTORIAL</span><span class="tut-coin" id="tutCoin"><em>🪙 0/50</em><b>+0 CR</b> <small>/ 10,000</small></span><button class="tut-skip" id="tutSkip" type="button">건너뛰기</button></div>
+    <div class="tut-step" id="tutStep"></div>
+    <div class="tut-dots" id="tutDots"></div>
+  </div>
   <div id="hud" class="hud hidden">
     <div class="hud-tl">
       <div class="chip mode-chip"><i></i><span id="hudModeName">DRIFT</span><em id="hudSub">NIGHT PASS</em></div>
@@ -420,6 +436,16 @@
             <button class="seg-btn" data-ctrl="gyro" type="button">기울이기 자이로</button>
           </div>
         </div>
+        <div class="set-ctrl">
+          <label>그래픽 · 성능 <b id="setGfxVal">자동</b></label>
+          <div class="ctrl-seg" id="setGfx">
+            <button class="seg-btn on" data-gfx="auto" type="button">자동</button>
+            <button class="seg-btn" data-gfx="high" type="button">고화질</button>
+            <button class="seg-btn" data-gfx="saver" type="button">절전(부드럽게)</button>
+          </div>
+        </div>
+        <button class="btn" id="setTutorial" type="button">🎓 첫 드라이빙 튜토리얼 시작</button>
+        <button class="btn" id="setTutorialSkip" type="button">튜토리얼 건너뛰기</button>
         <button class="btn" id="setTouch" type="button">터치 컨트롤 · 자동</button>
         <button class="btn pad-set-btn" id="setPad" type="button">📱 스마트폰 패드 (APEX PAD)</button>
         <button class="btn" id="setCredits" type="button">모델 출처 · 크레딧</button>
@@ -490,6 +516,7 @@
         <div class="res-reward-lines" id="resRewardLines"></div>
         <div class="res-total" id="resTotal">보유: 0 CR · 0 GEM</div>
         <div class="panel-btns row cine-btns res-actions">
+          <button class="btn primary" id="resTutorialShop" type="button">🎓 튜토리얼 보상으로 첫 CLASS D 차량 구매 ▶</button>
           <button class="btn primary" id="resNextStage" type="button">다음 스테이지 ▶</button>
           <button class="btn primary" id="resRetry" type="button">한 판 더 하기</button>
           <button class="btn" id="resQuit" type="button">모드 선택</button>
@@ -651,6 +678,10 @@
       <button class="modal-x" id="mailClose" type="button" aria-label="닫기">✕</button>
       <p class="panel-kicker">MAILBOX</p>
       <h2 class="panel-title">우편함</h2>
+      <div class="mail-coupon">
+        <div class="mc-row"><span class="mc-badge">🎫 쿠폰 코드</span><input id="couponInput" class="mc-in" type="text" maxlength="24" placeholder="쿠폰 코드를 입력하세요" autocomplete="off" spellcheck="false" /><button id="couponRedeem" class="mc-btn" type="button">코드 입력</button></div>
+        <p class="coupon-msg" id="couponMsg"></p>
+      </div>
       <div class="mail-list" id="mailList"></div>
       <div class="panel-btns row"><button class="btn primary" id="mailClaimAll" type="button">모두 받기</button></div>
     </div>
@@ -669,6 +700,7 @@
         <button class="adtab" data-atab="logs" type="button">활동 로그</button>
         <button class="adtab" data-atab="mail" type="button">우편 발송</button>
         <button class="adtab" data-atab="names" type="button">차량 이름</button>
+        <button class="adtab" data-atab="coupons" type="button">쿠폰 코드 관리</button>
         <button class="adtab" data-atab="config" type="button">공지 · 제보</button>
       </div>
       <div class="admin-body" id="adminBody"></div>
@@ -760,6 +792,7 @@
         <button class="dtab on" data-stab="drift" type="button">DRIFT <em id="cnt_drift">8</em></button>
         <button class="dtab" data-stab="street" type="button">STREET <em id="cnt_street">8</em></button>
         <button class="dtab" data-stab="f1" type="button">F1 <em id="cnt_f1">8</em></button>
+        <button class="dtab" data-stab="parts" type="button">🔧 부품 상점</button>
       </div>
     </div>
     <div class="dealer-cls" id="shopClsFilter"></div>
@@ -768,6 +801,8 @@
       <span class="cur-chip gem dealer-chip"><i class="cc-ico">◆</i><b id="shopGem">50</b><em>GEM</em></span>
       <button class="drawer-close dealer-close" id="shopClose" type="button" aria-label="닫기">✕</button>
     </div>
+    <div id="shopTutorialBanner" class="shop-tut-banner hidden">🎓 튜토리얼 보상으로 바로 살 수 있는 CLASS D 첫 차량만 표시합니다</div>
+    <div id="partsShop" class="parts-shop hidden"></div>
     <div class="dealer-left" id="shopInfo"></div>
     <button class="dealer-arrow prev" id="shopPrev" type="button" aria-label="이전 차량">‹</button>
     <button class="dealer-arrow next" id="shopNext" type="button" aria-label="다음 차량">›</button>
@@ -826,6 +861,7 @@
       <div class="cf-rows" id="cfRows"></div>
       <div class="panel-btns row">
         <button class="btn" id="cfCancel" type="button">취소</button>
+        <button class="btn hidden" id="cfParts" type="button">🔧 부품 상점 가기</button>
         <button class="btn primary" id="cfOk" type="button">구매 / 장착</button>
       </div>
     </div>
@@ -915,6 +951,42 @@
     </div>
   </div>
 
+  <!-- ===================== v14 PRE-RACE MODE RULE POPUP ===================== -->
+  <div id="modeRuleModal" class="overlay hidden" role="dialog" aria-label="모드 규칙">
+    <div class="panel mode-rule-panel">
+      <p class="panel-kicker" id="mrKicker">MODE RULES</p>
+      <h2 class="panel-title" id="mrTitle">모드 규칙</h2>
+      <p class="mr-desc" id="mrDesc"></p>
+      <ul class="mr-points" id="mrPoints"></ul>
+      <label class="mr-again"><input type="checkbox" id="mrDontShow" /> <span>이 모드 규칙 다시 보지 않기</span></label>
+      <div class="panel-btns row">
+        <button class="btn" id="mrCancel" type="button">취소</button>
+        <button class="btn primary" id="mrGo" type="button">시작하기 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== v14 4-SECOND PURCHASE REVEAL CINEMATIC ===================== -->
+  <div id="purchaseReveal" class="overlay reveal hidden" role="dialog" aria-label="새 차량 공개">
+    <div class="rv-vignette"></div>
+    <div class="rv-sweep"></div>
+    <div class="rv-flash"></div>
+    <div class="rv-copy">
+      <div class="rv-emblem" id="rvEmblem"></div>
+      <p class="rv-brand" id="rvBrand">FERRARI</p>
+      <h2 class="rv-model" id="rvModel">SF90</h2>
+      <div class="rv-class-row" id="rvClass"></div>
+      <div class="rv-tag" id="rvTag">구매 완료</div>
+    </div>
+    <div class="rv-actions">
+      <p class="rv-hint" id="rvHint"></p>
+      <div class="rv-btns">
+        <button class="btn primary rv-btn" id="rvDrive" type="button">바로 타기 ▶</button>
+        <button class="btn rv-btn" id="rvBrowse" type="button">계속 둘러보기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- global toast (home / title / drawers) -->
   <div class="home-toast" id="homeToast"></div>
 
@@ -928,6 +1000,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=14"></script>
+<script type="module" src="js/game.js?v=15"></script>
 </body>
 </html>

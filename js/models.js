@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=14';
-import { IS_IOS } from './util.js?v=14';
+import { MODEL_DB } from './modeldb.js?v=15';
+import { IS_IOS } from './util.js?v=15';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -128,6 +128,7 @@ function disposeGLTFScene(gltf) {
 }
 
 export function preloadModel(modelKey) { return loadGLTF(modelKey).catch(() => null); }
+export function loadGLTFModel(modelKey) { return loadGLTF(modelKey); }
 
 // v11 — real OEM alloy wheel packs (dream-car-garage CC BY 4.0) mounted onto the rigged wheel pivots
 const wheelCache = new Map();
@@ -169,9 +170,12 @@ export function getModelStats() {
 }
 
 // ---- palette / material matching helpers ---------------------------------
-function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, fixMap) {
+function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, fixMap, meshName) {
   let c = m.clone();
   const mk = (m.name || '');
+  const mkL = mk.toLowerCase(), meL = String(meshName || '').toLowerCase();
+  const comb = mkL + ' ' + meL;
+  const roleFixed = paintSet.has(mk) || rimSet.has(mk) || accentSet.has(mk) || headSet.has(mk) || tailSet.has(mk);
   // v13 per-model material overrides (fix blown-out matte rims, darken brake rotors, etc.)
   const fx = fixMap && fixMap[mk];
   if (fx) {
@@ -181,6 +185,49 @@ function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, fixMap)
     if (fx.clearcoat != null && 'clearcoat' in c) c.clearcoat = fx.clearcoat;
     if (fx.envMapIntensity != null) c.envMapIntensity = fx.envMapIntensity;
     if (fx.opacity != null) { c.opacity = fx.opacity; c.transparent = fx.opacity < 1; c.depthWrite = false; }
+    c.needsUpdate = true;
+  }
+  // ===== v14 HARD MATERIAL AUDIT (IMG_0966): synthetic default 0.8-grey tires & white glass (lexus/camaro_19 etc.) =====
+  // 1) Tires → matte dark rubber (never override alloy rims / paint / accents)
+  if (!roleFixed && !fx && /(^|[^a-z])(tire|tyre|rubber)([^a-z]|$)/.test(comb) && !/steer/.test(comb)) {
+    if (c.color && c.color.setHex) c.color.setHex(0x181a1f);
+    if ('roughness' in c) c.roughness = 0.86;
+    if ('metalness' in c) c.metalness = 0.04;
+    if ('envMapIntensity' in c) c.envMapIntensity = 0.35;
+    c.needsUpdate = true;
+  }
+  // 2) Glass / windows → rich dark tinted automotive glass
+  else if (!roleFixed && !fx && /(window|windshield|clearglass|glass_gray|glass_clear|glass black|mirror_glass|^lens$|\blens_clear\b)/.test(comb) && !/head|tail|red_glass|orange|light/.test(mkL)) {
+    if (c.color && c.color.setHex) c.color.setHex(0x101620);
+    if ('roughness' in c) c.roughness = 0.08;
+    if ('metalness' in c) c.metalness = 0.6;
+    c.transparent = true; c.opacity = /mirror_glass/.test(mkL) ? 0.92 : 0.82; c.depthWrite = false;
+    if ('envMapIntensity' in c) c.envMapIntensity = 1.25;
+    c.needsUpdate = true;
+  }
+  // 3) Named non-role materials that came from failed texture exports (camaro_19: matte/chrome/marker/caliper/rotor)
+  else if (!roleFixed && !fx && !c.map) {
+    if (mkL === 'matte') {
+      if (c.color && c.color.setHex) c.color.setHex(0x16181e);
+      if ('roughness' in c) c.roughness = 0.82; if ('metalness' in c) c.metalness = 0.05;
+    } else if (mkL === 'chrome' || mkL === 'metal_chrome') {
+      if (c.color && c.color.setHex) c.color.setHex(0xb9c3d0);
+      if ('roughness' in c) c.roughness = 0.18; if ('metalness' in c) c.metalness = 0.92;
+    } else if (/rotor|brake.?disc|brakedisc/.test(mkL)) {
+      if (c.color && c.color.setHex) c.color.setHex(0x3a404a);
+      if ('roughness' in c) c.roughness = 0.42; if ('metalness' in c) c.metalness = 0.85;
+    } else if (/caliper/.test(mkL)) {
+      if (c.color && c.color.setHex) c.color.setHex(0xc82328);
+      if ('roughness' in c) c.roughness = 0.38; if ('metalness' in c) c.metalness = 0.35;
+    } else if (/marker|reflector/.test(mkL)) {
+      if (c.color && c.color.setHex) c.color.setHex(0x9a4a0c);
+      if (c.emissive && c.emissive.setHex) c.emissive.setHex(0xff7a1a);
+      if ('emissiveIntensity' in c) c.emissiveIntensity = 0.75;
+    } else if (/lens/.test(mkL)) {
+      if (c.color && c.color.setHex) c.color.setHex(0x18202c);
+      if ('roughness' in c) c.roughness = 0.1; if ('metalness' in c) c.metalness = 0.55;
+      c.transparent = true; c.opacity = 0.8; c.depthWrite = false;
+    }
     c.needsUpdate = true;
   }
   if ('envMap' in c) {
@@ -777,7 +824,7 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       const cloned = ms.map((m) => {
         if (!m) return m;
-        if (!matCache.has(m)) matCache.set(m, cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, def ? def.matFix : null));
+        if (!matCache.has(m)) matCache.set(m, cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, def ? def.matFix : null, o.name || ''));
         return matCache.get(m);
       });
       o.material = Array.isArray(o.material) ? cloned : cloned[0];

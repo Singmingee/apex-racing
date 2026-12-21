@@ -1,7 +1,8 @@
 // APEX RACING v10 — full-screen Season / Stage Select with D→S class requirements + class-only events
 // 3 categories × 6 stages (4 rules) + 5 CLASS-ONLY events. Stage cards show real map preview thumbnails.
-import * as garage from './garage.js?v=14';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=14';
+import * as garage from './garage.js?v=15';
+import * as admin from './admin.js?v=15';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=15';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {
@@ -11,9 +12,9 @@ export const CAT_INFO = {
 };
 export const RULES = {
   classic: { id: 'classic', label: 'CLASSIC', ko: '클래식 레이스', desc: '완주 ★1 · 2위 ★2 · 1위 ★3' },
-  drift: { id: 'drift', label: 'DRIFT', ko: '드리프트 챌린지', desc: '제한 시간 안 목표 드리프트 점수 돌파' },
   time: { id: 'time', label: 'TIME', ko: '타임 어택', desc: '컷 타임 안 완주 (★1/★2/★3)' },
-  knockout: { id: 'knockout', label: 'KNOCKOUT', ko: '녹아웃', desc: '일정 시간마다 최하위 1대 탈락 · 최후의 1위 생존!' },
+  elimination: { id: 'elimination', label: '🔥 최후의 승자', ko: '최후의 승자', desc: '일정 시간마다 최하위 1대 탈락 · 최후의 1위 생존!' },
+  infection: { id: 'infection', label: '☣ 감염 모드', ko: '감염 모드', desc: '출발 10초 후 최하위 차량 감염 · 독성 네온·무한 니트로·접촉 감염·카운트다운!' },
   sprint: { id: 'sprint', label: 'SPRINT', ko: 'A→B 스프린트', desc: '점대점 원샷 질주 · 0% → 100% (랩 반복 없음!)' },
 };
 
@@ -26,23 +27,23 @@ const R_S = { cr: 120000, gem: 25, perStarCr: 18000, perStarGem: 4 };
 export const STAGES = [
   // ---------------- DRIFT (12 stages) ----------------
   { id: 'drift-1', cat: 'drift', idx: 1, cls: 'D', name: 'FIRST NIGHT', map: 'touge', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.84, reward: R_D, pr: 330, blurb: '야간 고갯길 첫 스프린트' },
-  { id: 'drift-2', cat: 'drift', idx: 2, cls: 'D', name: 'HARBOR SLIDE', map: 'harbor', rule: 'drift', timeLimit: 60, targets: [1200, 2400, 4000], aiCount: 0, reward: R_D, pr: 345, blurb: '항만 부두 드리프트 점수 챌린지' },
+  { id: 'drift-2', cat: 'drift', idx: 2, cls: 'D', name: 'HARBOR CONTAGION', map: 'harbor', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 0.88, reward: R_D, pr: 345, blurb: '출발 10초 후 최하위 감염 · 접촉 전염 · 독성 네온 질주' },
   { id: 'drift-3', cat: 'drift', idx: 3, cls: 'C', name: 'CANYON CLOCK', map: 'canyon', rule: 'time', laps: 2, cutSpeeds: [24, 28, 32], aiCount: 0, reward: R_C, pr: 420, blurb: '석양 협곡 컷 타임 안에 완주' },
-  { id: 'drift-4', cat: 'drift', idx: 4, cls: 'C', name: 'RAIN ROYALE', map: 'rain', rule: 'knockout', koInterval: 20, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 445, blurb: '20초마다 최하위 탈락 — 최후 1위 생존!' },
+  { id: 'drift-4', cat: 'drift', idx: 4, cls: 'C', name: 'RAIN ROYALE', map: 'rain', rule: 'elimination', koInterval: 20, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 445, blurb: '20초마다 최하위 탈락 — 최후 1위 생존!' },
   { id: 'drift-5', cat: 'drift', idx: 5, cls: 'B', name: 'NEON DUEL', map: 'harbor', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 0.97, reward: R_B, pr: 505, blurb: '네온 항만 3랩 정면 승부' },
-  { id: 'drift-6', cat: 'drift', idx: 6, cls: 'B', name: 'MIDNIGHT LEGEND', map: 'touge', rule: 'drift', timeLimit: 75, targets: [3000, 5200, 8000], aiCount: 0, reward: R_B, pr: 535, blurb: '75초 · 전설의 산악 드리프트' },
+  { id: 'drift-6', cat: 'drift', idx: 6, cls: 'B', name: 'MIDNIGHT OUTBREAK', map: 'touge', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 0.95, reward: R_B, pr: 535, blurb: '야간 고갯길 감염 서바이벌 · 출발 10초 후 최하위 감염!' },
   { id: 'drift-7', cat: 'drift', idx: 7, cls: 'A', name: 'CANYON KING', map: 'canyon', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 595, blurb: '요동치는 협곡 능선 3랩 왕좌전' },
   { id: 'drift-8', cat: 'drift', idx: 8, cls: 'A', name: 'SKYLINE SPRINT', map: 'metro', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.98, reward: R_A, pr: 610, blurb: '고가도로 스카이라인 A→B 원샷 질주!' },
   { id: 'drift-9', cat: 'drift', idx: 9, cls: 'S', name: 'CITY LIGHTS', map: 'rain', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 1.02, reward: R_S, pr: 665, blurb: '야간 도심 3랩 하이퍼 드리프트' },
-  { id: 'drift-10', cat: 'drift', idx: 10, cls: 'S', name: 'DOCK KNOCKOUT', map: 'harbor', rule: 'knockout', koInterval: 18, aiCount: 7, aiSkill: 1.03, reward: R_S, pr: 680, blurb: '18초마다 1대 탈락 — 항만 생존전' },
+  { id: 'drift-10', cat: 'drift', idx: 10, cls: 'S', name: 'DOCK LAST STAND', map: 'harbor', rule: 'elimination', koInterval: 18, aiCount: 7, aiSkill: 1.03, reward: R_S, pr: 680, blurb: '18초마다 1대 탈락 — 항만 생존전' },
   { id: 'drift-11', cat: 'drift', idx: 11, cls: 'S', name: 'GREEN HELL', map: 'nord', rule: 'classic', laps: 1, aiCount: 7, aiSkill: 0.98, reward: R_S, pr: 700, blurb: '뉘르부르크링 노르드슐라이페 20.7km 1랩!' },
   { id: 'drift-12', cat: 'drift', idx: 12, cls: 'S', name: 'EXPRESS FINAL', map: 'metro', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.05, reward: R_S, pr: 720, blurb: '스카이라인 익스프레스 최종 결승 스프린트' },
 
   // ---------------- STREET (12 stages) ----------------
   { id: 'street-1', cat: 'street', idx: 1, cls: 'D', name: 'WET START', map: 'rain', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.85, reward: R_D, pr: 330, blurb: '비 오는 도심 첫 레이스' },
   { id: 'street-2', cat: 'street', idx: 2, cls: 'D', name: 'DUSK SPRINT', map: 'canyon', rule: 'time', laps: 2, cutSpeeds: [26, 30, 34], aiCount: 0, reward: R_D, pr: 350, blurb: '석양 협곡 타임 어택' },
-  { id: 'street-3', cat: 'street', idx: 3, cls: 'C', name: 'NEON DRIFT', map: 'harbor', rule: 'drift', timeLimit: 60, targets: [1400, 2800, 4600], aiCount: 0, reward: R_C, pr: 425, blurb: '항만 60초 드리프트 스코어' },
-  { id: 'street-4', cat: 'street', idx: 4, cls: 'C', name: 'PASS IN THE RAIN', map: 'touge', rule: 'knockout', koInterval: 20, aiCount: 7, aiSkill: 0.92, reward: R_C, pr: 450, blurb: '산악 도로 녹아웃 서바이벌' },
+  { id: 'street-3', cat: 'street', idx: 3, cls: 'C', name: 'NEON INFECTION', map: 'harbor', rule: 'infection', laps: 2, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 425, blurb: '네온 항만 감염 모드 · 최하위 감염 · 접촉 전염!' },
+  { id: 'street-4', cat: 'street', idx: 4, cls: 'C', name: 'PASS IN THE RAIN', map: 'touge', rule: 'elimination', koInterval: 20, aiCount: 7, aiSkill: 0.92, reward: R_C, pr: 450, blurb: '산악 도로 녹아웃 서바이벌' },
   { id: 'street-5', cat: 'street', idx: 5, cls: 'B', name: 'HARBOR CLOCK', map: 'harbor', rule: 'time', laps: 2, cutSpeeds: [27, 31, 35], aiCount: 0, reward: R_B, pr: 510, blurb: '항만 컷 타임 챌린지' },
   { id: 'street-6', cat: 'street', idx: 6, cls: 'B', name: 'CANYON RUN', map: 'canyon', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 0.96, reward: R_B, pr: 525, blurb: '능선을 넘는 협곡 3랩 배틀' },
   { id: 'street-7', cat: 'street', idx: 7, cls: 'A', name: 'DOWNTOWN KING', map: 'rain', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 600, blurb: '빗길 도심 3랩 왕좌전' },
@@ -55,7 +56,7 @@ export const STAGES = [
   // ---------------- F1 (12 stages) ----------------
   { id: 'f1-1', cat: 'f1', idx: 1, cls: 'D', name: 'ROOKIE LIGHTS', map: 'apexgp', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.86, reward: R_D, pr: 335, blurb: '그랑프리 데뷔전 · 2랩' },
   { id: 'f1-2', cat: 'f1', idx: 2, cls: 'D', name: 'HARBOUR LAP', map: 'monaco', rule: 'time', laps: 2, cutSpeeds: [24, 28, 32], aiCount: 0, reward: R_D, pr: 355, blurb: '타이트 항만 시가지 컷 타임' },
-  { id: 'f1-3', cat: 'f1', idx: 3, cls: 'B', name: 'DRS HUNT', map: 'apexgp', rule: 'knockout', koInterval: 22, aiCount: 7, aiSkill: 0.92, reward: R_B, pr: 510, blurb: '22초마다 1대 탈락 — 서바이벌 GP' },
+  { id: 'f1-3', cat: 'f1', idx: 3, cls: 'B', name: 'DRS HUNT', map: 'apexgp', rule: 'elimination', koInterval: 22, aiCount: 7, aiSkill: 0.92, reward: R_B, pr: 510, blurb: '22초마다 1대 탈락 — 서바이벌 GP' },
   { id: 'f1-4', cat: 'f1', idx: 4, cls: 'B', name: 'BARRIER RUN', map: 'monaco', rule: 'classic', laps: 3, aiCount: 7, aiSkill: 0.95, reward: R_B, pr: 535, blurb: '배리어 바로 옆 고속 코너링 3랩' },
   { id: 'f1-5', cat: 'f1', idx: 5, cls: 'A', name: 'TIME TRIAL GP', map: 'apexgp', rule: 'time', laps: 2, cutSpeeds: [34, 40, 46], aiCount: 0, reward: R_A, pr: 600, blurb: '그랑프리 서킷 타임 어택' },
   { id: 'f1-6', cat: 'f1', idx: 6, cls: 'A', name: 'CITY SPRINT GP', map: 'metro', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.96, reward: R_A, pr: 618, blurb: '고가도로 위 오픈휠 A→B 스프린트' },
@@ -99,6 +100,7 @@ export function stageCuts(stage) {
 export function stageTargets(stage) { return stage && stage.targets ? stage.targets : null; }
 
 export function isUnlocked(cat, idx) {
+  try { if (admin.isAdmin && admin.isAdmin()) return true; } catch (e) {}   // admin (singmingee) tests every map instantly
   if (Number(idx) <= 1) return true;
   return garage.getStageStars(`${cat}-${Number(idx) - 1}`) >= 1;
 }
@@ -114,7 +116,19 @@ export function eligibleCarsForStage(stage) {
   // v13 STRICT: only cars of the SAME mode (DRIFT / STREET / F1) AND required class can enter — no cross-mode fallback
   const list = garage.CARS.filter((c) => c.cat === stage.cat && c.cls === stage.cls && garage.isOwned(c.id));
   list.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
-  return list;
+  if (list.length) return list;
+  // v14.5 ADMIN BYPASS: singmingee can test ANY stage/class instantly (unowned class car is provided as a loaner)
+  try {
+    if (admin.isAdmin && admin.isAdmin()) {
+      const loan = garage.CARS.filter((c) => c.cat === stage.cat && c.cls === stage.cls);
+      loan.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+      if (loan.length) return loan;
+      const anyCat = garage.CARS.filter((c) => c.cat === stage.cat);
+      anyCat.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+      return anyCat;
+    }
+  } catch (e) {}
+  return [];
 }
 // The car used for a stage: best owned car of the required class (same category preferred).
 export function carForStage(stage) {
@@ -125,6 +139,7 @@ export function carForStage(stage) {
 }
 export function stageLockReason(stage) {
   if (!stage) return '스테이지를 찾을 수 없습니다';
+  try { if (admin.isAdmin && admin.isAdmin()) return null; } catch (e) {}
   if (!isUnlocked(stage.cat, stage.idx || 1)) return '이전 스테이지를 ★1 이상으로 클리어하면 해금';
   const car = carForStage(stage);
   if (!car) { const ci = CAT_INFO[stage.cat] || { label: stage.cat }; return `${ci.label} 모드 · CLASS ${stage.cls} 차량을 보유해야 참가할 수 있습니다`; }
@@ -139,7 +154,15 @@ export function carForClassEvent(ev) {
   // strict: same mode + class, best PR owned
   const list = garage.CARS.filter((c) => c.cat === ev.cat && c.cls === ev.cls && garage.isOwned(c.id));
   list.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
-  return list[0] || null;
+  if (list.length) return list[0] || null;
+  try {
+    if (admin.isAdmin && admin.isAdmin()) {
+      const loan = garage.CARS.filter((c) => c.cat === ev.cat && c.cls === ev.cls);
+      loan.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+      return loan[0] || null;
+    }
+  } catch (e) {}
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -152,16 +175,10 @@ export function evaluateStars(stage, race, res) {
     const stars = rank === 1 ? 3 : rank <= 2 ? 2 : 1;
     return { stars, detail: `A→B 스프린트 ${rank}위 완주` };
   }
-  if (rule === 'classic') {
+  if (rule === 'classic' || rule === 'infection') {
     const rank = res.rank || 1;
     const stars = rank === 1 ? 3 : rank <= 2 ? 2 : 1;
-    return { stars, detail: `${rank}위 완주` };
-  }
-  if (rule === 'drift') {
-    const score = Math.max(0, Math.round((res.driftScore || 0) + (res.pendingScore || 0)));
-    const t = stage.targets || [1000, 2000, 3000];
-    const stars = score >= t[2] ? 3 : score >= t[1] ? 2 : score >= t[0] ? 1 : 0;
-    return { stars, detail: `${score.toLocaleString('en-US')} PTS`, score };
+    return { stars, detail: rule === 'infection' ? `감염 모드 ${rank}위 완주` : `${rank}위 완주` };
   }
   if (rule === 'time') {
     const cuts = res.cuts || stageCuts(stage) || [999, 999, 999];
@@ -170,7 +187,7 @@ export function evaluateStars(stage, race, res) {
     const stars = total <= cuts[2] ? 3 : total <= cuts[1] ? 2 : total <= cuts[0] ? 1 : 0;
     return { stars, detail: `${total.toFixed(3)}s` };
   }
-  if (rule === 'knockout') {
+  if (rule === 'knockout' || rule === 'elimination') {
     const ko = res.knockout || race.koResult || {};
     if (ko.won) return { stars: 3, detail: '최후의 1위 생존!' };
     const survived = Number(ko.survived) || 0;
@@ -185,30 +202,52 @@ export function grantStage(stage, stars) {
   const improved = rec.improved;
   let cr = 0, gem = 0;
   const lines = [];
-  if (improved) {
-    const firstClear = rec.prev === 0;
-    const delta = rec.best - rec.prev;
-    if (firstClear) {
+  const fresh = rec.prev === 0;
+  const clearedNow = rec.best >= 1;
+  if (fresh) {
+    // FIRST CLEAR: full 100% CR + GEM stage reward (+ new-star bonus)
+    if (improved) {
+      const delta = rec.best - rec.prev;
       cr += stage.reward.cr; gem += stage.reward.gem;
-      lines.push({ label: `스테이지 첫 클리어 보너스`, cr: stage.reward.cr, gem: stage.reward.gem });
+      lines.push({ label: `🎉 스테이지 첫 클리어 보상 (100%)`, cr: stage.reward.cr, gem: stage.reward.gem });
+      const sc = delta * (stage.reward.perStarCr || 0), sg = delta * (stage.reward.perStarGem || 0);
+      if (sc || sg) { cr += sc; gem += sg; lines.push({ label: `★ ${rec.prev} → ★ ${rec.best} (새 별 ${delta}개)`, cr: sc, gem: sg }); }
+      if (cr || gem) garage.addCurrency({ cr, gem });
     }
-    const sc = delta * (stage.reward.perStarCr || 0), sg = delta * (stage.reward.perStarGem || 0);
-    if (sc || sg) {
-      cr += sc; gem += sg;
-      lines.push({ label: `★ ${rec.prev} → ★ ${rec.best} (새 별 ${delta}개)`, cr: sc, gem: sg });
-    }
-    if (cr || gem) garage.addCurrency({ cr, gem });
+  } else if (clearedNow || stars >= 1) {
+    // REPEAT CLEAR of an already-cleared stage: only ~35% CR, NO repeat first-clear GEM bonus
+    const repCr = Math.max(0, Math.round((stage.reward.cr || 0) * 0.35));
+    const delta = Math.max(0, rec.best - rec.prev);
+    const sc = Math.round(delta * (stage.reward.perStarCr || 0) * 0.35);
+    cr += repCr + sc;
+    lines.push({ label: `🔁 재완주 보상 (35% CR · 첫 클리어 GEM 보너스 없음)`, cr: repCr, gem: 0 });
+    if (sc) lines.push({ label: `★ ${rec.prev} → ★ ${rec.best} (별 개선 ${delta}개 · 재완주 35%)`, cr: sc, gem: 0 });
+    if (cr) garage.addCurrency({ cr, gem: 0 });
   }
   const next = stage.id === 'free' ? null : getStage(stage.cat, stage.idx + 1);
   const unlockedNext = !!(improved && rec.best >= 1 && next && rec.prev < 1);
-  return { prev: rec.prev, best: rec.best, improved, firstClear: improved && rec.prev === 0, cr, gem, lines, unlockedNext, nextStageName: next ? next.name : null };
+  return { prev: rec.prev, best: rec.best, improved, firstClear: fresh && improved, repeat: !fresh, repeatCr: fresh ? 0 : Math.round((stage.reward.cr || 0) * 0.35), cr, gem, lines, unlockedNext, nextStageName: next ? next.name : null };
 }
 
 // ---------------------------------------------------------------------------
 // UI — full-screen stage select
 // ---------------------------------------------------------------------------
-let hooks = { onStart: (stage) => {}, onToast: () => {}, onClose: () => {}, onFree: () => {}, onClassEvent: () => {} };
-let ui = { open: false, cat: 'drift', clsFilter: 'ALL' };
+let hooks = { onStart: (stage) => {}, onToast: () => {}, onClose: () => {}, onFree: () => {}, onClassEvent: () => {}, onQuickRace: () => {}, onDaily: () => {} };
+let ui = { open: false, cat: 'drift', clsFilter: 'ALL', quickMap: 'touge', quickCls: 'D' };
+
+// v14 — repeatable earning modes (always-open Quick Race + rotating Daily Credit Run / Parts Cup)
+export const EARN_MODES = [
+  { id: 'quick-race', label: '퀵 레이스 · 파밍 컵', badge: 'ALWAYS OPEN', desc: '어떤 트랙이든 보유 차량으로 반복 주행 — CR + 튜닝 부품 드롭' },
+  { id: 'daily-credit', label: '⚡ 데일리 크레딧 런', badge: 'DAILY ×3', desc: '하루 3회 · CR 2배 + 부품 드롭 (한국 시간 자정 초기화)' },
+  { id: 'daily-parts', label: '💰 데일리 부품 컵', badge: 'DAILY ×2', desc: '하루 2회 · 엔진·타이어 키트 보장 + 부품 드롭 2배' },
+];
+export function dailyMapId(kind) {
+  const maps = ['touge', 'harbor', 'canyon', 'rain', 'apexgp', 'monaco', 'metro'];
+  const d = garage.dailyState().date || '2026-01-01';
+  let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) % 9973;
+  return maps[(h + (kind === 'daily-parts' ? 3 : 0)) % maps.length];
+}
+export const ALL_MAPS = ['touge', 'harbor', 'canyon', 'rain', 'apexgp', 'monaco', 'metro', 'nord'];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtT = (t) => {
@@ -240,6 +279,20 @@ export function init(h) {
       closeSeason();
       hooks.onClassEvent(ev, car);
       return;
+    }
+    const qm = e.target.closest('[data-quick-map]'); if (qm) { e.preventDefault(); ui.quickMap = qm.dataset.quickMap; renderSeason(); return; }
+    const qc = e.target.closest('[data-quick-cls]'); if (qc) { e.preventDefault(); if (!qc.disabled) { ui.quickCls = qc.dataset.quickCls; renderSeason(); } return; }
+    const qs = e.target.closest('[data-quick-start]'); if (qs) {
+      e.preventDefault(); e.stopPropagation();
+      const car = bestOwnedOfClass(ui.quickCls);
+      if (!car) { hooks.onToast(`CLASS ${ui.quickCls} 보유 차량이 없어요 · SHOP에서 구매하세요`); return; }
+      closeSeason(); hooks.onQuickRace({ mapId: ui.quickMap, cls: ui.quickCls, car }); return;
+    }
+    const ds = e.target.closest('[data-daily-start]'); if (ds) {
+      e.preventDefault(); e.stopPropagation();
+      const kind = ds.dataset.dailyStart;
+      if (!garage.canRunDaily(kind)) { hooks.onToast(kind === 'daily-credit' ? '오늘 데일리 크레딧 런 3회를 모두 완료했어요 · 내일 다시!' : '오늘 데일리 부품 컵 2회를 모두 완료했어요 · 내일 다시!'); return; }
+      closeSeason(); hooks.onDaily(kind, dailyMapId(kind)); return;
     }
     const b = e.target.closest('[data-stage-start]'); if (!b) return;
     e.preventDefault(); e.stopPropagation();
@@ -274,12 +327,28 @@ export function closeSeason() {
 export function isOpen() { return ui.open; }
 export function getUi() { return { ...ui }; }
 
+function bestOwnedOfClass(cls) {
+  const list = garage.CARS.filter((c) => c.cls === cls && garage.isOwned(c.id));
+  list.sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+  return list[0] || null;
+}
+function groupByClass(items, getCls, getSort) {
+  return garage.CLASS_ORDER.map((cls) => ({
+    cls,
+    items: items.filter((x) => getCls(x) === cls).sort((a, b) => (getSort ? getSort(a) - getSort(b) : 0)),
+  })).filter((g) => g.items.length);
+}
+function clsGroupHeadHTML(cls, sub) {
+  const ci = garage.CLASS_INFO[cls] || { label: 'CLASS ' + cls, ko: '', color: '#9fb0c6' };
+  return `<div class="cls-group-head" style="--cc:${ci.color}"><span class="cgh-badge"><em>CLASS</em><b>${cls}</b></span><span class="cgh-line"></span><span class="cgh-sub">${esc(sub || ci.ko || '')}</span></div>`;
+}
+
 function objectiveText(stage) {
   const rule = stage.rule;
   if (rule === 'classic') return `${stage.laps || 2}랩 · AI ${stage.aiCount || 7}대 · 8대 그리드 · ★1 완주 / ★2 2위 / ★3 1위`;
-  if (rule === 'drift') { const t = stage.targets || []; return `${stage.timeLimit || 60}초 · 목표 ${t.map((x) => Math.round(x).toLocaleString('en-US')).join(' / ')} PTS`; }
   if (rule === 'time') { const c = stageCuts(stage) || []; return `${stage.laps || 2}랩 · 컷 타임 ${c.map(fmtT).join(' / ')}`; }
-  if (rule === 'knockout') return `${stage.koInterval || 20}초마다 최하위 탈락 · ★1 생존 / ★2 결승 / ★3 우승`;
+  if (rule === 'elimination' || rule === 'knockout') return `${stage.koInterval || 20}초마다 최하위 탈락 · 최후의 1위 우승 · ★1 생존 / ★2 결승 / ★3 우승`;
+  if (rule === 'infection') return `${stage.laps || 2}랩 · 출발 10초 후 최하위 감염 · 독성 네온 무한 니트로 · 접촉 전염 · 타이머 0 → 폭발 리스폰 · ★1 완주 / ★2 2위 / ★3 1위`;
   if (rule === 'sprint') return `A→B 원샷 스프린트 · ${(mapLength(stage.map) / 1000).toFixed(2)}km · AI ${stage.aiCount || 7}대 · 8대 그리드 · ★1 완주 / ★2 2위 / ★3 1위`;
   return '';
 }
@@ -295,11 +364,11 @@ function stageCardHTML(s) {
   const car = carForStage(s);
   // v13 — progression lock blocks the card; a missing mode/class car keeps the card openable so PRE-RACE can show the SHOP CTA
   const reason = progLocked ? '이전 스테이지를 ★1 이상으로 클리어하면 해금' : null;
-  const rule = RULES[s.rule];
+  const rule = RULES[s.rule] || { label: String(s.rule || 'RACE').toUpperCase() };
   const ci = garage.CLASS_INFO[s.cls] || { label: 'CLASS ' + s.cls, color: '#9fb0c6' };
   const starsHtml = [1, 2, 3].map((n) => `<i class="st-star ${best >= n ? 'on' : ''}">★</i>`).join('');
   const myCar = car ? `${esc(car.name)} · PR ${garage.getStats(car.id).pr}` : null;
-  return `<article class="stage-card ${reason ? 'locked' : ''} ${best >= 3 ? 'perfect' : ''}" data-stage="${s.id}" data-cls="${s.cls}">
+  return `<article class="stage-card ${reason ? 'locked' : ''} ${best >= 3 ? 'perfect' : ''} ${s.rule === 'elimination' ? 'rule-elim' : s.rule === 'infection' ? 'rule-infect' : ''}" data-stage="${s.id}" data-cls="${s.cls}">
     <div class="sc-media" style="--map:url('${mapPreview(s.map)}')">
       <img class="sc-thumb" src="${mapPreview(s.map)}" alt="${esc(mapName(s.map))} 프리뷰" loading="lazy" />
       <span class="sc-no">STAGE ${String(s.idx).padStart(2, '0')}</span>
@@ -309,10 +378,11 @@ function stageCardHTML(s) {
       <div class="sc-head"><b class="sc-map">${esc(mapName(s.map))}</b><span class="sc-name">${esc(s.name)}</span></div>
     </div>
     <div class="sc-body">
+      <p class="sc-rule-desc">📖 ${esc(rule.desc || '')}</p>
       <p class="sc-obj">${esc(objectiveText(s))}<em>${esc(s.blurb)}</em></p>
       <div class="sc-meta">
         <span class="sc-pr">추천 PR <b>${s.pr}</b></span>
-        <span class="sc-reward">첫 클리어 <b>+${fmtCR(s.reward.cr)} CR</b> · <b>+${fmtCR(s.reward.gem)} GEM</b></span>
+        <span class="sc-reward">${best >= 1 ? `첫 클리어 완료 · 🔁 재완주 <b>+${fmtCR(Math.round(s.reward.cr * 0.35))} CR</b> <em>(GEM 없음)</em>` : `첫 클리어 <b>+${fmtCR(s.reward.cr)} CR</b> · <b>+${fmtCR(s.reward.gem)} GEM</b> <em>· 🔁 재완주 ${Math.round(s.reward.cr * 0.35).toLocaleString('en-US')} CR</em>`}</span>
       </div>
       <div class="sc-foot">
         <div class="stc-stars">${starsHtml}</div>
@@ -360,6 +430,46 @@ function classEventCardHTML(ev) {
   </article>`;
 }
 
+function earnSectionHTML() {
+  const d = garage.dailyState();
+  const owned = garage.CLASS_ORDER.filter((cls) => garage.CARS.some((c) => c.cls === cls && garage.isOwned(c.id)));
+  if (!owned.length) owned.push('D');
+  if (!owned.includes(ui.quickCls)) ui.quickCls = owned[0];
+  if (!ALL_MAPS.includes(ui.quickMap)) ui.quickMap = 'touge';
+  const carsMap = garage.CARS.filter((c) => c.cls === ui.quickCls && garage.isOwned(c.id)).sort((a, b) => garage.getStats(b.id).pr - garage.getStats(a.id).pr);
+  const qCar = carsMap[0];
+  const mapChips = ALL_MAPS.map((id) => `<button class="ec-chip ${ui.quickMap === id ? 'on' : ''}" data-quick-map="${id}" type="button">${esc(mapName(id))}</button>`).join('');
+  const clsChips = garage.CLASS_ORDER.map((cls) => {
+    const ci = garage.CLASS_INFO[cls]; const has = owned.includes(cls);
+    return `<button class="ec-chip cls ${ui.quickCls === cls ? 'on' : ''} ${has ? '' : 'off'}" data-quick-cls="${cls}" type="button" style="--cc:${ci.color}" ${has ? '' : 'disabled'}>${cls}${has ? '' : ' 🔒'}</button>`;
+  }).join('');
+  const dailyCard = (kind, mode) => {
+    const left = kind === 'daily-credit' ? d.creditLeft : d.partsLeft;
+    const max = kind === 'daily-credit' ? d.creditMax : d.partsMax;
+    const mapId = dailyMapId(kind);
+    return `<article class="earn-card daily ${kind === 'daily-credit' ? 'credit' : 'parts'} ${left <= 0 ? 'done' : ''}">
+      <div class="ec-top"><span class="ec-badge">${mode.badge}</span><b>${esc(mode.label)}</b></div>
+      <p class="ec-desc">${esc(mode.desc)}<em>오늘 맵 · ${esc(mapName(mapId))} · 남은 횟수 ${left}/${max}</em></p>
+      <div class="ec-reward">${kind === 'daily-credit' ? 'CR ×2.0 · 부품 드롭' : '엔진+타이어 키트 보장 · 부품 ×2'}</div>
+      <div class="ec-foot">${left > 0 ? `<button class="sc-go ec-go" data-daily-start="${kind}" type="button">${left === max ? 'START ▶' : `${left}회 남음 START ▶`}</button>` : `<span class="ec-lock">오늘 완료 · 내일 다시</span>`}</div>
+    </article>`;
+  };
+  return `<div class="earn-section">
+    <div class="class-events-head"><p class="panel-kicker">REPEATABLE EARNING · 반복 파밍 모드</p><h3>퀵 레이스 &amp; 데일리 크레딧·부품 보상</h3></div>
+    <div class="earn-grid">
+      <article class="earn-card quick">
+        <div class="ec-top"><span class="ec-badge">ALWAYS OPEN</span><b>${esc(EARN_MODES[0].label)}</b></div>
+        <p class="ec-desc">${esc(EARN_MODES[0].desc)}<em>어떤 트랙이든 · CLASS 선택 가능 · ${qCar ? esc(qCar.name) : '보유 차 없음'}</em></p>
+        <div class="ec-chips map-chips">${mapChips}</div>
+        <div class="ec-chips cls-chips">${clsChips}</div>
+        <div class="ec-foot"><button class="sc-go ec-go" data-quick-start="1" type="button" ${qCar ? '' : 'disabled'}>QUICK RACE START ▶</button></div>
+      </article>
+      ${dailyCard('daily-credit', EARN_MODES[1])}
+      ${dailyCard('daily-parts', EARN_MODES[2])}
+    </div>
+  </div>`;
+}
+
 export function renderSeason() {
   if (!ui.open) return;
   const cat = ui.cat, info = CAT_INFO[cat];
@@ -374,10 +484,9 @@ export function renderSeason() {
   const title = $('stageTitle');
   if (title) title.textContent = `${info.ko} 시즌`;
   const sub = $('stageSub');
-  if (sub) sub.textContent = `SEASON CAREER · ${info.label} · 12 STAGES · CLASS D → S · 총 ★ ${totalStars()}/108`;
+  if (sub) sub.textContent = `SEASON CAREER · ${info.label} · 12 STAGES · CLASS D → C → B → A → S · 총 ★ ${totalStars()}/108`;
   const cr = $('stageCr'); if (cr) cr.textContent = fmtCR(garage.getCR());
   const gem = $('stageGem'); if (gem) gem.textContent = fmtCR(garage.getGEM());
-  // class filter chips
   const clsBar = $('stageClsFilter');
   if (clsBar) {
     const all = ['ALL', ...garage.CLASS_ORDER];
@@ -388,14 +497,19 @@ export function renderSeason() {
   }
   const list = $('stageList');
   if (!list) return;
-  const stages = stagesOf(cat).filter((s) => ui.clsFilter === 'ALL' || s.cls === ui.clsFilter);
-  const classCards = ui.clsFilter === 'ALL' || ui.clsFilter ? CLASS_EVENTS.filter((ev) => ui.clsFilter === 'ALL' || ev.cls === ui.clsFilter).map(classEventCardHTML).join('') : '';
+  const filteredStages = stagesOf(cat).filter((s) => ui.clsFilter === 'ALL' || s.cls === ui.clsFilter);
+  const stageGroups = groupByClass(filteredStages, (s) => s.cls, (s) => s.pr || 0);
+  const stageHTML = stageGroups.map((g) => `
+    ${clsGroupHeadHTML(g.cls, `${g.items.length} STAGES · PR 오름차순`)}
+    <div class="stage-grid">${g.items.map(stageCardHTML).join('')}</div>`).join('');
+  const evFiltered = CLASS_EVENTS.filter((ev) => ui.clsFilter === 'ALL' || ev.cls === ui.clsFilter);
+  const evGroups = groupByClass(evFiltered, (ev) => ev.cls, (ev) => ev.reward.cr);
+  const classCards = evGroups.map((g) => `${clsGroupHeadHTML(g.cls, 'CLASS 전용 컵')}<div class="class-event-grid">${g.items.map(classEventCardHTML).join('')}</div>`).join('');
   list.innerHTML = `
-    <div class="stage-grid">
-      ${ui.clsFilter === 'ALL' ? freeCardHTML(cat) : ''}
-      ${stages.map(stageCardHTML).join('')}
-    </div>
-    ${classCards ? `<div class="class-events-head"><p class="panel-kicker">CLASS-RESTRICTED · 클래스 전용 레이스</p><h3>해당 클래스 차량만 출전할 수 있는 전용 컵</h3></div><div class="class-event-grid">${classCards}</div>` : ''}
+    ${ui.clsFilter === 'ALL' ? `${freeCardHTML(cat)}${earnSectionHTML()}` : ''}
+    <div class="class-events-head"><p class="panel-kicker">SEASON CAREER · CLASS D → S</p><h3>클래스별 스테이지 — D 부터 차근차근</h3></div>
+    ${stageHTML}
+    ${classCards ? `<div class="class-events-head"><p class="panel-kicker">CLASS-RESTRICTED · 클래스 전용 레이스</p><h3>해당 클래스 차량만 출전할 수 있는 전용 컵</h3></div>${classCards}` : ''}
   `;
 }
 export function getDebug() {

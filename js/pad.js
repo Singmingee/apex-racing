@@ -4,7 +4,7 @@
 //   Transport: 1) WebRTC DataChannel (ordered:false, maxRetransmits:0) via /racing/pads/{code} signaling
 //              2) automatic fallback after ~4s: Firebase REST /racing/pads/{code}/input
 // 100% optional — the game keeps working with touch / keyboard when no pad is connected.
-import { drawQR } from './qr.js?v=14';
+import { drawQR } from './qr.js?v=15';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;
@@ -53,7 +53,7 @@ let connected = false;
 let transport = 'none';
 let lastInputAt = 0;
 let modalOpen = false;
-const hostInput = { steer: 0, brake: false, drift: false, boost: false };
+const hostInput = { steer: 0, brake: false, drift: false, boost: false, boostTap: false, driftTap: false, msgs: 0, lastMsgAt: 0 };
 
 export function initHost(h) {
   hooks = { ...hooks, ...(h || {}) };
@@ -121,6 +121,9 @@ function setHostInput(msg) {
   hostInput.brake = !!msg.b;
   hostInput.drift = !!msg.d;
   hostInput.boost = !!msg.f;
+  if (msg.bt) hostInput.boostTap = true;     // v14 explicit one-tap latch events (immune to dropped hold frames)
+  if (msg.dt) hostInput.driftTap = true;
+  hostInput.msgs++; hostInput.lastMsgAt = performance.now();
   lastInputAt = performance.now();
   if (!connected) onPadConnected('webrtc');
 }
@@ -281,6 +284,9 @@ function startRelayPoll(h) {
           h.lastRelayT = t;
           hostInput.steer = clamp(Number(inp.s) || 0, -1, 1);
           hostInput.brake = !!inp.b; hostInput.drift = !!inp.d; hostInput.boost = !!inp.f;
+          if (inp.bt) hostInput.boostTap = true;
+          if (inp.dt) hostInput.driftTap = true;
+          hostInput.msgs++; hostInput.lastMsgAt = performance.now();
           lastInputAt = performance.now();
           if (!connected || transport !== 'relay') onPadConnected(transport === 'webrtc' && connected ? 'webrtc' : 'relay');
         }
@@ -307,7 +313,8 @@ export function getDebug() {
   return {
     padMode: isPadMode(), host: !!host, code: host ? host.code : null, modalOpen,
     connected, transport, ready: fresh, fresh: Math.max(0, Math.round(performance.now() - lastInputAt)),
-    input: { steer: +hostInput.steer.toFixed(2), brake: hostInput.brake, drift: hostInput.drift, boost: hostInput.boost },
+    input: { steer: +hostInput.steer.toFixed(2), brake: hostInput.brake, drift: hostInput.drift, boost: hostInput.boost, boostTap: hostInput.boostTap, driftTap: hostInput.driftTap },
+    msgs: hostInput.msgs, lastMsgMs: Math.round(performance.now() - hostInput.lastMsgAt),
     dcState: host && host.dc ? host.dc.readyState : null, relayActive: !!(host && host.relayActive),
     offerSent: !!(host && host.offer), answerApplied: !!(host && host.answerApplied),
     ice: host && host.pc ? { conn: host.pc.connectionState, ice: host.pc.iceConnectionState, gather: host.pc.iceGatheringState, hostIce: host.hostIce.length, padIceAdded: host.padIceAdded } : null,
@@ -321,7 +328,7 @@ export function getDebug() {
 const padS = {
   room: null, booted: false,
   steerMode: 'gyro', gyroReady: false, gyroDenied: false, zero: null, rawTilt: 0, tilt: 0,
-  touchL: false, touchR: false, brake: false, drift: false, boost: false, steer: 0,
+  touchL: false, touchR: false, brake: false, drift: false, boost: false, boostTap: false, driftTap: false, steer: 0,
   pc: null, dc: null, connected: false, transport: 'none', startedAt: 0,
   signalTimer: null, fallbackTimer: null, sendTimer: null,
   answerSent: false, offerApplied: false, hostIceAdded: 0, padIce: [], iceTimer: null,
@@ -379,8 +386,8 @@ function bindPadUI() {
   bindHold($('padLeft'), () => { padS.touchL = true; }, () => { padS.touchL = false; }, 8);
   bindHold($('padRight'), () => { padS.touchR = true; }, () => { padS.touchR = false; }, 8);
   bindHold($('padBrake'), () => { padS.brake = true; }, () => { padS.brake = false; }, 10);
-  bindHold($('padDrift'), () => { padS.drift = true; }, () => { padS.drift = false; }, 14);
-  bindHold($('padBoost'), () => { padS.boost = true; }, () => { padS.boost = false; }, 22);
+  bindTapHold($('padDrift'), () => { padS.drift = true; padS.driftTap = true; togglePadLatch('drift'); }, () => { padS.drift = false; }, 14);
+  bindTapHold($('padBoost'), () => { padS.boost = true; padS.boostTap = true; togglePadLatch('boost'); }, () => { padS.boost = false; }, 22);
   // manual code entry
   const go = $('padCodeGo');
   if (go) go.addEventListener('click', () => {
@@ -390,6 +397,24 @@ function bindPadUI() {
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   // first touch unlocks vibration-friendly context
   window.addEventListener('pointerdown', () => { hadGesture = true; }, { passive: true, capture: true });
+}
+
+function togglePadLatch(kind) {
+  const b = $(kind === 'boost' ? 'padBoost' : 'padDrift');
+  const other = $(kind === 'boost' ? 'padDrift' : 'padBoost');
+  if (other) other.classList.remove('latched');
+  if (b) b.classList.toggle('latched');
+}
+function bindTapHold(el, onDown, onUp, vib) {
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    el.classList.add('pressed');
+    onDown(); vibe(vib);
+  });
+  const up = () => { el.classList.remove('pressed'); onUp(); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
 
 function bindHold(el, onDown, onUp, vib) {
@@ -579,11 +604,13 @@ function padSendLoop() {
   const wheel = $('pgWheel');
   if (wheel && padS.steerMode === 'gyro') wheel.style.transform = `rotate(${(-padS.steer * 95).toFixed(1)}deg)`;
   const now = performance.now();
-  const payloadObj = { s: +padS.steer.toFixed(2), b: padS.brake, d: padS.drift, f: padS.boost, t: Date.now() };
-  const key = `${payloadObj.s}|${payloadObj.b ? 1 : 0}|${payloadObj.d ? 1 : 0}|${payloadObj.f ? 1 : 0}`;
-  // 1) WebRTC datachannel (unreliable / unordered = lowest latency)
+  const bt = padS.boostTap ? 1 : 0, dt = padS.driftTap ? 1 : 0;
+  padS.boostTap = false; padS.driftTap = false;
+  const payloadObj = { s: +padS.steer.toFixed(2), b: padS.brake, d: padS.drift, f: padS.boost, bt, dt, t: Date.now() };
+  const key = `${payloadObj.s}|${payloadObj.b ? 1 : 0}|${payloadObj.d ? 1 : 0}|${payloadObj.f ? 1 : 0}|${bt}|${dt}`;
+  // 1) WebRTC datachannel (unreliable / unordered = lowest latency, ~42 Hz steering updates)
   if (padS.dc && padS.dc.readyState === 'open') {
-    if (key !== padS.lastPayload || now - padS.lastSendAt > 45) {
+    if (key !== padS.lastPayload || bt || dt || now - padS.lastSendAt > 24) {
       try { padS.dc.send(JSON.stringify(payloadObj)); } catch (e) {}
       padS.lastPayload = key; padS.lastSendAt = now;
     }
@@ -597,7 +624,7 @@ function padSendLoop() {
   }
   // 2) Firebase REST relay fallback
   if (padS.transport === 'relay' && !padS.relayInFlight && !padS.hostGone) {
-    if (key !== padS.lastPayload || now - padS.lastRelayAt > 55) {
+    if (key !== padS.lastPayload || bt || dt || now - padS.lastRelayAt > 55) {
       padS.relayInFlight = true; padS.lastRelayAt = now; padS.lastPayload = key;
       fetch(url(`/pads/${enc(padS.room)}/input`), {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payloadObj),

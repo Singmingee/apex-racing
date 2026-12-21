@@ -4,8 +4,8 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=14';
-import { NORD_DATA } from './norddata.js?v=14';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=15';
+import { NORD_DATA } from './norddata.js?v=15';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -28,11 +28,11 @@ export const TRACK_DEFS = {
     id: 'touge',
     name: 'NIGHT TOUGE',
     theme: 'touge',
-    width: 10, laps: 3, drs: false, wallMargin: 0.25,
+    width: 11.4, laps: 3, drs: false, wallMargin: 0.25,
     ramps: [
-      { at: 0.27, lat: -2.0, len: 9, width: 3.4, height: 1.25 },
-      { at: 0.55, lat: 2.0, len: 9, width: 3.4, height: 1.3 },
-      { at: 0.83, lat: 0.0, len: 9, width: 3.6, height: 1.35 },
+      { at: 0.27, lat: -1.9, len: 9, width: 2.9, height: 1.15 },
+      { at: 0.55, lat: 1.9, len: 9, width: 2.9, height: 1.2 },
+      { at: 0.83, lat: 0.0, len: 9, width: 3.1, height: 1.22 },
     ],
     segs: [
       ['S', 162.1], ['L', 90, 34], ['S', 70], ['L', 168, 13], ['S', 62], ['R', 168, 12], ['S', 66],
@@ -45,11 +45,11 @@ export const TRACK_DEFS = {
     id: 'harbor',
     name: 'NEON HARBOR',
     theme: 'harbor',
-    width: 12, laps: 3, drs: false, wallMargin: 0.3,
+    width: 13.4, laps: 3, drs: false, wallMargin: 0.3,
     ramps: [
-      { at: 0.24, lat: 2.1, len: 10, width: 3.6, height: 1.35 },
-      { at: 0.52, lat: -2.1, len: 10, width: 3.6, height: 1.4 },
-      { at: 0.8, lat: 0.0, len: 10, width: 3.8, height: 1.45 },
+      { at: 0.24, lat: 2.1, len: 10, width: 3.0, height: 1.22 },
+      { at: 0.52, lat: -2.1, len: 10, width: 3.0, height: 1.24 },
+      { at: 0.8, lat: 0.0, len: 10, width: 3.2, height: 1.26 },
     ],
     segs: [
       ['S', 161.6], ['L', 90, 32], ['S', 78.2], ['R', 45, 42], ['S', 105.5], ['L', 90, 24], ['S', 70.9], ['L', 60, 30],
@@ -62,13 +62,13 @@ export const TRACK_DEFS = {
     id: 'canyon',
     name: 'SUNSET CANYON',
     theme: 'canyon',
-    width: 11, laps: 3, drs: false, wallMargin: 0.3,
+    width: 12.6, laps: 3, drs: false, wallMargin: 0.3,
     // v11 verticality: long rolling ridges through the canyon
     elev: [[0, 0], [0.18, 14], [0.36, 5], [0.55, 22], [0.74, 9], [0.9, 17], [1, 0]],
     ramps: [
-      { at: 0.26, lat: -1.9, len: 11, width: 3.8, height: 1.65 },
-      { at: 0.55, lat: 1.9, len: 11, width: 3.8, height: 1.7 },
-      { at: 0.83, lat: 0.0, len: 12, width: 4.0, height: 1.75 },
+      { at: 0.26, lat: -1.9, len: 11, width: 3.1, height: 1.42 },
+      { at: 0.55, lat: 1.9, len: 11, width: 3.1, height: 1.45 },
+      { at: 0.83, lat: 0.0, len: 12, width: 3.3, height: 1.48 },
     ],
     segs: [
       ['S', 196.4], ['L', 60, 30], ['S', 62.7], ['L', 50, 44], ['S', 67.1], ['L', 40, 55], ['S', 118.9], ['L', 40, 65],
@@ -80,12 +80,12 @@ export const TRACK_DEFS = {
     id: 'rain',
     name: 'DOWNTOWN RAIN',
     theme: 'rain',
-    width: 12, laps: 3, drs: false, wallMargin: 0.35,
+    width: 13.4, laps: 3, drs: false, wallMargin: 0.35,
     elev: [[0, 0], [0.14, 9], [0.3, 4], [0.46, 14], [0.62, 7], [0.8, 12], [1, 0]],
     ramps: [
-      { at: 0.24, lat: 2.2, len: 10, width: 3.6, height: 1.3 },
-      { at: 0.52, lat: -2.2, len: 10, width: 3.6, height: 1.35 },
-      { at: 0.8, lat: 0.0, len: 10, width: 3.8, height: 1.4 },
+      { at: 0.24, lat: 2.2, len: 10, width: 3.0, height: 1.2 },
+      { at: 0.52, lat: -2.2, len: 10, width: 3.0, height: 1.22 },
+      { at: 0.8, lat: 0.0, len: 10, width: 3.2, height: 1.24 },
     ],
     segs: [
       ['S', 241.5], ['L', 80, 34], ['S', 80], ['R', 55, 30], ['S', 50], ['L', 65, 30], ['S', 66],
@@ -112,7 +112,7 @@ export const TRACK_DEFS = {
     id: 'monaco',
     name: 'MONACO HARBOR GP',
     theme: 'monaco',
-    width: 11, laps: 3, drs: false, wallMargin: 0.7,
+    width: 12.2, laps: 3, drs: false, wallMargin: 0.7,
     segs: [
       ['S', 117.1], ['L', 90, 24], ['S', 91.8], ['R', 90, 20], ['S', 60.5], ['L', 90, 20], ['S', 54.3], ['L', 90, 20],
       ['S', 114.2], ['R', 90, 32], ['S', 45.2], ['L', 90, 32], ['S', 117.1], ['L', 90, 24], ['S', 65.0], ['L', 90, 20],
@@ -137,9 +137,9 @@ export const TRACK_DEFS = {
     width: 13.5, laps: 1, drs: false, wallMargin: 0.85, sprint: true, vertical: true,
     elev: [[0, 0], [0.08, 4], [0.2, 24], [0.32, 20], [0.44, 34], [0.56, 30], [0.68, 14], [0.78, 22], [0.9, 6], [1, 0]],
     ramps: [
-      { at: 0.36, lat: -2.4, len: 11, width: 3.8, height: 1.5 },
-      { at: 0.62, lat: 2.4, len: 11, width: 3.8, height: 1.55 },
-      { at: 0.86, lat: 0.0, len: 11, width: 4.0, height: 1.6 },
+      { at: 0.36, lat: -2.4, len: 11, width: 3.1, height: 1.32 },
+      { at: 0.62, lat: 2.4, len: 11, width: 3.1, height: 1.34 },
+      { at: 0.86, lat: 0.0, len: 11, width: 3.3, height: 1.36 },
     ],
     segs: [
       ['S', 190], ['L', 22, 90], ['S', 170], ['R', 35, 70], ['S', 150], ['L', 14, 110], ['S', 210],
@@ -316,8 +316,8 @@ export function buildTrack(def) {
     for (let k = 0; k < want.length; k++) {
       const w = want[k] || {};
       const len = w.len || (springMode ? 10 : 9);
-      const width = w.width || (springMode ? 3.6 : 3.4);
-      const height = w.height || (springMode ? 1.5 : 1.3);
+      const width = w.width || (springMode ? 3.1 : 3.0);
+      const height = w.height || (springMode ? 1.32 : 1.2);
       const lo = RAMP_MIN_S, hi = L - RAMP_END_MARGIN - len;
       if (hi < lo) continue;
       let best = null, bd = 1e9;

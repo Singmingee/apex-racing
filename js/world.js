@@ -2,8 +2,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=14';
-import { getCarEnvMap } from './car.js?v=14';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=15';
+import { getCarEnvMap } from './car.js?v=15';
 
 const DS = 2.0;
 
@@ -655,6 +655,7 @@ function buildNordWorld(scene, track, mode) {
   return {
     mode, theme: 'nord', group, hero: true,
     setGantry(n) {},
+    setQuality(q) { group.visible = q !== 'low' ? true : q === 'low' ? true : true; },
     update(dt, elapsed, camPos) { if (camPos) skyRoot.position.set(camPos.x, camPos.y - 1.5, camPos.z); },
     dispose() {
       scene.remove(group);
@@ -684,6 +685,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const tmp = {};
   let rainGroup = null;
   let waterTex = null;
+  let gfxQ = 'high';
 
   // ---------------- sky + fog + lights ----------------
   const skyCfg = {
@@ -1199,14 +1201,14 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const darkM = trackD(new THREE.MeshLambertMaterial({ color: 0x30363f }));
       // left side grandstand (s from 30 to 170)
       const sMid = 100;
-      const pL = track.pointAt(sMid, -(half + 13.5), {});
+      const pL = track.pointAt(sMid, -(half + 15.5), {});
       const gs = new THREE.Group(); gs.position.set(pL.x, 0, pL.z); gs.rotation.y = pL.yaw;
       const base = new THREE.Mesh(trackD(new THREE.BoxGeometry(11, 2.2, 130)), darkM); base.position.y = 1.1; gs.add(base);
       const stand = new THREE.Mesh(trackD(new THREE.BoxGeometry(9.5, 7.5, 126)), gsMat); stand.position.set(0.6, 5.6, 0); gs.add(stand);
       const roof = new THREE.Mesh(trackD(new THREE.BoxGeometry(12, 0.5, 132)), darkM); roof.position.set(0, 11.6, 0); gs.add(roof);
       add(gs);
       // right side pit building
-      const pR = track.pointAt(sMid, half + 11.2, {});
+      const pR = track.pointAt(sMid, half + 15.5, {});
       const pit = new THREE.Group(); pit.position.set(pR.x, 0, pR.z); pit.rotation.y = pR.yaw;
       const pitT = trackD(pitTexture()); pitT.repeat.set(5, 1);
       const pitMat = trackD(new THREE.MeshLambertMaterial({ map: pitT }));
@@ -1687,13 +1689,13 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const crowdT = trackD(crowdTexture()); crowdT.repeat.set(5, 1);
       const gsMat = trackD(new THREE.MeshLambertMaterial({ map: crowdT }));
       const darkM = trackD(new THREE.MeshLambertMaterial({ color: 0x2a303a }));
-      const pL = track.pointAt(90, -(half + 9.5), {});
+      const pL = track.pointAt(90, -(half + 11.0), {});
       const gs = new THREE.Group(); gs.position.set(pL.x, 0, pL.z); gs.rotation.y = pL.yaw;
       const base = new THREE.Mesh(trackD(new THREE.BoxGeometry(8, 2, 96)), darkM); base.position.y = 1; gs.add(base);
       const stand = new THREE.Mesh(trackD(new THREE.BoxGeometry(7, 6, 92)), gsMat); stand.position.set(0.5, 4.8, 0); gs.add(stand);
       const roof = new THREE.Mesh(trackD(new THREE.BoxGeometry(9.4, 0.4, 98)), darkM); roof.position.set(0, 9.6, 0); gs.add(roof);
       add(gs);
-      const pR = track.pointAt(90, half + 8.6, {});
+      const pR = track.pointAt(90, half + 11.6, {});
       const pit = new THREE.Group(); pit.position.set(pR.x, 0, pR.z); pit.rotation.y = pR.yaw;
       const pitT = trackD(pitTexture()); pitT.repeat.set(4, 1);
       const pitMat = trackD(new THREE.MeshLambertMaterial({ map: pitT }));
@@ -2133,24 +2135,27 @@ export function buildWorld(scene, track, mode, opts = {}) {
         const pA = track.pointAt(-26, 0, {});
         const side = -1; // outer side of the straight
         const g = new THREE.Group();
-        const px = pA.x + Math.cos(pA.yaw) * side * (half + 11);
-        const pz = pA.z - Math.sin(pA.yaw) * side * (half + 11);
+        // v14.8 FIX: front row sits 10m OUTSIDE the barrier; tiers rise AWAY from the track,
+        // roof/columns/scoreboard all well outside the corridor → zero pillars or awnings on the grid/camera!
+        const standOut = half + 10;
+        const px = pA.x + Math.cos(pA.yaw) * side * standOut;
+        const pz = pA.z - Math.sin(pA.yaw) * side * standOut;
         g.position.set(px, 0, pz); g.rotation.y = pA.yaw;
         const conc = trackD(new THREE.MeshLambertMaterial({ color: theme === 'monaco' ? 0x35405a : 0x9aa6b8 }));
         const seatT = trackD(addLitTowerTex(64, 32, 10, 4, '#1a2233', ['#ffd27a', '#ff6a6a', '#8fd8ff', '#f2f4f8']));
         // stepped tiers rising 14m, 46m long
         for (let i = 0; i < 6; i++) {
           const tier = new THREE.Mesh(trackD(new THREE.BoxGeometry(2.6, 2.3, 46)), i % 2 ? conc : trackD(new THREE.MeshLambertMaterial({ map: seatT })));
-          tier.position.set(-side * i * 2.5, 1.6 + i * 2.3, 0); g.add(tier);
+          tier.position.set(side * i * 2.5, 1.6 + i * 2.3, 0); g.add(tier);   // outward (away from road)
         }
-        // cantilever roof canopy
-        const roof = new THREE.Mesh(trackD(new THREE.BoxGeometry(19, 0.6, 48)), trackD(new THREE.MeshLambertMaterial({ color: 0x161c28 })));
-        roof.position.set(-side * 6, 17.5, 0); roof.rotation.z = side * 0.06; g.add(roof);
+        // cantilever roof canopy (covers the seats only — innermost edge stays ~9m outside the barrier)
+        const roof = new THREE.Mesh(trackD(new THREE.BoxGeometry(18, 0.6, 48)), trackD(new THREE.MeshLambertMaterial({ color: 0x161c28 })));
+        roof.position.set(side * 8.0, 17.5, 0); roof.rotation.z = -side * 0.05; g.add(roof);
         const edge = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.4, 0.5, 48)), trackD(new THREE.MeshBasicMaterial({ color: theme === 'monaco' ? 0xffd27a : 0x2ad8ff })));
-        edge.position.set(-side * 15.5, 17.1, 0); g.add(edge);
+        edge.position.set(side * 16.6, 17.1, 0); g.add(edge);
         for (const z of [-21, 0, 21]) {
           const col = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.7, 17, 0.7)), conc);
-          col.position.set(-side * 14.5, 8.5, z); g.add(col);
+          col.position.set(side * 15.4, 8.5, z); g.add(col);
         }
         // giant LED scoreboard above
         const sbTex = trackD(canvasTex(512, 192, (ctx, w, h) => {
@@ -2161,9 +2166,9 @@ export function buildWorld(scene, track, mode, opts = {}) {
           ctx.shadowBlur = 0; ctx.fillStyle = '#ffb020'; ctx.fillRect(w * 0.25, h * 0.78, w * 0.5, 10);
         }, { aniso: 4 }));
         const board = new THREE.Mesh(trackD(new THREE.PlaneGeometry(26, 9)), trackD(new THREE.MeshBasicMaterial({ map: sbTex, side: THREE.DoubleSide })));
-        board.position.set(-side * 8, 22.5, 0); board.rotation.y = side * -1.1; g.add(board);
+        board.position.set(side * 9, 22.5, 0); board.rotation.y = side * -1.1; g.add(board);
         const bg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexC, color: 0x2ad8ff, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
-        bg.position.set(-side * 8, 22.5, 0); bg.scale.set(40, 16, 1); g.add(bg);
+        bg.position.set(side * 9, 22.5, 0); bg.scale.set(40, 16, 1); g.add(bg);
         add(g);
       }
       // tyre barriers stacked around the corners
@@ -2551,11 +2556,199 @@ export function buildWorld(scene, track, mode, opts = {}) {
     }
   }
 
+  // ==========================================================================
+  // v14 WORLD TOUR OVERHAUL — dramatic per-biome tunnel / bridge / cliff / landmark / weather layers
+  // (all instanced or tiny shared-material meshes → minimal draw calls, iOS memory safe)
+  // ==========================================================================
+  (function addWorldTourV14() {
+    const biome = rawTheme;
+    const r2 = mulberry32(7741 + biome.length * 97);
+    const yAt = (s) => (track.hasElev && track.elevAt ? track.elevAt(s) : 0);
+    const dummy = new THREE.Object3D(); const col = new THREE.Color();
+    const clearAt = (px_, pz_, minLat) => { const rr = track.nearest(px_, pz_, null); return Math.abs(rr.lat) >= minLat; };
+    const addTunnel = (sStart, len, opt = {}) => {
+      const h = opt.h || 6.6, step = 8, N = Math.max(1, Math.round(len / step));
+      const wallG = trackD(new THREE.BoxGeometry(0.9, h, step + 0.3));
+      const roofG = trackD(new THREE.BoxGeometry((half + 1.5) * 2 + 1.2, 0.8, step + 0.3));
+      const stripG = trackD(new THREE.BoxGeometry(0.14, 0.18, step * 0.76));
+      const wallM = trackD(new THREE.MeshLambertMaterial({ color: opt.dark || 0x1b1e26 }));
+      const roofM = trackD(new THREE.MeshLambertMaterial({ color: opt.roof || 0x14171e }));
+      const stripM = trackD(new THREE.MeshBasicMaterial({ color: opt.accent || 0xffb020 }));
+      const wallI = new THREE.InstancedMesh(wallG, wallM, N * 2);
+      const roofI = new THREE.InstancedMesh(roofG, roofM, N);
+      const stripI = new THREE.InstancedMesh(stripG, stripM, N * 2);
+      for (let k = 0; k < N; k++) {
+        const s = sStart + k * step;
+        const p = track.pointAt(s, 0, {});
+        const y = yAt(s), cy = Math.cos(p.yaw), sy = -Math.sin(p.yaw);
+        for (let si = 0; si < 2; si++) {
+          const side = si ? 1 : -1;
+          dummy.position.set(p.x + cy * side * (half + 1.5), y + h / 2, p.z + sy * side * (half + 1.5)); dummy.rotation.set(0, p.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); wallI.setMatrixAt(k * 2 + si, dummy.matrix);
+          dummy.position.set(p.x + cy * side * (half + 0.55), y + h - 0.3, p.z + sy * side * (half + 0.55)); dummy.updateMatrix(); stripI.setMatrixAt(k * 2 + si, dummy.matrix);
+        }
+        dummy.position.set(p.x, y + h + 0.35, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); roofI.setMatrixAt(k, dummy.matrix);
+      }
+      wallI.instanceMatrix.needsUpdate = true; roofI.instanceMatrix.needsUpdate = true; stripI.instanceMatrix.needsUpdate = true;
+      wallI.frustumCulled = false; roofI.frustumCulled = false; stripI.frustumCulled = false;
+      add(wallI); add(roofI); add(stripI);
+    };
+    const addBridge = (sStart, len, opt = {}) => {
+      const colr = opt.color || 0xd8462e; const h = opt.h || 22;
+      const steel = trackD(new THREE.MeshLambertMaterial({ color: colr }));
+      const towerG = trackD(new THREE.BoxGeometry(0.9, h, 0.9));
+      const beamG = trackD(new THREE.BoxGeometry((half + 2.2) * 2, 0.55, 0.55));
+      const cablePts = [];
+      const sEnd = sStart + len;
+      for (const ss of [sStart, sEnd]) {
+        const p = track.pointAt(ss, 0, {}); const y = yAt(ss);
+        for (const side of [-1, 1]) {
+          const rx_ = Math.cos(p.yaw), rz_ = -Math.sin(p.yaw);
+          const tw = new THREE.Mesh(towerG, steel); tw.position.set(p.x + rx_ * side * (half + 1.9), y + h / 2, p.z + rz_ * side * (half + 1.9)); add(tw);
+        }
+        const bm = new THREE.Mesh(beamG, steel); bm.position.set(p.x, y + h, p.z); bm.rotation.y = p.yaw; add(bm);
+      }
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 10; k++) {
+          const f = k / 10, s = sStart + len * f; const p = track.pointAt(s, 0, {}); const y = yAt(s);
+          const rx_ = Math.cos(p.yaw), rz_ = -Math.sin(p.yaw);
+          const sag = Math.sin(f * Math.PI) * 3.8;
+          cablePts.push(p.x + rx_ * side * (half + 1.9), y + h - 1.2 - sag, p.z + rz_ * side * (half + 1.9));
+        }
+      }
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cablePts, 3));
+      const cm = trackD(new THREE.LineBasicMaterial({ color: opt.cable || 0xe8eef8 })); trackD(cg);
+      const cl = new THREE.Line(cg, cm); cl.frustumCulled = false; add(cl);
+    };
+    const addCliffs = (palette, count, latMin, latMax, hMin, hMax) => {
+      const geo = trackD(new THREE.IcosahedronGeometry(1, 0));
+      const mat = trackD(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
+      const inst = new THREE.InstancedMesh(geo, mat, count);
+      let placed = 0, guard = 0;
+      while (placed < count && guard < count * 20) {
+        guard++;
+        const i = Math.floor(r2() * track.n), side = r2() < 0.5 ? -1 : 1;
+        const rad = 1.4 + r2() * 2.5;
+        // push rocks well outside the road + their full footprint radius (never protrude onto the racing surface)
+        const lat = side * (half + latMin + rad + 2.2 + r2() * Math.max(2, latMax - latMin));
+        const p = track.at(i, lat, {});
+        if (Math.hypot(p.x, p.z) > track.radius + 140) continue;
+        if (!clearAt(p.x, p.z, half + rad * 1.05 + 1.2)) continue;
+        const h = hMin + r2() * (hMax - hMin);
+        dummy.position.set(p.x, (p.y || 0) + h * 0.36, p.z); dummy.rotation.set(0, r2() * 3, r2() * 0.2 - 0.1); dummy.scale.set(rad, h * 0.55, rad * (0.8 + r2() * 0.5)); dummy.updateMatrix();
+        inst.setMatrixAt(placed, dummy.matrix); col.setHex(palette[placed % palette.length]); inst.setColorAt(placed, col); placed++;
+      }
+      inst.count = placed; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; inst.frustumCulled = false; add(inst);
+    };
+    const addLandmark = (f, side, latOff, build) => {
+      const s = track.L * f; const p = track.pointAt(s, side * (half + latOff), {});
+      const g = new THREE.Group(); g.position.set(p.x, p.y || 0, p.z); g.rotation.y = p.yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+      build(g); add(g); return g;
+    };
+    const box = (g, w, h, d, x, y, z, color, emissive = 0x000000) => {
+      const m = new THREE.Mesh(trackD(new THREE.BoxGeometry(w, h, d)), trackD(new THREE.MeshLambertMaterial({ color, emissive, emissiveIntensity: emissive ? 0.7 : 0 })));
+      m.position.set(x, y, z); g.add(m); return m;
+    };
+    const neonBar = (g, w, h, d, x, y, z, color) => {
+      const m = new THREE.Mesh(trackD(new THREE.BoxGeometry(w, h, d)), trackD(new THREE.MeshBasicMaterial({ color }))); m.position.set(x, y, z); g.add(m); return m;
+    };
+
+    // ----- per-biome identity -----
+    if (biome === 'touge') {
+      addCliffs([0x18251f, 0x1f2b25, 0x111a17], 70, 6, 26, 9, 24);
+      addTunnel(track.L * 0.58, 72, { dark: 0x171b22, roof: 0x10141a, accent: 0xffb020, h: 6.4 });
+      addLandmark(0.34, 1, 13, (g) => {
+        box(g, 2.0, 18, 2.0, -4.5, 9, 0, 0xc22e2a); box(g, 2.0, 18, 2.0, 4.5, 9, 0, 0xc22e2a);
+        box(g, 16, 1.5, 2.6, 0, 17.6, 0, 0xd93832); box(g, 13, 1.1, 2.0, 0, 14.2, 0, 0xd93832);
+        neonBar(g, 11.5, 0.22, 2.2, 0, 16.5, 0, 0x2ad8ff);
+      });
+      const lanTex = trackD(canvasTex(64, 64, (ctx, w, h) => { const gr = ctx.createRadialGradient(w/2,h/2,2,w/2,h/2,w/2); gr.addColorStop(0,'#fff3cc'); gr.addColorStop(0.4,'rgba(255,150,60,0.75)'); gr.addColorStop(1,'rgba(255,90,20,0)'); ctx.fillStyle=gr; ctx.fillRect(0,0,w,h); }));
+      const lan = trackD(new THREE.SpriteMaterial({ map: lanTex, color: 0xffb060, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+      for (let i = 0; i < 26; i++) {
+        const sp = new THREE.Sprite(lan); const ss = track.L * r2(); const pp = track.pointAt(ss, (r2() - 0.5) * (half + 30), {});
+        sp.position.set(pp.x, (pp.y || 0) + 8 + r2() * 22, pp.z); sp.scale.setScalar(1.6 + r2() * 1.6); add(sp);
+      }
+    } else if (biome === 'harbor') {
+      addCliffs([0x16212d, 0x1c2836, 0x111925], 40, 8, 28, 5, 14);
+      addBridge(track.L * 0.16, 92, { color: 0x2ad8ff, cable: 0xbfeaff, h: 20 });
+      addLandmark(0.44, 1, 22, (g) => {
+        const ring = new THREE.Mesh(trackD(new THREE.TorusGeometry(13, 0.36, 8, 32)), trackD(new THREE.MeshBasicMaterial({ color: 0xff4fd8 }))); ring.position.set(0, 16, 0); g.add(ring);
+        const ring2 = new THREE.Mesh(trackD(new THREE.TorusGeometry(9, 0.22, 6, 28)), trackD(new THREE.MeshBasicMaterial({ color: 0x2ad8ff }))); ring2.position.set(0, 16, 0); g.add(ring2);
+        const spoke = new THREE.BufferGeometry(); const spArr = [];
+        for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; spArr.push(0, 16, 0, Math.cos(a) * 13, 16 + Math.sin(a) * 13, 0); }
+        spoke.setAttribute('position', new THREE.Float32BufferAttribute(spArr, 3)); trackD(spoke); const sl = new THREE.LineSegments(spoke, trackD(new THREE.LineBasicMaterial({ color: 0x9feaff }))); g.add(sl);
+        box(g, 1.2, 16, 1.2, -5, 8, 0, 0x1e2836); box(g, 1.2, 16, 1.2, 5, 8, 0, 0x1e2836); box(g, 4, 0.8, 2, 0, 3.6, 0, 0x1e2836);
+      });
+      addLandmark(0.7, -1, 19, (g) => {
+        box(g, 5.2, 22, 5.2, 0, 11, 0, 0xe8edf3); box(g, 6.2, 1.0, 6.2, 0, 22.6, 0, 0xff3a4c); box(g, 4.0, 2.2, 4.0, 0, 24.0, 0, 0x1c2636); neonBar(g, 0.7, 2.6, 0.7, 0, 25.8, 0, 0xffd23a);
+      });
+    } else if (biome === 'canyon') {
+      addCliffs([0x9c4526, 0xb0552e, 0xc4673a, 0x7c3520], 110, 5, 22, 12, 32);
+      const arch = new THREE.Mesh(trackD(new THREE.TorusGeometry(half + 3.4, 2.2, 6, 14, Math.PI)), trackD(new THREE.MeshLambertMaterial({ color: 0xa64a2a, flatShading: true })));
+      { const p = track.pointAt(track.L * 0.54, 0, {}); const g = new THREE.Group(); g.position.set(p.x, yAt(track.L * 0.54) + 0.2, p.z); g.rotation.y = p.yaw; arch.position.y = 0; g.add(arch); add(g); }
+      addLandmark(0.78, 1, 18, (g) => {
+        box(g, 10, 26, 7, 0, 13, 0, 0x8a3f26, 0x2a0d05); box(g, 14, 3, 9, 0, 26.5, 0, 0xb0552e, 0x2a0d05); box(g, 3, 22, 0.4, 2, 14, 3.7, 0x8fd8ff);
+      });
+    } else if (biome === 'rain' || biome === 'metro') {
+      if (biome === 'rain') {
+        addCliffs([0x1c2230, 0x232a3a, 0x161b27], 40, 9, 28, 8, 20);
+        addBridge(track.L * 0.12, 96, { color: 0xff3a4c, cable: 0xffd9de, h: 24 });
+        addTunnel(track.L * 0.66, 96, { dark: 0x202634, roof: 0x151a24, accent: 0x2ad8ff, h: 6.8 });
+        addLandmark(0.52, 1, 20, (g) => {
+          box(g, 8, 54, 8, 0, 27, 0, 0x1b2234); box(g, 5.5, 16, 5.5, 0, 62, 0, 0x24304a); box(g, 1.2, 14, 1.2, 0, 77, 0, 0x9fb0c6); neonBar(g, 1.8, 1.8, 1.8, 0, 84.5, 0, 0xff3a4c); neonBar(g, 8.3, 0.3, 8.3, 0, 50, 0, 0x2ad8ff);
+        });
+      } else {
+        addBridge(track.L * 0.24, 110, { color: 0x2ad8ff, cable: 0xc8f4ff, h: 26 });
+        addTunnel(track.L * 0.7, 104, { dark: 0x1a2334, roof: 0x111826, accent: 0xff4fd8, h: 7.0 });
+        addLandmark(0.5, -1, 22, (g) => {
+          box(g, 9, 64, 9, 0, 32, 0, 0x162236); box(g, 6, 18, 6, 0, 73, 0, 0x1f3050); box(g, 1.4, 16, 1.4, 0, 90, 0, 0x9fb0c6); neonBar(g, 2.2, 2.2, 2.2, 0, 98.5, 0, 0x2ad8ff); neonBar(g, 9.4, 0.35, 9.4, 0, 60, 0, 0xff4fd8);
+        });
+      }
+    } else if (biome === 'apexgp') {
+      addCliffs([0x2f5f32, 0x3f7d3f, 0x27552b], 36, 30, 75, 4, 10);
+      const s0 = 46;
+      for (let k = 0; k < 5; k++) {
+        const p = track.pointAt(s0 + k * 26, -(half + 22), {});
+        const g = new THREE.Group(); g.position.set(p.x, yAt(s0 + k * 26), p.z); g.rotation.y = p.yaw; add(g);
+        box(g, 4.2, 9.5, 22, 0, 4.75, 0, 0xdfe6f0); box(g, 4.6, 1.1, 23, 0, 9.9, 0, 0x1a2232); box(g, 0.3, 2.0, 21, 2.2, 5.2, 0, 0xff3a4c);
+      }
+      addLandmark(0.34, 1, 17, (g) => {
+        box(g, 10, 20, 8, 0, 10, 0, 0x1d2433); box(g, 12, 4, 6, 0, 21, 0, 0x0f141e); box(g, 8.5, 3.8, 0.4, 0, 21, 3.2, 0x102030); neonBar(g, 7.2, 2.5, 0.2, 0, 21, 3.5, 0x2ad8ff);
+      });
+      addLandmark(0.62, -1, 26, (g) => {
+        const b = new THREE.Mesh(trackD(new THREE.SphereGeometry(1, 12, 8)), trackD(new THREE.MeshLambertMaterial({ color: 0xeef4fb, emissive: 0x22334a, emissiveIntensity: 0.4 }))); b.scale.set(11, 3.2, 3.4); b.position.set(0, 24, 0); g.add(b);
+        box(g, 2.4, 1.4, 1.8, 0, 20.5, 0, 0x27364f); box(g, 7, 0.35, 0.35, 0, 25.4, 0, 0xff3a4c); neonBar(g, 1.2, 0.6, 0.2, 0, 20.6, 0.95, 0x2ad8ff);
+      });
+    } else if (biome === 'monaco') {
+      addCliffs([0x2a3550, 0x35405a, 0x1f2940], 46, 14, 42, 10, 28);
+      addTunnel(track.L * 0.06, 76, { dark: 0x252b38, roof: 0x181d27, accent: 0xffd27a, h: 6.6 });
+      addTunnel(track.L * 0.58, 72, { dark: 0x252b38, roof: 0x181d27, accent: 0xffd27a, h: 6.6 });
+      addLandmark(0.4, 1, 25, (g) => {
+        box(g, 7.5, 3.0, 24, 0, 1.5, 0, 0xf4f7fb); box(g, 5.8, 2.4, 15, 0, 4.1, -1.5, 0xe7edf5); box(g, 4.2, 2.0, 9, 0, 6.2, -2.6, 0xdbe3ee); box(g, 1.0, 6.5, 1.0, 0, 9.8, -4.2, 0xcbd5e2);
+        neonBar(g, 5.6, 0.35, 13.5, 0, 4.6, -1.5, 0xffd27a); neonBar(g, 7.7, 0.28, 24.2, 0, 2.0, 0, 0x2ad8ff);
+      });
+      addLandmark(0.72, -1, 22, (g) => {
+        box(g, 9, 16, 8, 0, 8, 0, 0xd9c3a0); box(g, 6, 8, 6, 0, 20, 0, 0xe7d5b8); box(g, 4, 5, 4, 0, 26.5, 0, 0xf0e1c8); neonBar(g, 9.2, 0.4, 8.2, 0, 18.2, 0, 0xffd27a);
+      });
+    } else if (biome === 'nord') {
+      const s = track.L * 0.022; const p = track.pointAt(s, half + 34, {});
+      const g = new THREE.Group(); g.position.set(p.x, (p.y || 0) - 2, p.z); add(g);
+      box(g, 14, 18, 10, 0, 9, 0, 0x313a46, 0x080c10); box(g, 5, 26, 5, -6, 13, 0, 0x39434f, 0x080c10); box(g, 5, 30, 5, 6, 15, 0, 0x39434f, 0x080c10);
+      const cone = new THREE.Mesh(trackD(new THREE.ConeGeometry(3.6, 6, 6)), trackD(new THREE.MeshLambertMaterial({ color: 0x222a34 }))); cone.position.set(-6, 28.5, 0); g.add(cone);
+      const cone2 = cone.clone(); cone2.position.set(6, 33.5, 0); g.add(cone2);
+      neonBar(g, 14.2, 0.35, 10.2, 0, 14, 0, 0xffb060);
+    }
+  })();
+
   // ---------------- world API ----------------
   scene.add(group);
   const world = {
     mode, theme,
     group,
+    setQuality(q) {
+      gfxQ = q || 'high';
+      if (rainGroup) rainGroup.mesh.visible = gfxQ !== 'low';
+      if (waterTex) waterTex.anisotropy = gfxQ === 'high' ? 2 : 1;
+    },
     setGantry(n) {
       if (!gantryMats.length) return;
       for (let i = 0; i < 5; i++) {
