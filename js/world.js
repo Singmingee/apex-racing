@@ -3029,8 +3029,12 @@ export function buildWorld(scene, track, mode, opts = {}) {
   (function addRealBackdrops() {
     const cfgAll = {
       touge: [
-        { url: 'assets/models/env/bd_touge_mountain.glb?v=19', diam: 280, y: -48, tint: 0.3, spots: [{ angle: 0.7, dist: 1.8, scale: 1.0, rot: 0.35 }, { angle: 3.3, dist: 1.9, scale: 1.15, rot: 2.4 }, { angle: 5.0, dist: 1.75, scale: 0.95, rot: 4.2 }] },
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=19', diam: 70, y: -0.6, tint: 0.62, emissive: 0xffd9a0, emissiveI: 0.55, spots: [{ angle: 1.6, dist: 1.25, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.28, scale: 1.08, rot: 2.9 }] },
+        // v18.5 — the tall mountain diorama fought the night-touge chase sightline (dark overhang above the road), so it moved to
+        // CANYON; touge keeps only low night-city blocks tucked outside the corridor ring.
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=19', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
+      ],
+      canyon: [
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=19', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
       ],
       rain: [
         { url: 'assets/models/env/bd_city_seoul.glb?v=19', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
@@ -3087,7 +3091,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
           // v18.3 — HARD GUARD: the nearest point of the backdrop must stay outside the track corridor ring (radius * 1.1),
           // so a diorama can never hang over the road or block the chase camera sightline
           const halfD = (cfg.diam * (sp.scale || 1)) * 0.5;
-          const minDist = trad * 1.1 + halfD + 12;
+          const minDist = trad * 1.25 + halfD + 24;
           const distC = Math.max(trad * sp.dist, minDist);
           holder.position.set(ccx + Math.cos(sp.angle) * distC, cfg.y || 0, ccz + Math.sin(sp.angle) * distC);
           holder.rotation.y = sp.rot || 0;
