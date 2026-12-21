@@ -1,8 +1,8 @@
 // APEX RACING v14 — gift / redeem coupon codes
 // Admin creates /racing/coupons/{CODE}; each code supports CR, GEM, tuning parts, a full vehicle and/or cosmetic.
 // Per-user claims are stored under /racing/coupons/{CODE}/claims/{uid}; expiry & maxUses enforced with If-Match retry.
-import * as garage from './garage.js?v=21';
-import * as cloud from './cloud.js?v=21';
+import * as garage from './garage.js?v=22';
+import * as cloud from './cloud.js?v=22';
 
 const enc = encodeURIComponent;
 function baseUrl() {

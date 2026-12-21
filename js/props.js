@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { mulberry32, mod, clamp } from './util.js?v=21';
+import { mulberry32, mod, clamp } from './util.js?v=22';
 
 const PROP_META = {
   traffic_cone: { file: 'traffic_cone', r: 0.5, h: 0.7, mass: 1, color: 0xff6a1a, edge: 0.15 },
@@ -72,7 +72,7 @@ export function buildProps(scene, track, mode, hooks = {}) {
   const pool = isMetro ? TRACK_SETS.metro : (TRACK_SETS[mode] || TRACK_SETS.street);
   const half = track.halfWidth;
   const wall = track.wallMargin ?? 0.6;
-  const skipNord = track.theme === 'nord';
+  const skipNord = track.theme === 'nord' || !!track.glbRoad;
 
   if (!skipNord) {
     // place props along the course: alternating sides, mostly at the road edge (hittable), some decor further out

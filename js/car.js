@@ -4,8 +4,8 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=21';
-import { MODEL_DB } from './modeldb.js?v=21';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=22';
+import { MODEL_DB } from './modeldb.js?v=22';
 
 let shared = null;
 let savedRenderer = null;
@@ -2419,8 +2419,9 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   const liveryName = def.livery ? String(def.livery).toLowerCase() : null;
   const accentSet = new Set((def.accent || []).concat(def.rim || []).map((x) => String(x).toLowerCase()));
   const group = new THREE.Group();
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x14171e, metalness: 0.3, roughness: 0.62, envMap: sh.envMap || null, envMapIntensity: 0.55 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0x7d8697, metalness: 0.68, roughness: 0.3, envMap: sh.envMap || null, envMapIntensity: 1.0 });
+  // v21 (#23728) — AI pack materials are always solid opaque double-sided (LOD alloy wheels stay full-volume, never see-through slivers)
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x14171e, metalness: 0.3, roughness: 0.62, envMap: sh.envMap || null, envMapIntensity: 0.55, side: THREE.DoubleSide, transparent: false, opacity: 1, depthWrite: true, alphaTest: 0 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0x7d8697, metalness: 0.68, roughness: 0.3, envMap: sh.envMap || null, envMapIntensity: 1.0, side: THREE.DoubleSide, transparent: false, opacity: 1, depthWrite: true, alphaTest: 0 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x0a0f17, metalness: 0.62, roughness: 0.08, transparent: true, opacity: 0.84, depthWrite: false, envMap: sh.envMap || null, envMapIntensity: 1.05 });
   const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff2d8, toneMapped: false });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d, toneMapped: false });
@@ -2430,7 +2431,7 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
   for (let li = 0; li < count; li++) {
     const gi = slots ? slots[li] : li;
     const cg = norm.clone(true);
-    const paintMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHex(colors[gi % Math.max(1, colors.length)] || 0xd81f2a), metalness: 0.55, roughness: 0.3, envMap: sh.envMap || null, envMapIntensity: night ? 1.15 : 1.0 });
+    const paintMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHex(colors[gi % Math.max(1, colors.length)] || 0xd81f2a), metalness: 0.55, roughness: 0.3, envMap: sh.envMap || null, envMapIntensity: night ? 1.15 : 1.0, side: THREE.DoubleSide, transparent: false, opacity: 1, depthWrite: true, alphaTest: 0 });
     paintMats.push(paintMat);
     cg.traverse((o) => {
       if (o.isSprite) { o.visible = false; return; }
@@ -2440,7 +2441,7 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
       if (paintSet.has(nm)) m = paintMat;
       else if (accentSet.has(nm)) m = accentMat;
       else if (/tire|tyre|rubber|tread/.test(nm)) m = darkMat;
-      else if (liveryName && nm === liveryName) { const om = o.material.clone(); om.envMap = sh.envMap || null; om.envMapIntensity = 1.0; om.flatShading = false; m = om; }
+      else if (liveryName && nm === liveryName) { const om = o.material.clone(); om.envMap = sh.envMap || null; om.envMapIntensity = 1.0; om.flatShading = false; om.transparent = false; om.opacity = 1; om.alphaTest = 0; om.depthWrite = true; om.side = THREE.DoubleSide; om.needsUpdate = true; m = om; }
       else if (/window|glass|windshield/.test(nm)) m = glassMat;
       else if (/lamp|light|led|tail|head/.test(nm)) m = /tail|red|brake|rear/.test(nm) ? tailMat : lightMat;
       o.material = m; o.castShadow = false; o.receiveShadow = false; o.frustumCulled = true;

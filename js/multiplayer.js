@@ -4,7 +4,7 @@
 //   /racing/rooms/{CODE}/live/{pid}     { x, z, yaw, speed, steer, boost, drift, s, d, lap, finished, t }
 //   /racing/rooms/{CODE}/results/{pid}  { pid, name, place, finishTime, carId, carName, at }
 // No geolocation / distance limits: join with a 6-char code or from the open room list, from anywhere.
-import * as garage from './garage.js?v=21';
+import * as garage from './garage.js?v=22';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -121,8 +121,8 @@ export function normCode(c) { return String(c || '').toUpperCase().replace(/[^A-
 // v15 — LOBBY CAR SELECTOR: each player picks any owned car of the room's mode (synced to every peer)
 let selectedCarId = null;
 export const MODE_MAPS = {
-  drift: ['touge', 'harbor', 'canyon', 'rain', 'metro'],
-  street: ['rain', 'canyon', 'harbor', 'monaco', 'metro'],
+  drift: ['touge', 'harbor', 'canyon', 'rain', 'metro', 'touge_pass'],
+  street: ['rain', 'canyon', 'harbor', 'monaco', 'metro', 'touge_pass'],
   f1: ['apexgp', 'monaco', 'metro', 'rain'],
 };
 function pickCarForMode(mode) {

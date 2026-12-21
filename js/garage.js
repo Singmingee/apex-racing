@@ -1,7 +1,7 @@
 // SPRINT — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
-import { clamp } from './util.js?v=21';
-import { MODEL_DB } from './modeldb.js?v=21';
+import { clamp } from './util.js?v=22';
+import { MODEL_DB } from './modeldb.js?v=22';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 5;
@@ -34,6 +34,7 @@ export const PART_PACKS = [
   { id: 'pack_tire_cr', part: 'tire', amount: 4, price: 1400, cur: 'CR', name: '타이어·서스펜션 키트 ×4' },
   { id: 'pack_nitro_cr', part: 'nitro', amount: 4, price: 1500, cur: 'CR', name: '니트로·부스트 키트 ×4' },
   { id: 'pack_engine_gem', part: 'engine', amount: 12, price: 30, cur: 'GEM', name: '엔진 키트 ×12' },
+  { id: 'pack_brake_gem', part: 'brake', amount: 12, price: 30, cur: 'GEM', name: '브레이크 키트 ×12' },
   { id: 'pack_tire_gem', part: 'tire', amount: 12, price: 30, cur: 'GEM', name: '타이어·서스펜션 키트 ×12' },
   { id: 'pack_nitro_gem', part: 'nitro', amount: 12, price: 30, cur: 'GEM', name: '니트로·부스트 키트 ×12' },
   { id: 'pack_mixed', part: 'all', amount: 2, price: 6800, cur: 'CR', name: '올인원 튜닝 키트 (각 2개)' },
@@ -1468,4 +1469,69 @@ export function getDebug() {
       unlocked: isOwned(c.id) ? Object.fromEntries(Object.entries(data.owned[c.id].unlocked).map(([k, v]) => [k, [...v]])) : null,
     }])),
   };
+}
+
+// ============================================================================
+// v21 — DEALS: weekly featured car (resets every Monday 00:00 KST) + daily parts bundles (resets 00:00 KST)
+// ============================================================================
+const KST_OFF = 9 * 3600 * 1000;
+export function kstDayIndex(now = Date.now()) { return Math.floor((now + KST_OFF) / 86400000); }
+export function kstDayEndsAt(now = Date.now()) { return (kstDayIndex(now) + 1) * 86400000 - KST_OFF; }
+export function kstWeekIndex(now = Date.now()) {
+  const d = kstDayIndex(now); const wd = (d + 3) % 7;   // 0 = Monday (1970-01-01 was a Thursday)
+  return Math.floor((d - wd) / 7);
+}
+export function kstWeekEndsAt(now = Date.now()) {
+  const d = kstDayIndex(now); const wd = (d + 3) % 7;
+  return (d - wd + 7) * 86400000 - KST_OFF;
+}
+function dealHash(seed) {
+  let x = (Math.imul(seed | 0, 2654435761) >>> 0);
+  x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0;
+  x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0;
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
+export function getWeeklyDeal(now = Date.now()) {
+  const wi = kstWeekIndex(now);
+  const pool = CARS.filter((c) => !c.hiddenFromShop && !c.notForSale && ['D', 'C', 'B', 'A'].includes(c.cls));
+  if (!pool.length) return null;
+  const unowned = pool.filter((c) => !isOwned(c.id));
+  const use = unowned.length ? unowned : pool;
+  const def = use[Math.floor(dealHash(wi * 97 + 13) * use.length) % use.length];
+  const pct = 15 + Math.floor(dealHash(wi * 53 + 7) * 11);                 // -15% ~ -25%
+  const base = Math.max(0, Math.floor(def.price || 0));
+  const price = Math.min(base, Math.max(0, Math.round(base * (1 - pct / 100) / 100) * 100));
+  return { carId: def.id, def, cls: def.cls, discountPct: pct, basePrice: base, price, endsAt: kstWeekEndsAt(now), owned: isOwned(def.id), weekIndex: wi };
+}
+export function getDailyDeal(now = Date.now()) {
+  const di = kstDayIndex(now);
+  const crPacks = PART_PACKS.filter((p) => p.cur === 'CR');
+  const gemPacks = PART_PACKS.filter((p) => p.cur === 'GEM');
+  const pick = (arr, salt) => arr[Math.floor(dealHash(di * 131 + salt) * arr.length) % arr.length];
+  const p1 = pick(crPacks, 17), p2 = pick(gemPacks, 41);
+  const d1 = 20 + Math.floor(dealHash(di * 71 + 5) * 16);                  // 20% ~ 35% off CR bundle
+  const d2 = 15 + Math.floor(dealHash(di * 37 + 9) * 11);                  // 15% ~ 25% off GEM bundle
+  const mk = (p, pct) => ({ packId: p.id, pack: p, discountPct: pct, basePrice: p.price, price: Math.max(1, Math.round(p.price * (1 - pct / 100))), endsAt: kstDayEndsAt(now) });
+  return { deals: [mk(p1, d1), mk(p2, d2)], endsAt: kstDayEndsAt(now), dayIndex: di };
+}
+export function buyCarAtPrice(id, price) {
+  const def = CAR_BY_ID[id]; if (!def) return { ok: false, reason: 'unknown' };
+  if (isOwned(id)) return { ok: false, reason: 'owned' };
+  const cost = Math.max(0, Math.round(Number(price) || 0));
+  if (data.cr < cost) return { ok: false, reason: 'cr', need: cost - data.cr };
+  data.cr -= cost; data.owned[id] = defaultCarState(def);
+  data.equipped[def.cat] = id; data.showcase = id; notify();
+  return { ok: true, car: def, spent: cost };
+}
+export function buyPartsPackAtPrice(packId, price) {
+  const pack = packById(packId); if (!pack) return { ok: false, reason: 'unknown' };
+  const cost = Math.max(0, Math.round(Number(price) || 0));
+  if (pack.cur === 'GEM') { if (data.gem < cost) return { ok: false, reason: 'gem', need: cost - data.gem }; data.gem -= cost; }
+  else { if (data.cr < cost) return { ok: false, reason: 'cr', need: cost - data.cr }; data.cr -= cost; }
+  const got = {};
+  if (pack.part === 'all') { for (const id of PART_IDS) { data.parts[id] += pack.amount; got[id] = pack.amount; } }
+  else if (pack.part in data.parts) { data.parts[pack.part] += pack.amount; got[pack.part] = pack.amount; }
+  notify();
+  return { ok: true, pack, got, spent: cost, cur: pack.cur };
 }

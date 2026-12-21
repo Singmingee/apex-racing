@@ -1,8 +1,8 @@
 // SPRINT v15 — full-screen Season / Stage Select with D→S class requirements + class-only events
 // v15: 3 categories × 20 stages (60 stages, D→S ladder + A→B sprints) + 5 CLASS-ONLY events.
-import * as garage from './garage.js?v=21';
-import * as admin from './admin.js?v=21';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=21';
+import * as garage from './garage.js?v=22';
+import * as admin from './admin.js?v=22';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=22';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {
@@ -86,6 +86,9 @@ export const STAGES = [
   { id: 'drift-25', cat: 'drift', idx: 25, cls: 'B', name: 'COAST TUNNEL RALLY', map: 'coast', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.94, reward: R_B, pr: 524, blurb: '해안 터널 랠리 A→B 스프린트' },
   { id: 'drift-26', cat: 'drift', idx: 26, cls: 'A', name: 'COAST ROCKS RALLY', map: 'coast_rocks', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.01, reward: R_A, pr: 616, blurb: '해안 절벽 랠리 A→B 스프린트' },
   { id: 'f1-25', cat: 'f1', idx: 25, cls: 'A', name: 'COAST VISTA SPRINT', map: 'coast_rocks', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 1.0, reward: R_A, pr: 618, blurb: '해안 오픈휠 A→B 스프린트' },
+  // v21 — REAL-GLB ROAD MAPS (cars drive directly on the scanned asphalt of the downloaded CC BY 4.0 scans)
+  { id: 'street-27', cat: 'street', idx: 27, cls: 'B', name: 'TOUGE PASS SPRINT', map: 'touge_pass', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.97, reward: R_B, pr: 540, blurb: '실사 스캔 고갯길 그대로 · 헤어핀 3개 · 790m A→B 스프린트' },
+  { id: 'drift-27', cat: 'drift', idx: 27, cls: 'B', name: 'TOUGE PASS RALLY', map: 'touge_pass', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.95, reward: R_B, pr: 536, blurb: '실사 스캔 고갯길 다운힐 랠리 스프린트' },
   // STREET
   { id: 'street-13', cat: 'street', idx: 13, cls: 'D', name: 'CITY LIGHTS DUSK', map: 'monaco', rule: 'classic', laps: 2, aiCount: 7, aiSkill: 0.86, reward: R_D, pr: 345, blurb: '해안 시가지 입문 스트리트' },
   { id: 'street-14', cat: 'street', idx: 14, cls: 'C', name: 'HARBOR SPRINT C', map: 'harbor', rule: 'sprint', laps: 1, aiCount: 7, aiSkill: 0.9, reward: R_C, pr: 440, blurb: '항만 A→B 스프린트' },
@@ -293,7 +296,7 @@ export function dailyMapId(kind) {
   let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) % 9973;
   return maps[(h + (kind === 'daily-parts' ? 3 : 0)) % maps.length];
 }
-export const ALL_MAPS = ['touge', 'harbor', 'canyon', 'rain', 'apexgp', 'monaco', 'metro', 'nord'];
+export const ALL_MAPS = ['touge', 'harbor', 'canyon', 'rain', 'apexgp', 'monaco', 'metro', 'nord', 'touge_pass'];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtT = (t) => {

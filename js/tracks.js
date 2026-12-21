@@ -4,8 +4,9 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=21';
-import { NORD_DATA } from './norddata.js?v=21';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=22';
+import { NORD_DATA } from './norddata.js?v=22';
+import { ROADMAP_DATA } from './roadmaps.js?v=22';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -168,6 +169,18 @@ export const TRACK_DEFS = {
       ['R', 60, 70], ['S', 140], ['L', 95, 52], ['S', 70], ['R', 75, 58], ['S', 130], ['L', 45, 85], ['S', 110],
       ['R', 75, 54], ['S', 150], ['L', 110, 48], ['S', 100], ['R', 70, 64], ['S', 140], ['L', 60, 72], ['S', 130],
     ],
+  },  // 11) v21 REAL-GLB ROAD MAP — TOUGE PASS SPRINT: centreline spline baked from the actual road mesh of the
+  //     CC BY 4.0 mountain-pass photogrammetry scan (mountain_road_touge.glb). Cars drive directly on the scanned asphalt.
+  touge_pass: {
+    id: 'touge_pass', name: 'TOUGE PASS SPRINT', theme: 'touge_pass',
+    roadmap: 'touge_pass', route: 'full',
+    width: 12.0, laps: 1, drs: false, wallMargin: 0.35, sprint: true, ramps: [],
+  },
+  // 12) v21 REAL-GLB ROAD MAP — COAST CLIFF SPRINT: the real cliffside coastal road from the CC BY 4.0 coast scan.
+  coast_cliff: {
+    id: 'coast_cliff', name: 'COAST CLIFF SPRINT', theme: 'coast_cliff',
+    roadmap: 'coast_cliff', route: 'full',
+    width: 12.8, laps: 1, drs: false, wallMargin: 0.35, sprint: true, ramps: [],
   },
 };
 
@@ -194,6 +207,7 @@ function decodeNord(def) {
 
 export function buildTrack(def) {
   if (def && def.nord) return buildNordTrack(def);
+  if (def && def.roadmap) return buildRoadTrack(def);
   const STEP = 0.5;
   const sprint = !!def.sprint;
   // ---- dense sampling of turtle path ----
@@ -398,6 +412,57 @@ export function buildTrack(def) {
     const targets = want.map((w) => mod((w.at == null ? 0.5 : w.at) * L, L));
     for (const r of buildRampList(want, targets, true)) track.ramps.push(r);
   }
+  return track;
+}
+
+// ---------------------------------------------------------------------------
+// v21 — REAL-GLB ROAD ROUTE: centreline + real scanned asphalt height baked from the map GLB itself.
+// The renderer draws the scanned GLB as-is (no procedural ribbon); every car follows these samples and sits at elevY.
+// ---------------------------------------------------------------------------
+function buildRoadTrack(def) {
+  const RM = ROADMAP_DATA[def.roadmap];
+  const route = RM.routes[def.route || 'full'];
+  const x = Float32Array.from(route.x), z = Float32Array.from(route.z);
+  const elev = Float32Array.from(route.elev);
+  const n = x.length;
+  const ds = RM.ds || DS;
+  const L = route.L != null ? route.L : (n - 1) * ds;
+  const yaw = new Float32Array(n), kappa = new Float32Array(n);
+  const idxOf = (i) => Math.max(0, Math.min(n - 1, i));
+  for (let i = 0; i < n; i++) {
+    const a = idxOf(i - 1), b = idxOf(i + 1);
+    yaw[i] = Math.atan2(x[b] - x[a], z[b] - z[a]);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = idxOf(i - K_CURV), b = idxOf(i + K_CURV);
+    const span = Math.max(1, b - a) * ds;
+    kappa[i] = wrapAngle(yaw[b] - yaw[a]) / span;
+  }
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, radius = 0;
+  for (let i = 0; i < n; i++) {
+    if (x[i] < minX) minX = x[i]; if (x[i] > maxX) maxX = x[i];
+    if (z[i] < minZ) minZ = z[i]; if (z[i] > maxZ) maxZ = z[i];
+    radius = Math.max(radius, Math.hypot(x[i], z[i]));
+  }
+  const halfWidth = def.width / 2;
+  const track = {
+    def, id: def.id, name: def.name, theme: def.theme || def.id,
+    n, ds, L, x, z, yaw, kappa, halfWidth, width: def.width,
+    wallMargin: def.wallMargin ?? 0.35,
+    straightLen: 120, straightAheadM: 90,
+    drsZone: null, ramps: [],
+    bounds: { minX, maxX, minZ, maxZ }, radius,
+    sprint: true, vertical: false, glbRoad: true,
+    finishS: route.finishS != null ? route.finishS : L,
+    glb: { url: RM.glb, gx: RM.gx, gy: RM.gy, gz: RM.gz, scale: RM.scale || 1, name: RM.name || def.name },
+    rightX: new Float32Array(n), rightZ: new Float32Array(n),
+    tanX: new Float32Array(n), tanZ: new Float32Array(n),
+  };
+  for (let i = 0; i < n; i++) {
+    track.rightX[i] = Math.cos(yaw[i]); track.rightZ[i] = -Math.sin(yaw[i]);
+    track.tanX[i] = Math.sin(yaw[i]); track.tanZ[i] = Math.cos(yaw[i]);
+  }
+  attachTrackApi(track, elev, true);
   return track;
 }
 

@@ -220,3 +220,16 @@ All 26 v19 SFX are converted to mono 44.1 kHz MP3 128 kbps (`ffmpeg -codec:a lib
 
 All six are re-baked with gentle Draco compression (real liveries, textures and factory wheels preserved) and credited under **CC BY 4.0**.
 Retired in v20 (removed from roster due to broken source geometry): `assets/models/dg_mx5.glb`, `assets/models/dg_mazda3.glb` (not distributed in v20 builds).
+
+
+## v21 · real-scan road maps — credits
+
+| File | Used for | Source | License |
+|---|---|---|---|
+| `assets/models/env/touge_pass.glb` | **TOUGE PASS SPRINT** — drivable real road mesh (790 m downhill, 3 hairpins); corridor-cleaned 4K-texture bake of `v17-assets/mountain_road_touge.glb` (drone photogrammetry scan, project owner asset) | `v17-assets/mountain_road_touge.glb` | CC BY 4.0 |
+| `assets/models/env/coast_cliff.glb` | Prepared real-road scan bake of `v19-assets/coast_road_and_rocks.glb` (hidden from Career / Quick / Multi pools in v21; scheduled for v22 polish) | `v19-assets/coast_road_and_rocks.glb` | CC BY 4.0 |
+| `assets/maps/touge_pass.jpg`, `assets/maps/coast_cliff.jpg` | Map thumbnails rendered from the above scans | rendered from the above | CC BY 4.0 |
+
+Notes:
+- `touge_pass.glb` is a photogrammetry scan (drone aerial atlas). Its embedded 8K atlas was re-encoded to 4096 px JPEG with contrast/sharpen grading; foliage overhanging the drivable lane was removed; the game adds a thin conformal tarmac micro-detail shader along the extracted road spline.
+- Both maps are real-world scans (not hand-authored game tracks); the earlier CC BY 4.0 hand-modeled showroom/garage scene `showroom_blue_turntable.glb` (JalenJacobson) has its built-in display car meshes stripped in v21.

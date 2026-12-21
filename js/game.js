@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=21';
-import { buildWorld } from './world.js?v=21';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=21';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=21';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=21';
-import { RaceAudio } from './audio.js?v=21';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=21';
-import * as garage from './garage.js?v=21';
-import { createShowroom } from './showroom.js?v=21';
-import { BgmPlayer } from './bgm.js?v=21';
-import * as cloud from './cloud.js?v=21';
-import * as mp from './multiplayer.js?v=21';
-import * as admin from './admin.js?v=21';
-import * as mail from './mail.js?v=21';
-import * as career from './career.js?v=21';
-import * as pad from './pad.js?v=21';
-import * as presence from './presence.js?v=21';
-import { buildProps } from './props.js?v=21';
-import { initIconSweep } from './icons.js?v=21';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=22';
+import { buildWorld } from './world.js?v=22';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=22';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=22';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=22';
+import { RaceAudio } from './audio.js?v=22';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=22';
+import * as garage from './garage.js?v=22';
+import { createShowroom } from './showroom.js?v=22';
+import { BgmPlayer } from './bgm.js?v=22';
+import * as cloud from './cloud.js?v=22';
+import * as mp from './multiplayer.js?v=22';
+import * as admin from './admin.js?v=22';
+import * as mail from './mail.js?v=22';
+import * as career from './career.js?v=22';
+import * as pad from './pad.js?v=22';
+import * as presence from './presence.js?v=22';
+import { buildProps } from './props.js?v=22';
+import { initIconSweep } from './icons.js?v=22';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 21; // v20 SPRINT — FULL REPAIR PASS: grounding, real factory wheels, CINEMATIC GARAGE default, PLAY HUB, FRIENDS, bilingual UI, 6 new CC BY 4.0 cars
+const APP_VERSION = 22; // v20 SPRINT — FULL REPAIR PASS: grounding, real factory wheels, CINEMATIC GARAGE default, PLAY HUB, FRIENDS, bilingual UI, 6 new CC BY 4.0 cars
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -914,6 +914,12 @@ function initGL() {
   try { renderer.capabilities.getMaxAnisotropy && (window.__maxAniso = renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
   try { window.__glAttrs = renderer.getContext().getContextAttributes(); } catch (e) {}
   renderer.setClearColor(0x060810, 1);
+  try {
+    const _gl0 = renderer.getContext(); const _ext0 = _gl0.getExtension('WEBGL_debug_renderer_info');
+    const _nm0 = _ext0 ? String(_gl0.getParameter(_ext0.UNMASKED_RENDERER_WEBGL) || '') : '';
+    window.__softGL = /swiftshader|llvmpipe|software/i.test(_nm0);
+    window.__maxAniso = (renderer.capabilities && renderer.capabilities.getMaxAnisotropy) ? renderer.capabilities.getMaxAnisotropy() : 4;
+  } catch (e) {}
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // v16 sharpness: filmic tone mapping + calibrated exposure so racing/cars look crisp & punchy (no milky wash)
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1124,7 +1130,7 @@ function buildMode(mode, opts = {}) {
   world = buildWorld(scene, track, mode, { theme: track.theme, renderer });
   try { propSys = buildProps(scene, track, mode, { onBreak: (item, power) => onPropBreak(item, power) }); } catch (e) { propSys = null; }
   const cfg = MODES[mode];
-  const night = track.theme !== 'apexgp' && track.theme !== 'canyon';
+  const night = !['apexgp', 'canyon', 'touge_pass', 'coast_cliff'].includes(track.theme);
   // player car = chosen / equipped garage car (real .glb model, lazily loaded)
   const eqDef = opts.carDef || garage.getEquippedDef(mode) || bestOwnedAny() || garage.getCarDef(garage.STARTER_ID);
   const app = garage.getAppearance(eqDef.id);
@@ -2148,30 +2154,186 @@ function catPillHTML(cat) {
   const ci = garage.CATEGORY_INFO[cat] || { label: String(cat || '').toUpperCase(), color: '#cfd8e6' };
   return `<span class="cat-pill cp-${cat}" style="--catc:${ci.color}">${ci.label}</span>`;
 }
+
+// ============================================================================
+// v21 DEALS — weekly featured car (Mon 00:00 KST) + daily parts bundles (00:00 KST)
+// ============================================================================
+function dealUnlockAudio() { try { if (audio) audio.unlock(); if (bgm) bgm.unlock(); } catch (e) {} }
+function dealCdText(ms) {
+  ms = Math.max(0, ms);
+  const sTot = Math.floor(ms / 1000), d = Math.floor(sTot / 86400), hh = Math.floor((sTot % 86400) / 3600), mm = Math.floor((sTot % 3600) / 60), ss = sTot % 60;
+  const p2 = (n) => String(n).padStart(2, '0');
+  if (d >= 1) return `D-${d} ${p2(hh)}:${p2(mm)}`;
+  return `${p2(hh)}:${p2(mm)}:${p2(ss)}`;
+}
+function dealSeenKey(kind) { return kind === 'popup' ? 'apex.deals.popupDay' : kind === 'off' ? 'apex.deals.dontShowDay' : 'apex.deals.seenDay'; }
+function dealToday() { return String(garage.kstDayIndex(Date.now())); }
+function dealIsSeenToday() { try { return localStorage.getItem(dealSeenKey('seen')) === dealToday(); } catch (e) { return false; } }
+function dealMarkSeen() { try { localStorage.setItem(dealSeenKey('seen'), dealToday()); } catch (e) {} updateDealsBadge(); }
+function dealWeeklyCardHTML(w, compact) {
+  if (!w) return '';
+  const c = w.def;
+  const cls = (garage.CLASS_INFO[w.cls] || {}).color || '#9fb0c6';
+  return `<article class="deal-card deal-weekly ${compact ? 'compact' : ''}" style="--dc:${cls}">
+    <div class="dc-tag"><i>WEEKLY CAR</i><em>주간 차량 특가</em><span class="dc-off">-${w.discountPct}%</span></div>
+    <div class="dc-main">
+      <div class="dc-cls">${w.cls}</div>
+      <div class="dc-info"><b class="dc-name">${escHtml(c.name)}</b><em class="dc-sub">${escHtml((garage.CATEGORY_INFO[c.cat] || {}).label || c.cat)} · CLASS ${w.cls}</em></div>
+    </div>
+    <div class="dc-foot">
+      <div class="dc-price"><s>${garage.formatCR(w.basePrice)} CR</s><b>${garage.formatCR(w.price)} <i class="cur-cr">CR</i></b></div>
+      <div class="dc-end"><label>RESETS IN</label><span data-deal-cd="week">${dealCdText(w.endsAt - Date.now())}</span></div>
+      ${w.owned ? `<span class="dc-owned">보유 중 ✓</span>` : `<button class="dc-buy" data-deal-car="${w.carId}" type="button">구매</button>`}
+    </div>
+  </article>`;
+}
+function dealDailyCardHTML(dl, compact) {
+  const p = dl.pack; const pInfo = p.part === 'all' ? { icon: '📦', name: '올인원 키트', color: '#ffd166' } : garage.PART_INFO[p.part];
+  return `<article class="deal-card deal-daily ${compact ? 'compact' : ''}" style="--dc:${pInfo.color}">
+    <div class="dc-tag"><i>DAILY BUNDLE</i><em>일일 부품 특가</em><span class="dc-off">-${dl.discountPct}%</span></div>
+    <div class="dc-main">
+      <div class="dc-cls">${pInfo.icon}</div>
+      <div class="dc-info"><b class="dc-name">${escHtml(p.name)}</b><em class="dc-sub">${p.part === 'all' ? '모든 튜닝 부품 각 ' + p.amount + '개' : '부품 번들 · ' + p.cur}</em></div>
+    </div>
+    <div class="dc-foot">
+      <div class="dc-price"><s>${garage.formatCR(dl.basePrice)} ${p.cur}</s><b>${garage.formatCR(dl.price)} <i class="cur-${p.cur === 'GEM' ? 'gem' : 'cr'}">${p.cur}</i></b></div>
+      <div class="dc-end"><label>RESETS IN</label><span data-deal-cd="day">${dealCdText(dl.endsAt - Date.now())}</span></div>
+      <button class="dc-buy" data-deal-pack="${p.id}" data-deal-price="${dl.price}" type="button">구매</button>
+    </div>
+  </article>`;
+}
+function renderDealsModal() {
+  const body = $('dealsBody'); if (!body) return;
+  const w = garage.getWeeklyDeal(), d = garage.getDailyDeal();
+  body.innerHTML = `
+    <section class="dm-sec"><h4><b>WEEKLY</b><em>주간 차량 특가 · 매주 월요일 00:00 KST 갱신</em></h4><div class="dm-cards">${dealWeeklyCardHTML(w)}</div></section>
+    <section class="dm-sec"><h4><b>DAILY</b><em>일일 부품 특가 · 매일 자정 00:00 KST 갱신</em></h4><div class="dm-cards">${d.deals.map((dl) => dealDailyCardHTML(dl)).join('')}</div></section>`;
+  dealMarkSeen();
+}
+function updateDealsBadge() {
+  const dot = $('dealsDot'), cd = $('dealsCd');
+  if (dot) dot.classList.toggle('on', !dealIsSeenToday());
+  if (cd) { const d = garage.getDailyDeal(); cd.textContent = dealCdText(d.endsAt - Date.now()); }
+  document.querySelectorAll('[data-deal-cd="week"]').forEach((el) => { el.textContent = dealCdText(garage.kstWeekEndsAt(Date.now()) - Date.now()); });
+  document.querySelectorAll('[data-deal-cd="day"]').forEach((el) => { el.textContent = dealCdText(garage.kstDayEndsAt(Date.now()) - Date.now()); });
+}
+function openDealsModal() {
+  dealUnlockAudio();
+  const m = $('dealsModal'); if (!m) return;
+  renderDealsModal();
+  m.classList.remove('hidden');
+  if (audio && audio.ui) audio.ui('open');
+  updateDealsBadge();
+}
+function closeDealsModal() { const m = $('dealsModal'); if (m) m.classList.add('hidden'); }
+function renderDealPopup() {
+  const body = $('dealPopupBody'); if (!body) return;
+  const w = garage.getWeeklyDeal(), d = garage.getDailyDeal();
+  body.innerHTML = dealWeeklyCardHTML(w, true) + d.deals.map((dl) => dealDailyCardHTML(dl, true)).join('');
+}
+function showDealPopupIfDue() {
+  try {
+    if (state.screen !== 'home' || document.body.classList.contains('in-race')) return;
+    if (dealIsSeenToday()) return;
+    if (localStorage.getItem(dealSeenKey('popup')) === dealToday()) return;
+    const pop = $('dealPopup'); if (!pop) return;
+    if (!$('dealsModal').classList.contains('hidden')) return;
+    renderDealPopup();
+    pop.classList.remove('hidden');
+    dealMarkSeen();
+  } catch (e) {}
+}
+function closeDealPopup(rememberToday) {
+  const pop = $('dealPopup'); if (pop) pop.classList.add('hidden');
+  try {
+    localStorage.setItem(dealSeenKey('popup'), dealToday());
+    const cb = $('dealDontToday');
+    if (rememberToday || (cb && cb.checked)) localStorage.setItem(dealSeenKey('off'), dealToday());
+  } catch (e) {}
+}
+function dealsAfterBuy(ok, msg) {
+  if (ok) {
+    if (audio && audio.ui) audio.ui('buy');
+    showHomeToast(msg);
+    try { cloud.saveNow(); } catch (e) {}
+    renderDealsModal(); renderDealPopup(); refreshCreditsUI();
+    if (!$('shop').classList.contains('hidden')) renderShop(0);
+  } else if (audio && audio.ui) audio.ui('back');
+}
+function buyDealCar(carId) {
+  const w = garage.getWeeklyDeal();
+  if (!w || w.carId !== carId || w.owned) return;
+  const res = garage.buyCarAtPrice(carId, w.price);
+  if (res.ok) { admin.logActivity('buy', `${res.car.name} 주간 특가 구매 (-${garage.formatCR(res.spent)} CR)`); dealsAfterBuy(true, `<b>${escHtml(res.car.name)}</b> 주간 특가 구매 완료! · -${w.discountPct}%`); }
+  else { dealsAfterBuy(false, res.reason === 'cr' ? `CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요` : (res.reason === 'owned' ? '이미 보유 중인 차량입니다' : '구매할 수 없습니다')); }
+}
+function buyDealPack(packId, price) {
+  const d = garage.getDailyDeal(); const dl = d.deals.find((x) => x.packId === packId);
+  if (!dl || Math.round(Number(price)) !== dl.price) return;
+  const res = garage.buyPartsPackAtPrice(packId, dl.price);
+  if (res.ok) { admin.logActivity('shop', `일일 특가 ${res.pack.name} 구매 (-${garage.formatCR(res.spent)} ${res.cur})`); dealsAfterBuy(true, `<b>${escHtml(res.pack.name)}</b> 특가 구매 완료! · -${dl.discountPct}%`); }
+  else { dealsAfterBuy(false, res.reason === 'gem' ? `GEM이 부족합니다 · ${res.need} GEM 더 필요` : `CR이 부족합니다 · ${garage.formatCR(res.need)} CR 더 필요`); }
+}
+function shopDealPrice(def) {
+  try {
+    const w = garage.getWeeklyDeal();
+    if (w && w.carId === def.id && !garage.isOwned(def.id)) return { price: w.price, base: w.basePrice, pct: w.discountPct };
+  } catch (e) {}
+  return null;
+}
+// v21 WHAT'S NEW — shown once per app version
+function maybeShowWhatsNew() {
+  try {
+    if (state.screen !== 'home' || document.body.classList.contains('in-race')) return;
+    if (localStorage.getItem('apex.whatsNewV') === String(APP_VERSION)) return;
+    const m = $('whatsNewModal'); if (!m) return;
+    m.classList.remove('hidden');
+  } catch (e) {}
+}
+function closeWhatsNew() {
+  const m = $('whatsNewModal'); if (m) m.classList.add('hidden');
+  try { localStorage.setItem('apex.whatsNewV', String(APP_VERSION)); } catch (e) {}
+}
+
 function renderPartsShop() {
   const wrap = $('partsShop'); if (!wrap) return;
   const parts = garage.getParts();
-  const cur = (id) => `<span class="pt-cur">${garage.brandBadgeHTML('CONCEPT', 14)}<em>보유</em><b>${parts[id] || 0}</b></span>`;
+  const SHORT = { engine: '엔진', brake: '브레이크', tire: '타이어·서스', nitro: '니트로·부스트' };
+  const wDeal = garage.getWeeklyDeal(), dDeal = garage.getDailyDeal();
+  const gridPacks = garage.PART_PACKS.filter((pk) => pk.part !== 'all');   // 8 packs → balanced 4×2 grid (4 CR + 4 GEM)
+  const totalParts = garage.PART_IDS.reduce((n, id) => n + (parts[id] || 0), 0);
+  const cardHTML = (pk) => {
+    const pInfo = garage.PART_INFO[pk.part];
+    const bal = pk.cur === 'GEM' ? garage.getGEM() : garage.getCR();
+    const can = bal >= pk.price;
+    return `<article class="pack-card ${pk.cur === 'GEM' ? 'gem' : 'cr'}">
+      <div class="pc-top"><span class="pc-ico">${pInfo.icon}</span><span class="pc-amt">×${pk.amount}</span><span class="pc-cur">${pk.cur}</span></div>
+      <b class="pc-name">${escHtml(SHORT[pk.part] || pInfo.name)} 키트 ×${pk.amount}</b>
+      <div class="pc-foot"><span class="pc-price">${garage.formatCR(pk.price)} <i class="cur-${pk.cur === 'GEM' ? 'gem' : 'cr'}">${pk.cur}</i></span><button class="pc-buy ${can ? '' : 'lack'}" data-pack-buy="${pk.id}" type="button" ${can ? '' : 'disabled'}>${can ? '구매' : '부족'}</button></div>
+    </article>`;
+  };
   wrap.innerHTML = `
     <div class="parts-head">
-      <div><p class="panel-kicker">TUNING PARTS SHOP · CR / GEM</p><h2 class="panel-title">🔧 튜닝 부품 상점</h2></div>
-      <div class="parts-wallet"><span class="cur-chip cr slim"><i class="cc-ico">C</i><b>${garage.formatCR(garage.getCR())}</b><em>CR</em></span><span class="cur-chip gem slim"><i class="cc-ico">◆</i><b>${garage.formatCR(garage.getGEM())}</b><em>GEM</em></span></div>
+      <div class="parts-title"><p class="panel-kicker">/// SPRINT SHOP</p><h2 class="panel-title"><b>PARTS SHOP</b><em>튜닝 부품 상점</em></h2></div>
+      <div class="parts-have">
+        ${garage.PART_IDS.map((id) => `<div class="parts-have-row"><i>${garage.PART_INFO[id].icon}</i><span>${SHORT[id]}</span><b>${parts[id] || 0}</b></div>`).join('')}
+      </div>
     </div>
-    <div class="parts-have">
-      ${garage.PART_IDS.map((id) => `<div class="parts-have-row" style="--pc:${garage.PART_INFO[id].color}"><i>${garage.PART_INFO[id].icon}</i><span>${garage.PART_INFO[id].name}</span><b>${parts[id] || 0}</b></div>`).join('')}
-    </div>
-    <div class="parts-grid">${garage.PART_PACKS.map((pk) => {
-      const pInfo = pk.part === 'all' ? { icon: '📦', name: '올인원 키트', color: '#ffd166' } : garage.PART_INFO[pk.part];
-      const bal = pk.cur === 'GEM' ? garage.getGEM() : garage.getCR();
-      const can = bal >= pk.price;
-      return `<article class="pack-card ${pk.cur === 'GEM' ? 'gem' : 'cr'}" style="--pc:${pInfo.color}">
-        <div class="pc-top"><span class="pc-ico">${pInfo.icon}</span><span class="pc-amt">×${pk.amount}</span></div>
-        <b class="pc-name">${escHtml(pk.name)}</b>
-        <em class="pc-sub">${pk.part === 'all' ? '모든 튜닝 부품 각 ' + pk.amount + '개' : pInfo.name + ' ' + pk.amount + '개'}</em>
-        <div class="pc-foot"><span class="pc-price ${can ? '' : 'poor'}">${garage.formatCR(pk.price)} ${pk.cur}</span><button class="pc-buy" data-pack-buy="${pk.id}" type="button" ${can ? '' : 'disabled'}>${can ? '구매' : '부족'}</button></div>
-      </article>`;
-    }).join('')}</div>
-    <p class="acct-note">레이스 완주(순위·클래스) · 최후의 승자/감염 모드 · 시즌 스테이지에서도 튜닝 부품이 드롭됩니다. 부품은 클라우드 저장에 함께 보관돼요.</p>`;
+    <section class="parts-deals">
+      <h3 class="ps-sec-head"><b>DEALS</b><em>특가 · 매주 월요일 / 매일 자정 갱신</em></h3>
+      <div class="ps-deal-row">
+        ${dealWeeklyCardHTML(wDeal, true)}
+        ${dDeal.deals.map((dl) => dealDailyCardHTML(dl, true)).join('')}
+      </div>
+    </section>
+    <section class="parts-grid-sec">
+      <h3 class="ps-sec-head"><b>PARTS</b><em>부품 · CR / GEM 번들</em></h3>
+      <div class="parts-grid">${gridPacks.map(cardHTML).join('')}</div>
+    </section>
+    <p class="acct-note">레이스 완주(순위 · 클래스) · 최후의 승자/감염 모드 · 시즌 스테이지에서도 튜닝 부품이 드롭됩니다. 부품은 클라우드 저장에 함께 보관돼요.</p>`;
+  const ow = $('shopOwned'); if (ow) ow.innerHTML = `<label>PARTS</label> <b>${totalParts}</b> <i>/</i> <span>보유 부품</span>`;
+  for (const c of ['drift', 'street', 'f1']) { const el = $('cnt_' + c); if (el) el.textContent = garage.carsByCat(c).filter((x) => !x.hiddenFromShop && !x.notForSale).length; }
+  updateDealsBadge();
 }
 function renderShop(dir = 0) {
   if ($('shop').classList.contains('hidden')) return;
@@ -2203,7 +2365,7 @@ function renderShop(dir = 0) {
       const ci = k === 'ALL' ? { label: '전체', ko: 'ALL', color: '#dfe8f5' } : garage.CLASS_INFO[k];
       const shopable = garage.carsByCat(ui.shopTab).filter((c) => !c.hiddenFromShop && !c.notForSale);
       const cnt = k === 'ALL' ? shopable.length : shopable.filter((c) => c.cls === k).length;
-      return `<button class="clsf ${k === 'ALL' ? 'all' : 'cls'} ${ui.shopCls === k ? 'on' : ''}" data-shop-cls="${k}" type="button" style="--cc:${ci.color}" title="${k === 'ALL' ? '전체 클래스' : 'CLASS ' + k}"><b>${k === 'ALL' ? 'ALL' : k}</b><span>${k === 'ALL' ? '전체' : (ci.ko || '')}</span><em>${cnt}</em></button>`;
+      return `<button class="clsf ${k === 'ALL' ? 'all' : 'cls'} ${ui.shopCls === k ? 'on' : ''}" data-shop-cls="${k}" type="button" style="--cc:${ci.color}" title="${k === 'ALL' ? '전체 클래스' : 'CLASS ' + k}"><b>${k === 'ALL' ? 'ALL' : k}</b><em>${cnt}</em></button>`;
     }).join('');
   }
   const tierNames = ['STOCK', 'SPORT', 'PRO', 'HYPER'];
@@ -2251,27 +2413,30 @@ function renderShop(dir = 0) {
     </div>`;
   fitDisplayName(info && info.querySelector('.sh-name'), 34, 17);
   const cnt = $('shopCount'); if (cnt) cnt.innerHTML = `<b>${ui.shopIndex + 1}</b> / ${list.length}`;
-  const ownCnt = $('shopOwned'); if (ownCnt) ownCnt.innerHTML = `보유 <b>${garage.ownedIds().length}</b> <i>/</i> <span>${garage.CARS.length}</span>`;
+  const ownCnt = $('shopOwned'); if (ownCnt) ownCnt.innerHTML = `<label>OWNED</label> <b>${garage.ownedIds().length}</b> <i>/</i> <span>${garage.CARS.length}</span>`;
   // v18 — one clean horizontal bottom strip (owned = accent border, unowned = dim + price)
   const strip = $('shopStrip');
   if (strip) {
     strip.innerHTML = list.map((c, i) => {
       const own = garage.isOwned(c.id), eqd = garage.isEquipped(c.id);
-      return `<button class="dl-card cls-${c.cls} ${i === ui.shopIndex ? 'on' : ''} ${own ? 'owned' : 'locked'}" data-shop-idx="${i}" type="button" title="${escHtml(c.name)}"><span class="dlc-cls">${c.cls}</span><span class="dlc-txt"><span class="dlc-name">${escHtml(c.name)}</span><em class="dlc-pr">${own ? (eqd ? '장착 중' : '보유') : garage.formatCR(c.price) + ' CR'}</em></span></button>`;
+      const wdS = own ? null : shopDealPrice(c);
+      return `<button class="dl-card cls-${c.cls} ${i === ui.shopIndex ? 'on' : ''} ${own ? 'owned' : 'locked'}" data-shop-idx="${i}" type="button" title="${escHtml(c.name)}"><span class="dlc-cls">${c.cls}</span><span class="dlc-txt"><span class="dlc-name">${escHtml(c.name)}</span><em class="dlc-pr">${own ? (eqd ? '장착 중' : '보유') : (wdS ? `<i class="dlc-deal">-${wdS.pct}%</i> ` + garage.formatCR(wdS.price) + ' CR' : garage.formatCR(c.price) + ' CR')}</em></span></button>`;
     }).join('');
     const active = strip.querySelector('.dl-card.on');
     if (active && active.scrollIntoView) { try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
   }
   const priceEl = $('shopPrice');
-  if (priceEl) priceEl.innerHTML = owned ? (eq ? '장착 중' : '보유 완료') : `${garage.formatCR(def.price)}<em>CR</em>`;
+  const sDeal = owned ? null : shopDealPrice(def);
+  const buyPrice = sDeal ? sDeal.price : def.price;
+  if (priceEl) priceEl.innerHTML = owned ? (eq ? '장착 중' : '보유 완료') : (sDeal ? `<i class="sp-deal">WEEKLY DEAL -${sDeal.pct}%</i><s>${garage.formatCR(sDeal.base)}</s> ${garage.formatCR(sDeal.price)}<em>CR</em>` : `${garage.formatCR(def.price)}<em>CR</em>`);
   const act = $('shopAction');
   if (act) {
     act.classList.remove('equip', 'equipped', 'poor');
     act.dataset.car = def.id;
     if (owned && eq) { act.textContent = '장착 중 ✓'; act.disabled = true; act.classList.add('equipped'); }
     else if (owned) { act.textContent = '장착하기'; act.disabled = false; act.classList.add('equip'); }
-    else if (cr < def.price) { act.textContent = `재화 부족 · ${garage.formatCR(def.price)} CR`; act.disabled = false; act.classList.add('poor'); }
-    else { act.textContent = `구매하기 · ${garage.formatCR(def.price)} CR`; act.disabled = false; }
+    else if (cr < buyPrice) { act.textContent = `재화 부족 · ${garage.formatCR(buyPrice)} CR`; act.disabled = false; act.classList.add('poor'); }
+    else { act.textContent = `구매하기 · ${garage.formatCR(buyPrice)} CR${sDeal ? ' (-' + sDeal.pct + '%)' : ''}`; act.disabled = false; }
   }
   if (showroom) showroom.setCar(garage.getAppearance(def.id), dir ? { animate: true, dir } : {});
   refreshCreditsUI();
@@ -2955,6 +3120,9 @@ function enterFromTitle() {
   refreshHomeRank(false);
   if (mail) mail.onLoginChange();
   setTimeout(() => { try { showLaunchGiftToast(); } catch (e) {} }, 2900);
+  setTimeout(() => { try { maybeShowWhatsNew(); } catch (e) {} }, 500);
+  setTimeout(() => { try { showDealPopupIfDue(); } catch (e) {} }, 1200);
+  try { updateDealsBadge(); if (!window.__dealTick) window.__dealTick = setInterval(updateDealsBadge, 1000); } catch (e) {}
   maybeStartTutorial();
 }
 // v8.1 (user correction): ONE tap / click anywhere on the title starts the game immediately
@@ -3053,13 +3221,40 @@ function updateAttract(dt) {
 // ---------------------------------------------------------------------------
 // Player physics
 // ---------------------------------------------------------------------------
+// v21 — REAL CAR FEEL: speed-sensitive steering, weight transfer, progressive grip → slip → drift curve and
+// distinct per-class character (D hatchback → S/A GT3 → F1 high-downforce razor → RALLY loose rotation).
+const max0 = (v) => (v > 0 ? v : 0);
+function computeCarFeel(race) {
+  const cls = (race.carDef && race.carDef.cls) || 'D';
+  const cat = (race.carDef && race.carDef.cat) || race.mode;
+  const isF1 = cat === 'f1' || race.mode === 'f1' || (race.cfg && race.cfg.key === 'f1');
+  const isRally = cat === 'drift' || race.mode === 'drift';
+  const clsIdx = ({ D: 0, C: 1, B: 2, A: 3, S: 4 }[cls]) || 0;
+  return {
+    cls, clsIdx, isF1, isRally,
+    steerIn: 4.6 + clsIdx * 0.42 + (isF1 ? 0.9 : 0),
+    steerOut: 8.4 + (isF1 ? 1.6 : 0),
+    gripMul: 0.90 + clsIdx * 0.055 + (isRally ? -0.02 : 0),
+    falloffMul: 1.14 - clsIdx * 0.06 - (isF1 ? 0.24 : 0) + (isRally ? 0.14 : 0),
+    yawGain: isF1 ? 1.10 : isRally ? 1.06 : 0.96 + clsIdx * 0.035,
+    weight: 0.75 + clsIdx * 0.12 + (isRally ? 0.10 : 0),
+    peakSlip: isRally ? 0.17 : isF1 ? 0.075 : 0.105,
+    slideRange: isRally ? 0.55 : isF1 ? 0.42 : 0.50,
+    downforce: isF1 ? 0.55 : 0.10 + clsIdx * 0.05,
+    alignHigh: isF1 ? 1.22 : isRally ? 0.82 : 1.0,
+    counter: isRally ? 2.9 : isF1 ? 2.2 : 2.5,
+    trailRot: isRally ? 0.55 : isF1 ? 0.30 : 0.42,
+  };
+}
+
 function stepPlayer(race, h, inp) {
   const p = race.player, cfg = race.cfg, ph = cfg.phys, tr = race.track;
   if (p.wreckedT > 0) { p.vx = 0; p.vz = 0; p.speed = 0; p.vLong = 0; p.vLat = 0; p.boosting = false; p.boostLatch = false; p.drifting = false; return; }
   const st = race.stats || DEFAULT_CAR_STATS;
-  // steering smoothing
+  const feel = race.feel || (race.feel = computeCarFeel(race));
+  // steering smoothing — quicker rack on higher classes / F1, calmer on a D hatchback
   const steerTarget = inp.steer;
-  const rate = Math.abs(steerTarget) > Math.abs(p.steer) ? 5.5 : 8.0;
+  const rate = Math.abs(steerTarget) > Math.abs(p.steer) ? feel.steerIn : feel.steerOut;
   p.steer += clamp(steerTarget - p.steer, -rate * h, rate * h);
 
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
@@ -3116,35 +3311,59 @@ function stepPlayer(race, h, inp) {
     if (thr === 0 && brk === 0) vL -= vL * 0.32 * h;
     if (vL > vmax) vL -= (vL - vmax) * 2.2 * h;
 
-    // lateral grip
-    const grip = (driftNow ? ph.driftGrip : ph.grip) * st.grip;
-    vR *= Math.exp(-grip * h);
+    // v21 — WEIGHT TRANSFER: braking loads the front axle (stronger bite + rotation), throttle squats the rear (traction, less front bite)
+    let aLong = p.vLongPrev != null ? (vL - p.vLongPrev) / Math.max(h, 1e-3) : 0;
+    if (Math.abs(aLong) > 160) aLong = 0;   // teleport / reset guard
+    p.vLongPrev = vL;
+    p.load = damp(p.load || 0, clamp(aLong / 20, -1, 1), 7.5, h);
+    const ld = p.load * feel.weight;
+    const dive = Math.max(0, -ld), squat = Math.max(0, ld);
+
+    // v21 — PROGRESSIVE GRIP → SLIP → DRIFT: grip peaks near the slip angle peakSlip, then bleeds smoothly toward the
+    // drift-grip floor so cars feel planted until they genuinely break away, slide predictably, and recover on release.
+    const slipRaw = Math.atan2(Math.abs(vR), Math.max(absVL, 0.5));
+    const peak = feel.peakSlip * (1 + 0.25 * dive);
+    const floorG = clamp(ph.driftGrip / Math.max(ph.grip, 1e-3), 0.12, 0.98);
+    const prog = slipRaw <= peak ? 1 : clamp(1 - ((slipRaw - peak) / feel.slideRange) * (1 - floorG), floorG, 1);
+    // trail-braking rotation: hard steering under braking at speed steps the rear out naturally (no drift button required)
+    const trail = (brk > 0.35 && Math.abs(p.steer) > 0.55 && absVL > 13) ? clamp((brk - 0.35) * 2.2, 0, 1) * feel.trailRot : 0;
+    p.trailing = trail;
+    const down = 1 + clamp(absVL / 42, 0, 1) * feel.downforce;    // aero downforce grows with speed (F1 razor-planted)
+    let grip = (driftNow ? ph.driftGrip : ph.grip * prog) * st.grip * feel.gripMul * down;
+    grip *= (1 - 0.30 * squat) * (1 + 0.34 * dive);               // rear squat → lighter nose; brake dive → heavier front grip
+    if (trail > 0) grip *= 1 - 0.45 * trail;
+    vR *= Math.exp(-max0(grip) * h);
     // slide scrubs speed
     const slipNow = Math.abs(Math.atan2(vR, Math.max(absVL, 0.5)));
-    if (driftNow) vL -= vL * ph.driftScrub * slipNow * 4 * h;
+    if (driftNow || slipNow > peak) vL -= vL * ph.driftScrub * slipNow * 3.2 * h;
 
-    // yaw
-    const speedFac = clamp(absVL / 6.5, 0, 1) / (1 + absVL * ph.steerFalloff);
+    // yaw — speed-sensitive steering authority: crisp turn-in at low/mid speed, composed arcs at high speed
+    const speedFac = clamp(absVL / 5.5, 0, 1) / (1 + absVL * ph.steerFalloff * feel.falloffMul);
+    const steerFeel = feel.yawGain * (0.86 + 0.14 * clamp(absVL / 16, 0, 1));
     // p.steer: +1 = steer to the driver's right (screen right).
     // World axes: forward = (sin yaw, cos yaw); car-local +x points to the driver's LEFT (Three.js camera looks along +z), so
     // a right turn decreases yaw.
-    let yawRate = -p.steer * ph.steerRate * st.steer * speedFac * (vL >= 0 ? 1 : -1);
+    let yawRate = -p.steer * ph.steerRate * st.steer * speedFac * steerFeel * (vL >= 0 ? 1 : -1);
     if (driftNow) yawRate *= ph.driftYawMul;
-    // in F1, high downforce keeps the car planted
+    if (trail > 0) yawRate *= 1 + 0.34 * trail;                    // trail-brake rotates the nose into the corner
     if (cfg.key === 'f1' && absVL > 20) yawRate *= 1.06;
     p.yaw += yawRate * h;
 
-    // self-aligning torque toward velocity direction (prevents spin-out, gives counter-steer feel)
+    // self-aligning torque toward the velocity direction + intuitive counter-steer drift exit
     if (absVL > 3) {
       const slip = Math.atan2(vR, absVL);
-      const align = driftNow ? ph.alignDrift : ph.alignGrip;
-      if (driftNow) {
-        p.yaw += slip * align * h * smoothstep(0.10, 0.38, Math.abs(slip));
-        if (Math.abs(slip) > 0.95) p.yaw += slip * 4.2 * h;
+      const align = (driftNow ? ph.alignDrift : ph.alignGrip) * feel.alignHigh;
+      const sliding = driftNow || Math.abs(slip) > peak * 1.15;
+      if (sliding) {
+        p.yaw += slip * align * h * smoothstep(0.06, 0.34, Math.abs(slip));
+        if (Math.abs(slip) > 0.95) p.yaw += slip * 3.4 * h;
+        // steering against the slide straightens the car cleanly and fast (recover out of drift)
+        if (p.steer * slip < -0.04) p.yaw += slip * feel.counter * h * Math.min(1, Math.abs(p.steer));
       } else {
-        p.yaw += slip * align * h * 0.6;
+        p.yaw += slip * align * h * 0.62;
       }
     }
+    p.slidingNow = driftNow || (absVL > 6 && Math.abs(Math.atan2(vR, absVL)) > peak);
   } else {
     vL = 0; vR = 0;
   }
@@ -3183,8 +3402,9 @@ function postPlayer(race, dt, inp) {
   }
   // v19 (#22419) HARD END-OF-TRACK GATE (A→B sprint): the course ends at s=tr.L — brake & hold the car at the finish line,
   // so NO car can ever drive off the end of the map into the void.
-  if (tr.sprint && nr.s >= tr.L - 0.7) {
-    const sHold = tr.L - 0.7, latHold = clamp(nr.lat, -(tr.halfWidth - 0.9), tr.halfWidth - 0.9);
+  const trEnd = tr.sprint ? (tr.finishS || tr.L) : tr.L;
+  if (tr.sprint && nr.s >= trEnd - 0.7) {
+    const sHold = trEnd - 0.7, latHold = clamp(nr.lat, -(tr.halfWidth - 0.9), tr.halfWidth - 0.9);
     const hp = tr.pointAt(sHold, latHold, tmpP);
     p.x = hp.x; p.z = hp.z; p.yaw = hp.yaw;
     p.vx *= 0.15; p.vz *= 0.15; p.vLong *= 0.15; p.vLat = 0; p.speed = Math.min(p.speed || 0, 2.5);
@@ -3217,10 +3437,11 @@ function postPlayer(race, dt, inp) {
       // v11/v14 A→B SPRINT: point-to-point — finish ONLY at progress >= 99% / 100% of the course
       const d = p.s - prevS;
       if (Math.abs(d) < 60) p.totalDist += d;
-      if (p.s >= tr.L - 0.72) p.totalDist = Math.max(p.totalDist, tr.L);   // crossed the finish gate
-      p.sprintMaxProg = Math.max(p.sprintMaxProg || 0, p.totalDist / tr.L);
-      if (p.lapsDone < 1 && p.sprintMaxProg >= 0.99 && p.totalDist >= tr.L - 0.05) {
-        p.totalDist = tr.L; p.lapsDone = 1;
+      const fin = tr.finishS || tr.L;
+      if (p.s >= fin - 0.72) p.totalDist = Math.max(p.totalDist, fin);   // crossed the finish gate
+      p.sprintMaxProg = Math.max(p.sprintMaxProg || 0, p.totalDist / fin);
+      if (p.lapsDone < 1 && p.sprintMaxProg >= 0.99 && p.totalDist >= fin - 0.05) {
+        p.totalDist = fin; p.lapsDone = 1;
         onLapComplete(race, 1);
       }
     } else {
@@ -3594,7 +3815,7 @@ function updateAI(race, dt) {
     }
     vTarget *= rubber;
     if (ai.finished) vTarget = Math.min(vTarget, 22);
-    if (tr.sprint && ai.s >= tr.L - 0.86) vTarget = 0;   // v19: rivals brake at the finish gate (never beyond the course)
+    if (tr.sprint && ai.s >= (tr.finishS || tr.L) - 0.86) vTarget = 0;   // v19: rivals brake at the finish gate (never beyond the course)
     if (!racing) { ai.speed = 0; }
 
     const decel = ai.speed > vTarget + 0.3;
@@ -3616,9 +3837,9 @@ function updateAI(race, dt) {
     }
 
     const ds = racing ? ai.speed * dt : 0;
-    ai.s = tr.sprint ? Math.min(Math.max(0, tr.L - 0.8), ai.s + ds) : mod(ai.s + ds, tr.L);
+    ai.s = tr.sprint ? Math.min(Math.max(0, (tr.finishS || tr.L) - 0.8), ai.s + ds) : mod(ai.s + ds, tr.L);
     if (racing) ai.totalDist += ds;
-    const finDist = tr.sprint ? tr.L : race.totalLaps * tr.L;
+    const finDist = tr.sprint ? (tr.finishS || tr.L) : race.totalLaps * tr.L;
     if (!ai.finished && ai.totalDist >= finDist && race.phase === 'race') {
       ai.finished = true; ai.finishTime = race.raceTime;
     }
@@ -4493,7 +4714,7 @@ function getMyDisplayName(race) { return cloud.getNick() || (race && race.multi 
 // Full finishing order for both single (player + AI rivals) and friend rooms (all connected drivers).
 function buildStandings(race, res) {
   const L = race.track.L, totalLaps = race.totalLaps;
-  const finDist = race.track.sprint ? L : totalLaps * L;   // v11 A→B sprint: finish at 100% of the course
+  const finDist = race.track.sprint ? (race.track.finishS || L) : totalLaps * L;   // v11 A→B sprint: finish at 100% of the course
   const rows = [];
   if (race.multi) {
     const room = (race.multi.room) || {};
@@ -4577,7 +4798,7 @@ function renderResultsStandings(race) {
   const standings = res.standings || [];
   const el = $('resStandings'); if (!el) return;
   const totalLaps = race.totalLaps, L = race.track.L;
-  const finD = race.track.sprint ? L : totalLaps * L;
+  const finD = race.track.sprint ? (race.track.finishS || L) : totalLaps * L;
   el.innerHTML = standings.map((s) => {
     let right;
     if (s.eliminated) right = '<em class="rs-out">OUT</em>';
@@ -5263,12 +5484,12 @@ function updateHUD(race, dt) {
   setText('hudBest', bestShown ? fmtTime(bestShown) : '-:--.---');
 
   const lapNum = tr.sprint ? 1 : clamp((p.lapsDone || 0) + 1, 1, race.totalLaps);
-  const pct = tr.sprint ? clamp(p.totalDist / tr.L, 0, 1) : clamp(mod(p.totalDist, tr.L) / tr.L, 0, 1);
+  const pct = tr.sprint ? clamp(p.totalDist / (tr.finishS || tr.L), 0, 1) : clamp(mod(p.totalDist, tr.L) / tr.L, 0, 1);
   { const lu = $('hudLapUnit'); const t = tr.sprint ? 'SPRINT' : 'LAP'; if (lu && hudCache.lu !== t) { hudCache.lu = t; lu.textContent = t; } }
   if (tr.sprint) {
     setText('hudLap', `${Math.round(pct * 100)}%`);
     if (Math.floor(race.raceTime * 4) !== Math.floor((race.raceTime - dt) * 4)) {
-      const remKm = Math.max(0, (tr.L - p.totalDist) / 1000);
+      const remKm = Math.max(0, ((tr.finishS || tr.L) - p.totalDist) / 1000);
       setText('hudSub', `${tr.name} · ${remKm.toFixed(2)} km LEFT`);
     }
   } else setText('hudLap', `${lapNum}/${race.totalLaps}`);
@@ -5336,8 +5557,8 @@ function updateRuleHUD(race, dt) {
     const left = Math.max(0, (ko.nextAt || 0) - race.raceTime);
     txt = `🔥 최후의 승자 · 다음 탈락 ${left.toFixed(1)}s · 생존 ${alive}/${race.totalCars}`;
   } else if (rule === 'sprint') {
-    const pct = Math.round(clamp(race.player.totalDist / race.track.L, 0, 1) * 100);
-    const remKm = Math.max(0, (race.track.L - race.player.totalDist) / 1000);
+    const pct = Math.round(clamp(race.player.totalDist / (race.track.finishS || race.track.L), 0, 1) * 100);
+    const remKm = Math.max(0, ((race.track.finishS || race.track.L) - race.player.totalDist) / 1000);
     txt = `A→B SPRINT · ${pct}% · ${remKm.toFixed(2)} km 남음 · ${race.player.rank}/${race.totalCars}위`;
   }
   if (el.className !== cls) el.className = cls;
@@ -6217,9 +6438,10 @@ function updateRace(dt) {
   playerCar.group.rotation.y = p.yaw;
   // v18 (#21631) — dynamic suspension: nose-dive under braking / drift entry, squat under boost & hard acceleration
   { const dv = (p.speed - (race._prevSpd == null ? p.speed : race._prevSpd)) / Math.max(0.001, dt); race._prevSpd = p.speed;
-    const diveT = clamp(-dv * 0.0026, -0.028, 0.05) * (p.boosting && dv > 0 ? 1.25 : 1);
-    race._bodyPitch = damp(race._bodyPitch || 0, diveT, 7.5, dt);
-    race._bodyRoll = damp(race._bodyRoll || 0, clamp(-(p.vLat || 0) * 0.0032 - (p.steer || 0) * 0.016, -0.055, 0.055), 8, dt); }
+    const wf = race.feel ? race.feel.weight : 1;
+    const diveT = clamp(-dv * 0.0029, -0.024, 0.042) * wf * (p.boosting && dv > 0 ? 1.25 : 1);
+    race._bodyPitch = damp(race._bodyPitch || 0, diveT, 7.0, dt);
+    race._bodyRoll = damp(race._bodyRoll || 0, clamp((-(p.vLat || 0) * 0.0034 - (p.steer || 0) * 0.017) * wf, -0.066, 0.066), 8, dt); }
   playerCar.group.rotation.x = -(p.pitch + slopeP) + clamp(p.suspY * 0.05, -0.2, 0.2) + (cine ? 0 : (race._bodyPitch || 0));
   playerCar.setSteer(p.steer);
   playerCar.updateWheels(dt, p.speed);
@@ -7332,6 +7554,22 @@ function bindUI() {
   }
   // v20 (#23265) — top-right green SHOP = parts & items shop; bottom-left CARS = the vehicle dealership
   bindClick('btnOpenShop', () => { unlockAudio(); openShop('parts'); });
+  // v21 DEALS · WHAT'S NEW bindings
+  bindClick('btnOpenDeals', () => openDealsModal());
+  bindClick('dealsClose', () => closeDealsModal());
+  bindClick('dealsOpenParts', () => { closeDealsModal(); openShop('parts'); });
+  bindClick('dealPopupX', () => closeDealPopup(false));
+  bindClick('dealPopupOpen', () => { closeDealPopup(false); openDealsModal(); });
+  bindClick('whatsNewClose', () => closeWhatsNew());
+  bindClick('whatsNewOk', () => closeWhatsNew());
+  { const dm = $('dealsModal'); if (dm) dm.addEventListener('click', (e) => { if (e.target === dm) closeDealsModal(); }); }
+  { const wn = $('whatsNewModal'); if (wn) wn.addEventListener('click', (e) => { if (e.target === wn) closeWhatsNew(); }); }
+  document.addEventListener('click', (e) => {
+    const cb = e.target.closest && e.target.closest('[data-deal-car]');
+    if (cb) { e.preventDefault(); unlockAudio(); buyDealCar(cb.dataset.dealCar); return; }
+    const pb = e.target.closest && e.target.closest('[data-deal-pack]');
+    if (pb) { e.preventDefault(); unlockAudio(); buyDealPack(pb.dataset.dealPack, pb.dataset.dealPrice); return; }
+  });
   bindClick('btnOpenCars', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat || 'street'); });
   bindClick('btnOpenGarage', () => { unlockAudio(); openGarage(); });
   bindClick('btnOpenTuning', () => { unlockAudio(); openTuning(); });
@@ -7518,7 +7756,8 @@ function bindUI() {
       }
     } else {
       const wasFirstCar = ui.firstCarMode;
-      const res = garage.buyCar(def.id);
+      const sd = shopDealPrice(def);
+      const res = sd ? garage.buyCarAtPrice(def.id, sd.price) : garage.buyCar(def.id);
       if (res.ok) {
         admin.logActivity('buy', `${res.car.name} 구매 (-${garage.formatCR(res.spent)} CR)`);
         if (audio && audio.lapBeep) audio.lapBeep();
@@ -8245,6 +8484,11 @@ function boot() {
         launchRace({ mode, mapId: mapId || (MODES[mode] && MODES[mode].map), carDef: def, laps: 3, aiCount: aiCount == null ? 2 : aiCount });
         return true;
       },
+      startSprint(mode, carId, mapId, aiCount, rule) {
+        const def = garage.getCarDef(carId); if (!def) return false;
+        launchRace({ mode, mapId: mapId || (MODES[mode] && MODES[mode].map), carDef: def, laps: 1, aiCount: aiCount == null ? 3 : aiCount, rule: rule || 'sprint' });
+        return true;
+      },
       introInfo() { return { introSec: INTRO_SEC, cdSec: CD_SEC, phase: R ? R.phase : null, introT: R ? Math.round((R.introT || 0) * 100) / 100 : null, multiCountdownSec: mp.COUNTDOWN_SEC }; },
       wheelState() {
         const c = playerCar; if (!c) return null;
@@ -8265,7 +8509,7 @@ function boot() {
       rigReport() { return RIG_REPORT; },
       worldInfo() {
         if (!R) return null;
-        const tr = R.track; const out = { halfWidth: tr.halfWidth, L: tr.L, sprint: !!tr.sprint, mapId: R.mapId, dioramas: [] };
+        const tr = R.track; const out = { halfWidth: tr.halfWidth, L: tr.L, finishS: tr.finishS || tr.L, sprint: !!tr.sprint, mapId: R.mapId, glbRoad: !!tr.glbRoad, dioramas: [] };
         try {
           const g = (R.world && R.world.group) ? R.world.group : scene; const tmp = new THREE.Box3();
           g.traverse((o) => { if (o.name === 'coastDiorama') { tmp.setFromObject(o); out.dioramas.push({ min: tmp.min.toArray().map((v) => +v.toFixed(1)), max: tmp.max.toArray().map((v) => +v.toFixed(1)) }); } });

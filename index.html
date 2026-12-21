@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=21" />
+<link rel="stylesheet" href="css/style.css?v=22" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -244,7 +244,7 @@
           <svg viewBox="0 0 48 48"><path class="sh-band" d="M24 3 L42 9 V24 C42 34.5 34.2 41.4 24 45 C13.8 41.4 6 34.5 6 24 V9 Z" /><text x="24.5" y="32.6" text-anchor="middle" class="sh-txt">SP</text></svg>
         </div>
         <button class="ht-driver driver-btn slim hp-pill" id="driverBadge" type="button" title="계정 · 클라우드 저장" aria-label="계정 · 클라우드 저장">
-          <span class="hd-av" id="driverAv" aria-hidden="true">R</span>
+          <span class="hd-av" id="driverAv" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.6 20.2 C5.4 15.9 8.4 13.8 12 13.8 C15.6 13.8 18.6 15.9 19.4 20.2"/></svg></span>
           <span class="hd-txt"><b id="driverName">GUEST · 로그인</b><span class="hd-top"><em class="hd-title" id="driverTitle">루키 드라이버</em><i class="cloud-dot" id="cloudDot" data-state="guest"></i></span></span>
         </button>
         <button class="online-badge" id="onlineBadge" type="button" title="지금 접속 중인 드라이버 · 친구 추가 & 레이싱 신청" aria-label="접속자 목록">
@@ -261,6 +261,9 @@
         </button>
         <button class="hubb slim hubb-icon" id="homeSettings" type="button" title="설정" aria-label="설정">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.2" /><circle cx="12" cy="12" r="2.4" /><path class="teeth" d="M12 5.8 V2.4 M12 21.6 v-3.4 M5.8 12 H2.4 M21.6 12 h-3.4 M7.6 7.6 L5.2 5.2 M18.8 18.8 l-2.4 -2.4 M16.4 7.6 l2.4 -2.4 M5.2 18.8 l2.4 -2.4" /></svg>
+        </button>
+        <button class="deals-cta" id="btnOpenDeals" type="button" title="주간 차량 · 일일 부품 특가" aria-label="특가">
+          <i class="dc-dot" id="dealsDot"></i><b>DEALS</b><em>특가</em><small id="dealsCd">--:--:--</small>
         </button>
       </div>
     </header>
@@ -335,17 +338,17 @@
     </header>
     <div class="ph-primary">
       <button class="ph-card ph-career" id="hubCareer" type="button">
-        <span class="pc-k">CAREER</span><span class="pc-ko">시즌</span>
+        <span class="pc-badge">D→S STAGES</span><span class="pc-k">CAREER</span><span class="pc-ko">시즌</span>
         <span class="pc-sub">D &rarr; S 클래스 스테이지 · 스타 · 보상</span>
         <span class="pc-go">ENTER &#9654;</span>
       </button>
       <button class="ph-card ph-quick" id="hubQuick" type="button">
-        <span class="pc-k">QUICK</span><span class="pc-ko">퀵 · 데일리</span>
+        <span class="pc-badge">DAILY CR</span><span class="pc-k">QUICK</span><span class="pc-ko">퀵 · 데일리</span>
         <span class="pc-sub">퀵 레이스 · 데일리 크레딧 런 · 부품 컵</span>
         <span class="pc-go">ENTER &#9654;</span>
       </button>
       <button class="ph-card ph-multi" id="hubMulti" type="button">
-        <span class="pc-k">MULTI</span><span class="pc-ko">멀티플레이</span>
+        <span class="pc-badge">LIVE 2P+</span><span class="pc-k">MULTI</span><span class="pc-ko">멀티플레이</span>
         <span class="pc-sub">친구 방 (최소 2명) · 6자리 코드 · 랜덤 맵</span>
         <span class="pc-go">ENTER &#9654;</span>
       </button>
@@ -886,16 +889,14 @@
   <div id="shop" class="overlay shop-full hidden" role="dialog" aria-label="차량 딜러십">
     <div class="dealer-top">
       <button class="shop-back" id="shopBack" type="button" aria-label="뒤로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 L8 12 L15.5 19.5" /></svg></button>
-      <div class="shop-owned" id="shopOwned">보유 <b>0</b> <i>/</i> <span>0</span></div>
+      <div class="shop-owned" id="shopOwned"><label>OWNED</label> <b>0</b> <i>/</i> <span>0</span></div>
       <div class="dealer-tabs" id="shopTabs">
         <button class="dtab on" data-stab="drift" type="button"><b>RALLY</b><small>랠리</small><em id="cnt_drift">8</em></button>
         <button class="dtab" data-stab="street" type="button"><b>STREET</b><small>스트리트</small><em id="cnt_street">8</em></button>
         <button class="dtab" data-stab="f1" type="button"><b>F1</b><small>포뮬러</small><em id="cnt_f1">8</em></button>
-        <button class="dtab" data-stab="parts" type="button">부품</button>
+        <button class="dtab" data-stab="parts" type="button"><b>PARTS</b><small>부품</small></button>
       </div>
       <div class="dealer-topr">
-        <button class="shop-jump active" id="shopJumpShop" type="button">상점</button>
-        <button class="shop-jump" id="shopJumpHome" type="button">홈</button>
         <span class="cur-chip cr dealer-chip"><i class="cc-ico">C</i><b id="shopCr">2,500</b><em>CR</em></span>
         <span class="cur-chip gem dealer-chip"><i class="cc-ico">◆</i><b id="shopGem">50</b><em>GEM</em></span>
         <button class="drawer-close dealer-close" id="shopClose" type="button" aria-label="닫기">✕</button>
@@ -1144,6 +1145,52 @@
     </div>
   </div>
 
+  <!-- ===================== v21 DEALS / 특가 MODAL ===================== -->
+  <div id="dealsModal" class="overlay deals-modal hidden" role="dialog" aria-label="특가">
+    <div class="dm-panel">
+      <header class="dm-head">
+        <div><p class="panel-kicker">/// SPRINT DEALS</p><h2 class="panel-title"><b>DEALS</b><em>특가</em></h2></div>
+        <button class="drawer-close" id="dealsClose" type="button" aria-label="닫기">✕</button>
+      </header>
+      <div class="dm-body" id="dealsBody"></div>
+      <footer class="dm-foot">
+        <span class="dm-note">주간 차량 특가는 매주 월요일 00:00 (KST) · 일일 부품 특가는 매일 자정 (KST) 갱신됩니다.</span>
+        <button class="dm-shop-btn" id="dealsOpenParts" type="button"><b>PARTS SHOP</b><em>부품 상점 ▶</em></button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ===================== v21 DAILY DEAL POPUP (once a day, never blocks PLAY) ===================== -->
+  <div id="dealPopup" class="deal-popup hidden" role="dialog" aria-label="오늘의 특가">
+    <div class="dp-panel">
+      <button class="dp-x" id="dealPopupX" type="button" aria-label="닫기">✕</button>
+      <p class="dp-kicker">TODAY'S DEALS · 매일 자정 갱신</p>
+      <h3 class="dp-title"><b>오늘의 특가</b><em>DAILY &amp; WEEKLY SPECIALS</em></h3>
+      <div class="dp-grid" id="dealPopupBody"></div>
+      <div class="dp-foot">
+        <label class="dp-today"><input type="checkbox" id="dealDontToday"> <span>오늘 그만 보기</span></label>
+        <button class="dp-open" id="dealPopupOpen" type="button">특가 전체 보기 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== v21 WHAT'S NEW POPUP ===================== -->
+  <div id="whatsNewModal" class="overlay whats-new hidden" role="dialog" aria-label="새 소식">
+    <div class="wn-panel">
+      <header class="wn-head">
+        <div><p class="panel-kicker">/// SPRINT v21 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
+        <button class="drawer-close" id="whatsNewClose" type="button" aria-label="닫기">✕</button>
+      </header>
+      <ul class="wn-list">
+        <li><b>REAL MAP ROADS</b><em>실사 스캔 도로 주행</em><span>TOUGE PASS SPRINT — 다운로드 맵 GLB의 실제 도로 메쉬 위에서 그대로 달립니다. 헤어핀 3개 · 790m 고저차 다운힐 코스 추가.</span></li>
+        <li><b>DEALS</b><em>주간 · 일일 특가</em><span>매주 월요일 갱신되는 주간 차량 할인(-15~25%)과 매일 자정 갱신되는 일일 부품 번들 특가, 카운트다운과 오늘의 특가 팝업.</span></li>
+        <li><b>REAL HANDLING</b><em>리얼 조작감</em><span>속도 감응형 조향 · 무게 이동(제동 다이브/가속 스쿼트) · 자연스러운 그립→슬립→드리프트 곡선과 카운터스티어 복귀, 클래스별 핸들링 개성.</span></li>
+        <li><b>UI POLISH</b><em>UI 개편</em><span>풀하이트 PLAY 패널 · PLAY HUB 카드 아트 · 부품 상점 4×2 그리드 · 차량 상점 상단 탭/클래스 레일 정리 · 스칼렛 레드 톤 보정.</span></li>
+      </ul>
+      <footer class="wn-foot"><button class="wn-ok" id="whatsNewOk" type="button">확인</button></footer>
+    </div>
+  </div>
+
   <!-- global toast (home / title / drawers) -->
   <div class="home-toast" id="homeToast"></div>
 
@@ -1157,6 +1204,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=21"></script>
+<script type="module" src="js/game.js?v=22"></script>
 </body>
 </html>

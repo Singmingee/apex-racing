@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=21';
-import { getLoadProgress, preloadModel } from './models.js?v=21';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=21';
-import { clamp, IS_IOS } from './util.js?v=21';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=22';
+import { getLoadProgress, preloadModel } from './models.js?v=22';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=22';
+import { clamp, IS_IOS } from './util.js?v=22';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 
@@ -548,7 +548,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_neon_gallery'; G.visible = false; scene.add(G);
     themeGroups.neon_gallery = G;
     const ngLoader = new GLTFLoader();
-    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=21', (gltf) => {
+    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=22', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -610,7 +610,7 @@ export function createShowroom(renderer) {
     themeGroups.cinematic_garage = G;
     const cgLoader = new GLTFLoader();
     const cgDraco = new DRACOLoader(); cgDraco.setDecoderPath('vendor/libs/draco/gltf/'); cgLoader.setDRACOLoader(cgDraco);
-    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=21', (gltf) => {
+    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=22', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -645,7 +645,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_vr_showroom'; G.visible = false; scene.add(G);
     themeGroups.vr_showroom = G;
     const vrLoader = new GLTFLoader();
-    vrLoader.load('assets/models/showroom_vr.glb?v=21', (gltf) => {
+    vrLoader.load('assets/models/showroom_vr.glb?v=22', (gltf) => {
       const root = gltf.scene;
       root.position.set(0, 0, VR_Z_SHIFT);
       root.traverse((o) => {
@@ -723,7 +723,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_studio_v1'; G.visible = false; scene.add(G);
     themeGroups.studio_v1 = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_studio_v1.glb?v=21', (gltf) => {
+    ld.load('assets/models/showroom_studio_v1.glb?v=22', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -761,11 +761,16 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_blue_turntable'; G.visible = false; scene.add(G);
     themeGroups.blue_turntable = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_blue_turntable.glb?v=21', (gltf) => {
+    ld.load('assets/models/showroom_blue_turntable.glb?v=22', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
         const ms = Array.isArray(o.material) ? o.material : [o.material];
+        const matNames = ms.map((m) => String((m && m.name) || ''));
+        // v21 (#23709) — strip the baked-in giant coupe shell + wheels that sat on the turntable in this CC scene;
+        // keep the room walls, slats, turntable disc/ring, glass top and studio floor.
+        const CAR_MATS = ['blinn15.002', 'blinn19.002', 'blinn18.002', 'blinn21.002', 'blinn10.002', 'blinn17', 'blinn21', 'material_1', 'lambert6.002', 'lambert3.002', 'blinn11.002', 'blinn12.002', 'lambert4.002', 'lambert2.002'];
+        if (matNames.some((n) => CAR_MATS.includes(n))) { o.visible = false; return; }
         const conv = ms.map((m) => {
           if (!m) return m;
           const nm = String(m.name || '');
@@ -814,6 +819,7 @@ export function createShowroom(renderer) {
     scene.fog = new THREE.Fog(L.fog[0], L.fog[1], L.fog[2]);
     try { renderer.toneMappingExposure = L.exposure; } catch (e) {}
     if (mirrorClone) mirrorClone.visible = (n === 'neon_gallery' || n === 'vr_showroom' || n === 'neon_bunker' || n === 'warm_garage') && gfxQ === 'high' && !!(car && car.group.visible);
+    try { placeCarOnFloor(); } catch (e) {}
     return themeName;
   }
 
@@ -825,7 +831,21 @@ export function createShowroom(renderer) {
   const carRefs = new WeakMap();
 
   // ---------------- car instance + mirror reflection + LOADING TRANSITION ----------------
-  const CAR_Y = 0.03;   // v20: wheels rest directly on the flat studio floor (small pad keeps tyres clear of 16-bit depth floors & rotated wheel bounds)
+  // v21 — per-theme car ground height: each showroom room has its own floor elevation
+  // (cinematic garage scan floor sits at y ≈ -0.062; studio_v1 floor pad stays at +0.03)
+  const CAR_Y = 0.03;
+  const CAR_GROUND = { cinematic_garage: -0.062, studio_v1: 0.03 };
+  const carGroundY = () => (CAR_GROUND[themeName] != null ? CAR_GROUND[themeName] : CAR_Y);
+  const placeCarOnFloor = () => {
+    const gy = carGroundY();
+    if (carShadow) carShadow.position.y = gy + 0.012;
+    if (mirrorWrap) mirrorWrap.position.y = gy * 2;
+    if (car && car.group) {
+      car.group.position.y = gy;
+      if (car.group.userData.basePos) car.group.userData.basePos.y = gy;
+    }
+    if (mirrorClone) mirrorClone.position.y = gy;
+  };
   let car = null, carId = null, carAppearance = null, carZoom = 1;
   let mirrorWrap = null, mirrorClone = null, mirrorMats = [];
   let swap = null, pulse = 0, leaving = null;   // v13: leaving = quick rollout of the outgoing car (wheels roll as it exits)
@@ -895,6 +915,7 @@ export function createShowroom(renderer) {
       o.renderOrder = 1;
     });
     mirrorClone = clone;
+    mirrorWrap.position.y = carGroundY() * 2;
     scene.add(mirrorWrap);
   }
   function syncMirror() {
@@ -909,6 +930,7 @@ export function createShowroom(renderer) {
       const sz = car.size || [2.1, 1.2, 4.6];
       carShadow.scale.set(sz[0] * 1.42, sz[2] * 1.18, 1);   // v20: tight deep contact shadow hugging the tyres (was a 13 m streak)
     }
+    if (carShadow) { const gy = carGroundY(); carShadow.position.y = gy + 0.012; if (mirrorWrap) mirrorWrap.position.y = gy * 2; }
   }
 
   function fadeCar(c, k) {
@@ -984,14 +1006,14 @@ export function createShowroom(renderer) {
     });
     if (appearance.modelKey) built.tris = (MODEL_TRIS[appearance.modelKey] || 0);
     built.wheelStyleAllowed = !!(appearance.caps && appearance.caps.wheelStyle);
-    built.group.position.set(0, CAR_Y, 0);
+    built.group.position.set(0, carGroundY(), 0);
     if (built.shadow) built.shadow.visible = false;
     if (built.headPool) built.headPool.visible = false;
     built.group.userData.basePos = built.group.position.clone();
     built.group.userData.baseScale = built.group.scale.clone();
     carRefs.set(built.group, built);
     if (enter) {
-      built.group.position.set(dir * 0.5, CAR_Y, -dir * 6.8);
+      built.group.position.set(dir * 0.5, carGroundY(), -dir * 6.8);
       built.group.scale.copy(built.group.userData.baseScale).multiplyScalar(0.95);
     }
     carSlot.add(built.group);
@@ -1369,7 +1391,7 @@ export function createShowroom(renderer) {
       }
       if (k >= 1) {
         const bp = car.group.userData.basePos;
-        car.group.position.set(bp ? bp.x : 0, CAR_Y, bp ? bp.z : 0);
+        car.group.position.set(bp ? bp.x : 0, carGroundY(), bp ? bp.z : 0);
         if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale);
         swap = null;
       }
