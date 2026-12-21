@@ -118,21 +118,10 @@ export const MODEL_DB = {
     paint: ['Ford_MustangGT_2024Coloured_Material', 'Ford_MustangGT_2024PaintA_Material'], accent: ['stripe_paint', 'mirror_cap', 'roof_paint', 'door_handle'], rim: ['Ford_MustangGT_2024_Wheel1A_3D_3DWheel1A_Material'], head: ['Ford_MustangGT_2024LightA_Material', 'headlight_lens'], tail: ['taillight_lens', 'RED_GLASS'],
     credit: { title: '2024 Ford Mustang GT (S650)', author: 'Ddiaz Design (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY-NC-SA 4.0' },
   },
-  av_911: {
-    file: 'av_911.glb', len: 4.32, tris: 152613, yaw: 0, eng: 'flat6',
-    paint: ['paint'], accent: ['Material.001'], rim: ['silver'], head: ['lights'], tail: ['lights'],
-    matFix: { 'coat': { opacity: 0.16, roughness: 0.08 } },
-    credit: { title: 'Porsche 911 classic coupe', author: 'Vidheendu / AutoVerse', source: 'github.com/Vidheendu/AutoVerse', license: 'CC BY 4.0' },
-  },
   tr_amg_gt3: {
     file: 'tr_amg_gt3.glb', len: 4.85, tris: 155696, yaw: 0, eng: 'v8cross',
     paint: ['MI_Mercedes_AMG_GT3_Evo_Livery'], accent: ['MI_Carbon_Fiber_Tile_Tow_Normalmap_Exterior_Details'], rim: ['MI_Mercedes_AMG_GT3_Evo_Rim_Inst'], head: ['MI_Mercedes_AMG_GT3_Evo_Lights'], tail: ['MI_Mercedes_AMG_GT3_Evo_Lights'],
     credit: { title: 'Mercedes-AMG GT3 Evo', author: 'Ddiaz Design (via TRAMAC)', source: 'sketchfab.com (via Unknown-fig/TRAMAC)', license: 'CC BY-NC-SA 4.0' },
-  },
-  ferrari_sf90: {
-    file: 'ferrari_sf90.glb', len: 4.71, tris: 176653, yaw: 0, eng: 'v8cross',
-    paint: ['Material.013'], accent: ['Material.007', 'Material.019'], rim: ['Material.011', 'Stainless Steel.002'], head: ['Material.040', 'Material.015'], tail: ['Material.012'],
-    credit: { title: 'Ferrari SF90 Spider', author: 'mos9527 / Foundation-Resources', source: 'github.com/mos9527/Foundation-Resources', license: 'CC0 1.0' },
   },
   // ---------------- v14 additions — lightweight classic D/C starter ladder (game-rhyflitzer, CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
   // ---------------- v15 RALLY additions — clean CC0 original rally-spec racers (zuujis-cc0, CC0 1.0) ----------------

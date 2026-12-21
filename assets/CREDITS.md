@@ -157,3 +157,20 @@ All 16 were re-baked for in-game use: nose +Z, ground y=0, wheel rig nodes (`whe
 
 ### PWA icons (v15)
 - `assets/icons/icon-512.png`, `icon-192.png`, `icon-180.png`, `apple-touch-icon.png`, `favicon-64.png` — dark hypercar LED-headlight artwork supplied by the project owner for VELOCITY ZERO (original project asset).
+
+## v18 · changes & new assets
+
+### New environment sets (baked → Draco `.glb`, 0.7–0.9 MB each, 512–640 px JPEG textures)
+| File | Built from | Notes |
+|---|---|---|
+| `assets/models/env/bd_touge_mountain.glb` | `v17-assets/mountain_road_touge.glb` | mountain diorama → far backdrop for NIGHT TOUGE |
+| `assets/models/env/bd_city_tokyo.glb` | `v17-assets/tokyo_night_01.glb` | night street block → TOUGE / SKYLINE EXPRESS backdrop |
+| `assets/models/env/bd_city_seoul.glb` | `v17-assets/seoul.glb` | city skyline → F1 APEX GP / MONACO / SKYLINE EXPRESS backdrop |
+| `assets/models/env/bd_overpass.glb` | `v17-assets/overpass_fast_road.glb` | elevated road clover → F1 / CITY backdrop |
+All four are real-world CC diorama assets supplied by the project owner (`v17-assets/`), decimated with vertex clustering and Draco-compressed for iPad Safari memory limits.
+
+### Re-baked in v18 (geometry preserved, Draco)
+- `pagani_huayra.glb` (stray cube removed → correct wheel scale), `f1_redbull_rb19.glb`, `f1_mcl60.glb` (front wheels rigged), `showroom_cinematic_garage.glb` (foreground steel pillar removed).
+
+### Retired in v18
+- `av_911.glb` (PORSCHE 911 CARRERA — melted bumper/UV) and `ferrari_sf90.glb` (duplicate Class S FERRARI SF90 SPIDER — replaced by the cleaner `ferrari_sf90_stradale.glb`, saves auto-migrate).

@@ -1,7 +1,7 @@
 // VELOCITY ZERO — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
-import { clamp } from './util.js?v=18';
-import { MODEL_DB } from './modeldb.js?v=18';
+import { clamp } from './util.js?v=19';
+import { MODEL_DB } from './modeldb.js?v=19';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 5;
@@ -323,11 +323,8 @@ export const CARS = [
     tagline: '카본 블랙 · 랠리 레이드 럭셔리 SAV', stats: { topSpeed: 75, accel: 74, grip: 79, boost: 76 }, accent: 0x14161b, decal: null,
     defaults: { body: 'black', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
-  {
-    id: 'av_911', cat: 'street', cls: 'B', modelKey: 'av_911', name: 'PORSCHE 911 CARRERA', brand: 'PORSCHE', model: '911 CARRERA', price: 280000, tier: 2, bodyKit: 'stock',
-    tagline: '로얄 블루 · 플랫-식스 스포츠 쿠페', stats: { topSpeed: 80, accel: 79, grip: 85, boost: 80 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'blue', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
+  // v18 — av_911 (PORSCHE 911 CARRERA) retired: source mesh has melted front bumper/UV crush (IMG_1015).
+  // The crisp PORSCHE 911 GT3 RS covers the 911 family. Saved owners are migrated in sanitizeSave().
   {
     id: 'dg_mustang', cat: 'street', cls: 'B', modelKey: 'dg_mustang', name: 'FORD MUSTANG GT 2024', brand: 'FORD', model: 'MUSTANG GT S650', price: 320000, tier: 2, bodyKit: 'stock',
     tagline: '레이스 레드 · 5.0L V8 S650 머슬카', stats: { topSpeed: 82, accel: 81, grip: 80, boost: 82 }, accent: 0x111318, decal: null,
@@ -338,11 +335,8 @@ export const CARS = [
     tagline: '실버 리버리 · V8 GT3 레이스 머신', stats: { topSpeed: 95, accel: 94, grip: 100, boost: 95 }, accent: 0x111318, decal: null,
     defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
-  {
-    id: 'fr_sf90', cat: 'street', cls: 'S', modelKey: 'ferrari_sf90', name: 'FERRARI SF90 SPIDER', brand: 'FERRARI', model: 'SF90 SPIDER', price: 1800000, tier: 3, bodyKit: 'stock',
-    tagline: '로쏘 코르사 · V8 하이브리드 1000마력 하이퍼카', stats: { topSpeed: 102, accel: 104, grip: 101, boost: 103 }, accent: 0x16181f, decal: null,
-    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
+  // v18 — fr_sf90 (FERRARI SF90 SPIDER) retired as the duplicate Class S Ferrari: wrinkled bumper & crushed wheels
+  // (IMG_1015 audit) vs the crisp v17 FERRARI SF90 STRADALE. Saved owners are migrated to ferrari_sf90_stradale.
   // ---------------- v14 additions — rich D/C starter ladder (game-rhyflitzer, CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
   // ---------------- v15 RALLY additions — clean CC0 original rally-spec racers (zuujis-cc0 / free-game-assets-cars, CC0 1.0) ----------------
   // ---------------- v16 additions — 16 real CC BY 4.0 cars (hyper / GT3 / JDM / Korean legends / RALLY) ----------------
@@ -619,7 +613,11 @@ function sanitize(raw) {
     }
   }
   // v11: tr_gt / v15: rh_duck (broken 2CV geometry) retired — any saved/equipped reference is dropped
-  for (const dead of ['tr_v8_69', 'rm_f1', 'tr_f1_2025', 'tr_f1_2026', 'tr_gt', 'rh_duck', 'tr_911gt3', 'zz_quickstep', 'zz_windshift', 'zz_bluehour', 'zz_skipjack', 'cc_wedge', 'cc_rally', 'cc_hypercar', 'cc_endurance', 'tr_296gt3', 'rh_bulldog', 'rh_coupe', 'rh_pony', 'rh_beetle', 'rh_dmc', 'rh_estate', 'rh_mini', 'rh_xke', 'rh_tourer', 'rh_boxer', 'rh_chiron', 'rh_p1']) if (out.owned && out.owned[dead]) delete out.owned[dead];
+  for (const dead of ['tr_v8_69', 'rm_f1', 'tr_f1_2025', 'tr_f1_2026', 'tr_gt', 'rh_duck', 'tr_911gt3', 'zz_quickstep', 'zz_windshift', 'zz_bluehour', 'zz_skipjack', 'cc_wedge', 'cc_rally', 'cc_hypercar', 'cc_endurance', 'tr_296gt3', 'rh_bulldog', 'rh_coupe', 'rh_pony', 'rh_beetle', 'rh_dmc', 'rh_estate', 'rh_mini', 'rh_xke', 'rh_tourer', 'rh_boxer', 'rh_chiron', 'rh_p1', 'av_911']) if (out.owned && out.owned[dead]) delete out.owned[dead];
+  // v18 — retired duplicate SF90 Spider → surviving crisp SF90 Stradale (keeps tune / look / unlocked cosmetics)
+  if (out.owned && out.owned.fr_sf90) { if (!out.owned.ferrari_sf90_stradale) out.owned.ferrari_sf90_stradale = out.owned.fr_sf90; delete out.owned.fr_sf90; }
+  if (raw.equipped && raw.equipped.street === 'fr_sf90') raw.equipped.street = 'ferrari_sf90_stradale';
+  if (raw.showcase === 'fr_sf90') raw.showcase = 'ferrari_sf90_stradale';
   if (raw.owned && typeof raw.owned === 'object') {
     for (const def of CARS) {
       const src = raw.owned[def.id];

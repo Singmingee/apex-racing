@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { mulberry32, mod, clamp } from './util.js?v=18';
+import { mulberry32, mod, clamp } from './util.js?v=19';
 
 const PROP_META = {
   traffic_cone: { file: 'traffic_cone', r: 0.5, h: 0.7, mass: 1, color: 0xff6a1a, edge: 0.15 },

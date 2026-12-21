@@ -1,9 +1,9 @@
 // APEX RACING — v8 admin console + live config (car names / ticker) + activity log
 // Only the account whose login id is "singmingee" gets isAdmin() === true.
 // Uses ONLY the /racing/ namespace of the shared Firebase RTDB.
-import * as garage from './garage.js?v=18';
-import * as cloud from './cloud.js?v=18';
-import * as coupons from './coupons.js?v=18';
+import * as garage from './garage.js?v=19';
+import * as cloud from './cloud.js?v=19';
+import * as coupons from './coupons.js?v=19';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;
@@ -51,8 +51,16 @@ export function onConfigChange(fn) { cfgListeners.push(fn); return () => { cfgLi
 export function getConfig() { return cfg; }
 function applyConfig(data) {
   const d = data && typeof data === 'object' ? data : {};
+  // v18 — garageTheme now carries { theme, at }. A legacy string value (e.g. 'neon_gallery') written before v18 is IGNORED
+  // so every player automatically lands on the new CINEMATIC GARAGE instead of being locked to the old showroom.
+  let gTheme = null, gAt = 0;
+  const rawT = d.garageTheme;
+  if (typeof rawT === 'string') { gTheme = rawT; gAt = 0; }
+  else if (rawT && typeof rawT === 'object') { gTheme = rawT.theme || rawT.value || null; gAt = Number(rawT.at) || 0; }
+  const V18_THEME_EPOCH = Date.UTC(2026, 11, 21, 0, 0, 0);
+  if (gTheme && gTheme !== 'cinematic_garage' && !(gAt >= V18_THEME_EPOCH)) gTheme = null;
   cfg = { carNames: d.carNames && typeof d.carNames === 'object' ? d.carNames : null, ticker: d.ticker && typeof d.ticker === 'object' ? d.ticker : (typeof d.ticker === 'string' ? { text: d.ticker } : null),
-    garageTheme: typeof d.garageTheme === 'string' ? d.garageTheme : (d.garageTheme && d.garageTheme.theme) || null };
+    garageTheme: gTheme, garageThemeAt: gAt };
   if (cfg.carNames) garage.applyCarNames(cfg.carNames);
   for (const fn of cfgListeners) { try { fn(cfg); } catch (e) {} }
 }
@@ -94,9 +102,11 @@ export async function saveTicker(text) {
 }
 // ADMIN-ONLY: global default garage/showroom theme for ALL players (/racing/config/garageTheme)
 export async function saveGarageTheme(theme) {
-  const t = ['vr_showroom', 'white_gallery', 'warm_garage', 'neon_bunker'].includes(theme) ? theme : 'vr_showroom';
-  await put('/config/garageTheme', JSON.stringify(t));
-  applyConfig({ ...cfg, garageTheme: t });
+  // v18 — cinematic_garage is the new default; choosing a theme now counts as an explicit post-v18 choice
+  const t = ['cinematic_garage', 'vr_showroom', 'white_gallery', 'warm_garage', 'neon_bunker'].includes(theme) ? theme : 'cinematic_garage';
+  try { localStorage.setItem('apex.themeMigratedV18', '1'); } catch (e) {}
+  await put('/config/garageTheme', JSON.stringify({ theme: t, at: Date.now() }));
+  applyConfig({ ...cfg, garageTheme: { theme: t, at: Date.now() } });
   logActivity('theme', `showroom theme → ${t}`);
   return t;
 }
@@ -538,8 +548,8 @@ async function renderConfigTab(body) {
   const bugs = await req('/bugReports');
   const bugList = Object.entries(bugs || {}).map(([k, v]) => ({ k, ...(v || {}) })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 40);
   const bugHtml = bugList.map((b) => `<div class="adm-bug"><div><b>${esc(b.nick || b.uid || '?')}</b> <em>@${esc(b.uid || '')}</em><span>${fmtDate(b.at)}</span></div><p>${esc(b.text || '')}</p></div>`).join('');
-  const curTheme = cfg.garageTheme || 'vr_showroom';
-  const themeBtns = [['vr_showroom', '⭐ VR 쇼룸 (기본 · 실사 GLB)'], ['white_gallery', '🏛 슬레이트 갤러리'], ['warm_garage', '🪵 웜 콘크리트 · 월넛'], ['neon_bunker', '🌃 웻 네온 벙커']].map(([id, label]) => `<button class="adm-btn ${curTheme === id ? 'ok' : ''}" type="button" data-act="themeSet" data-theme="${id}">${label}${curTheme === id ? ' ✓' : ''}</button>`).join('');
+  const curTheme = cfg.garageTheme || 'cinematic_garage';
+  const themeBtns = [['cinematic_garage', '🎬 시네마틱 가라지 (새 기본)'], ['vr_showroom', '⭐ VR 쇼룸 (실사 GLB)'], ['white_gallery', '🏛 슬레이트 갤러리'], ['warm_garage', '🪵 웜 콘크리트 · 월넛'], ['neon_bunker', '🌃 웻 네온 벙커']].map(([id, label]) => `<button class="adm-btn ${curTheme === id ? 'ok' : ''}" type="button" data-act="themeSet" data-theme="${id}">${label}${curTheme === id ? ' ✓' : ''}</button>`).join('');
   body.innerHTML = `<div class="adm-sec-head"><b>전체 차고 · 쇼룸 테마</b><span>/racing/config/garageTheme — 전 유저 실시간 반영</span></div>
     <p class="acct-note" style="text-align:left;margin:0 0 8px">선택한 테마가 모든 플레이어의 홈 쇼룸 · 상점 · 차고 · 튜닝 배경에 자동 적용됩니다.</p>
     <div class="adm-row" style="flex-wrap:wrap;gap:6px">${themeBtns}</div>

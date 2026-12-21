@@ -1,8 +1,8 @@
 // VELOCITY ZERO v15 — full-screen Season / Stage Select with D→S class requirements + class-only events
 // v15: 3 categories × 20 stages (60 stages, D→S ladder + A→B sprints) + 5 CLASS-ONLY events.
-import * as garage from './garage.js?v=18';
-import * as admin from './admin.js?v=18';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=18';
+import * as garage from './garage.js?v=19';
+import * as admin from './admin.js?v=19';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=19';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {

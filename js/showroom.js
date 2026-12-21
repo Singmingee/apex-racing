@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=18';
-import { getLoadProgress, preloadModel } from './models.js?v=18';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=18';
-import { clamp, IS_IOS } from './util.js?v=18';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=19';
+import { getLoadProgress, preloadModel } from './models.js?v=19';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=19';
+import { clamp, IS_IOS } from './util.js?v=19';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 
@@ -548,7 +548,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_neon_gallery'; G.visible = false; scene.add(G);
     themeGroups.neon_gallery = G;
     const ngLoader = new GLTFLoader();
-    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=18', (gltf) => {
+    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=19', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -610,7 +610,7 @@ export function createShowroom(renderer) {
     themeGroups.cinematic_garage = G;
     const cgLoader = new GLTFLoader();
     const cgDraco = new DRACOLoader(); cgDraco.setDecoderPath('vendor/libs/draco/gltf/'); cgLoader.setDRACOLoader(cgDraco);
-    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=18', (gltf) => {
+    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=19', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -645,7 +645,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_vr_showroom'; G.visible = false; scene.add(G);
     themeGroups.vr_showroom = G;
     const vrLoader = new GLTFLoader();
-    vrLoader.load('assets/models/showroom_vr.glb?v=18', (gltf) => {
+    vrLoader.load('assets/models/showroom_vr.glb?v=19', (gltf) => {
       const root = gltf.scene;
       root.position.set(0, 0, VR_Z_SHIFT);
       root.traverse((o) => {
@@ -1156,6 +1156,13 @@ export function createShowroom(renderer) {
     dragging = false; manual = false; manualVel = 0; returnBlend = 0;
     if (next === 'reveal') revealT = 0;
     if (next !== 'home') { const d = dipOverlay(); if (d) d.style.opacity = '0'; }
+    // v18 — entering SHOP/GARAGE (inspect): snap straight to the steady 3/4 inspect pose (no slow glide that could
+    // pass through walls / inside the garage racks on low-FPS devices)
+    if (next === 'inspect') {
+      const tg = inspectTarget();
+      theta = tg.theta; camH = tg.h; camR = tg.r; lookY = tg.lookY; lookZ = tg.lookZ; camFov = tg.fov;
+      applyCamera();
+    }
   }
 
   function update(dt) {

@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=18';
-import { IS_IOS } from './util.js?v=18';
+import { MODEL_DB } from './modeldb.js?v=19';
+import { IS_IOS } from './util.js?v=19';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -24,12 +24,12 @@ export function prefetchModelBytes(modelKey) {
   const def = MODEL_DB[modelKey];
   if (!def || cache.has(modelKey) || byteCache.has(modelKey)) return;
   try {
-    const url = 'assets/models/' + def.file + '?v=18';
+    const url = 'assets/models/' + def.file + '?v=19';
     fetch(url, { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b || cache.has(modelKey)) return;
       byteCache.set(modelKey, b);
       while (byteCache.size > BYTE_CACHE_MAX) { const k = byteCache.keys().next().value; if (k === modelKey) break; byteCache.delete(k); }
-      try { if (typeof caches !== 'undefined' && caches.open) caches.open('apex-models-v18').then((c) => c.put(new Request(url), new Response(b.slice(0), { headers: { 'Content-Type': 'model/gltf-binary' } }))).catch(() => {}); } catch (e) {}
+      try { if (typeof caches !== 'undefined' && caches.open) caches.open('apex-models-v19').then((c) => c.put(new Request(url), new Response(b.slice(0), { headers: { 'Content-Type': 'model/gltf-binary' } }))).catch(() => {}); } catch (e) {}
     }).catch(() => {});
   } catch (e) {}
 }
@@ -92,7 +92,7 @@ function loadGLTF(modelKey) {
       if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
       progressMap.set(modelKey, cur);
     };
-    const src = 'assets/models/' + def.file + '?v=18';
+    const src = 'assets/models/' + def.file + '?v=19';
     const onLoad = (gltf) => { stats.loaded++; progressMap.set(modelKey, { frac: 1, done: true, failed: false }); resolve(gltf); };
     const onErr = (err) => {
       stats.failed++; cache.delete(modelKey);
@@ -309,6 +309,10 @@ const _v3a = new THREE.Vector3();
 const _v3b = new THREE.Vector3();
 const _v3c = new THREE.Vector3();
 
+// v18 — strict wheel-token matcher: matches whole words only ('wheel', 'tire', 'tyre', 'rim' + plurals),
+// so body trim ('trim'/'trim_metal'), 'SteeringWheel' etc. are never mistaken for wheel parts.
+const RX_WHEEL_TOK = /(^|[^A-Za-z])(wheel|wheels|tyre|tyres|tire|tires|rim|rims)([^A-Za-z]|$)/i;
+
 // v11 — some real-world GLBs (Sketchfab bakes) merge all four wheels of a part into ONE mesh per material
 // (e.g. "wheel-tire", "Meshesm8rim1Mtl"). Split such merged wheel meshes into 4 quadrant wheel meshes
 // (front/rear × left/right) so setupWheels can rig each corner with zero position drift.
@@ -326,7 +330,8 @@ function splitMergedWheels(inst, group, boxLocal) {
     if (Array.isArray(o.material)) return;       // multi-material bakes keep the normal path
     const nm = String(o.name || '');
     const mn = String((o.material && o.material.name) || '');
-    const hit = /wheel|tyre|tire|rim/i.test(nm) || /(tire|tyre|rim|wheel)/i.test(mn);
+    // v18 — word-boundary wheel tokens only: 'trim' / 'trim_metal' / 'SteeringWheel' must NEVER match 'rim' / 'wheel'
+    const hit = RX_WHEEL_TOK.test(nm) || RX_WHEEL_TOK.test(mn);
     if (hit) {
       const bb = new THREE.Box3().setFromObject(o); const ss = bb.isEmpty() ? null : bb.getSize(new THREE.Vector3());
       dbg.push({ nm, mn, empty: bb.isEmpty(), s: ss ? ss.toArray().map((v) => Math.round(v * 10) / 10) : null, size: size.toArray().map((v) => Math.round(v * 10) / 10) });
@@ -369,6 +374,33 @@ function splitMergedWheels(inst, group, boxLocal) {
     }
     const names = Object.keys(buckets).filter((q) => buckets[q].length > 4);
     if (names.length !== 4) continue;              // not a clean 4-wheel bake — leave untouched
+    // v18 — per-quadrant shape guard: a real wheel quarter is round in YZ (h≈d) and thin in X.
+    // Rejects body parts that merely share a 'Tires' material (e.g. 458 grills [0.5 x 0.08 x 0.53]).
+    {
+      let wheelLike = true; const qb = {}; const vv = new THREE.Vector3();
+      for (const q of names) {
+        let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9, mnz = 1e9, mxz = -1e9;
+        for (const t of buckets[q]) for (const k of [0, 1, 2]) {
+          const ii = gi ? gi[t * 3 + k] : t * 3 + k;
+          vv.fromBufferAttribute(pos, ii).applyMatrix4(matG);
+          if (vv.x < mnx) mnx = vv.x; if (vv.x > mxx) mxx = vv.x;
+          if (vv.y < mny) mny = vv.y; if (vv.y > mxy) mxy = vv.y;
+          if (vv.z < mnz) mnz = vv.z; if (vv.z > mxz) mxz = vv.z;
+        }
+        const bw = mxx - mnx, bh = mxy - mny, bd = mxz - mnz;
+        qb[q] = { cx: (mnx + mxx) / 2, cz: (mnz + mxz) / 2, w: bw, h: bh, d: bd };
+        const big = Math.max(bh, bd);
+        if (big < size.y * 0.36) { wheelLike = false; break; }             // too small to be a wheel
+        if (Math.abs(bh - bd) / big > 0.28) { wheelLike = false; break; }  // not round in the YZ wheel plane
+        if (bw > big * 0.62) { wheelLike = false; break; }                  // too thick to be a single wheel
+      }
+      if (wheelLike) {
+        // left/right centres must be roughly symmetric (a real 4-wheel set), otherwise it is a body part
+        if (Math.abs(qb.FL.cx + qb.FR.cx) > Math.abs(qb.FL.cx) * 0.35 + 0.05 || Math.abs(qb.RL.cx + qb.RR.cx) > Math.abs(qb.RL.cx) * 0.35 + 0.05) wheelLike = false;
+        if (Math.abs(qb.FL.cz - qb.FR.cz) > 0.25 || Math.abs(qb.RL.cz - qb.RR.cz) > 0.25) wheelLike = false;
+      }
+      if (!wheelLike) continue;
+    }
     for (const q of names) {
       const tris = buckets[q];
       const remap = new Map(); const order = [];
@@ -428,11 +460,11 @@ function setupWheels(root, group, boxLocal) {
     root.traverse((o) => {
       if (!o.isMesh && o.children.length === 0) return;
       const nm = String(o.name || '');
-      let roleHit = /wheel|tyre|tire|rim/i.test(nm);
+      let roleHit = RX_WHEEL_TOK.test(nm);
       if (/steer|wake blade|exhaust/i.test(nm)) roleHit = false;      // steering wheel / aero blades / exhaust rim trim
       if (!roleHit && o.isMesh) {
         const ms = Array.isArray(o.material) ? o.material : [o.material];
-        roleHit = ms.some((m) => m && /tire|tyre|rubber|rim|wheel/i.test(m.name || ''));
+        roleHit = ms.some((m) => m && RX_WHEEL_TOK.test(m.name || ''));
       }
       if (!roleHit && requireRound && o.isMesh) {
         // unnamed F1/kit models: wheels are round in the YZ plane and sit outboard at the corners

@@ -4,7 +4,7 @@
 //   /racing/rooms/{CODE}/live/{pid}     { x, z, yaw, speed, steer, boost, drift, s, d, lap, finished, t }
 //   /racing/rooms/{CODE}/results/{pid}  { pid, name, place, finishTime, carId, carName, at }
 // No geolocation / distance limits: join with a 6-char code or from the open room list, from anywhere.
-import * as garage from './garage.js?v=18';
+import * as garage from './garage.js?v=19';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -33,7 +33,8 @@ async function syncClock() {
     }
   } catch (e) {}
 }
-export function countdownMs() { return START_LEAD_MS + MULTI_INTRO_SEC * 1000 + COUNTDOWN_SEC * 1000; }
+export const SELECT_WINDOW_MS = 11000;            // v18: all players pick their owned car (auto-ready) during the host's start lead
+export function countdownMs() { return START_LEAD_MS + SELECT_WINDOW_MS + MULTI_INTRO_SEC * 1000 + COUNTDOWN_SEC * 1000; }
 
 let pid = null;
 let roomCode = null;

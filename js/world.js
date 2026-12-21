@@ -1,9 +1,10 @@
 // Procedural scenery / lighting / sky for each racing mode and v9 map theme.
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
+import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=18';
-import { getCarEnvMap } from './car.js?v=18';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=19';
+import { getCarEnvMap } from './car.js?v=19';
 
 const DS = 2.0;
 
@@ -28,8 +29,8 @@ const ROAD_STYLE = {
   harbor: { base: '#1f2833', edge: '#dff6ff', center: '#27d7ff', centerLen: 0.38, wet: 0.12 },
   canyon: { base: '#3a2f2a', edge: '#ffe2b0', center: '#ffb937', centerLen: 0.34, wet: 0 },
   rain:   { base: '#1c212b', edge: '#e9f1fb', center: '#e9edf2', centerLen: 0.36, wet: 0.3 },
-  apexgp: { base: '#31343b', edge: '#f1f4f8', center: null, centerLen: 0, wet: 0 },
-  monaco: { base: '#2e3138', edge: '#f1f4f8', center: null, centerLen: 0, wet: 0.08 },
+  apexgp: { base: '#2b2e35', edge: '#f4f7fa', center: null, centerLen: 0, wet: 0 },
+  monaco: { base: '#282b32', edge: '#f4f7fa', center: null, centerLen: 0, wet: 0.16 },
   drift:  { base: '#23262e', edge: '#e9e2cf', center: '#ffb937', centerLen: 0.42, wet: 0 },
   street: { base: '#2a2d34', edge: '#f1f4f8', center: '#e9edf2', centerLen: 0.36, wet: 0.1 },
   f1:     { base: '#31343b', edge: '#f1f4f8', center: null, centerLen: 0, wet: 0 },
@@ -164,11 +165,40 @@ function sponsorWallTexture() {
 }
 function curbTexture() {
   return canvasTex(16, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#e22a2f'; ctx.fillRect(0, 0, w, h / 2);
-    ctx.fillStyle = '#f6f6f4'; ctx.fillRect(0, h / 2, w, h / 2);
+    ctx.fillStyle = '#e0141c'; ctx.fillRect(0, 0, w, h / 2);
+    ctx.fillStyle = '#fbfbf7'; ctx.fillRect(0, h / 2, w, h / 2);
+    // crisp darker grout line between the red & white blocks so the curb reads as 3D even at speed
+    ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fillRect(0, h / 2 - 1, w, 2); ctx.fillRect(0, 0, w, 2); ctx.fillRect(0, h - 2, w, 2);
   }, { wrapT: THREE.RepeatWrapping });
 }
 
+function grassTexture() {
+  return canvasTex(512, 512, (ctx, w, h) => {
+    const r = mulberry32(7711);
+    ctx.fillStyle = '#3c7a36'; ctx.fillRect(0, 0, w, h);
+    // mowed lawn stripes (left-to-right bands)
+    for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.07)'; ctx.fillRect(0, i * h / 8, w, h / 8); }
+    // fine grass speckle
+    for (let i = 0; i < 5200; i++) {
+      const g = 70 + Math.floor(r() * 90);
+      ctx.fillStyle = `rgba(${Math.floor(g * 0.55)},${g + 30},${Math.floor(g * 0.45)},${(0.1 + r() * 0.25).toFixed(3)})`;
+      ctx.fillRect(r() * w, r() * h, 1.6 + r() * 2.4, 1.4 + r() * 2.0);
+    }
+    // worn dry patches
+    for (let i = 0; i < 24; i++) { ctx.fillStyle = `rgba(140,150,86,${(0.05 + r() * 0.08).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 12 + r() * 34, 8 + r() * 20, r() * 3, 0, 7); ctx.fill(); }
+  }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso: 4 });
+}
+function fenceTexture() {
+  return canvasTex(128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    // chain-link diamond mesh
+    ctx.strokeStyle = 'rgba(210,222,236,0.85)'; ctx.lineWidth = 1.6;
+    for (let i = -h; i < w + h; i += 16) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + h, h); ctx.stroke(); }
+    for (let i = -h; i < w + h; i += 16) { ctx.beginPath(); ctx.moveTo(i + h, 0); ctx.lineTo(i, h); ctx.stroke(); }
+    // top rail
+    ctx.fillStyle = 'rgba(235,242,250,0.95)'; ctx.fillRect(0, 0, w, 5);
+  }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, aniso: 4 });
+}
 function barrierNeonTexture() {
   return canvasTex(128, 64, (ctx, w, h) => {
     ctx.fillStyle = '#201c2c'; ctx.fillRect(0, 0, w, h);
@@ -448,6 +478,20 @@ function verticalRibbon(track, lat, y0, y1, material, uvLen, pred) {
 // v11 — Nürburgring Nordschleife world: the real 20.7 km circuit mesh (meshopt GLB) + Nürburgring dusk light
 // ---------------------------------------------------------------------------
 const nordGlbCache = { gltf: null, loading: null };
+const bdGlbCache = new Map();
+let bdDracoLoader = null;
+function loadBackdropGlb(url) {
+  if (bdGlbCache.has(url)) return bdGlbCache.get(url);
+  const p = new Promise((resolve, reject) => {
+    const loader = new GLTFLoader();
+    if (!bdDracoLoader) { bdDracoLoader = new DRACOLoader(); bdDracoLoader.setDecoderPath('vendor/libs/draco/gltf/'); }
+    loader.setDRACOLoader(bdDracoLoader);
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(url, (gltf) => resolve(gltf), undefined, (e) => reject(e));
+  }).catch(() => null);
+  bdGlbCache.set(url, p);
+  return p;
+}
 function loadNordGlb() {
   if (nordGlbCache.gltf) return Promise.resolve(nordGlbCache.gltf);
   if (nordGlbCache.loading) return nordGlbCache.loading;
@@ -693,8 +737,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
     harbor: { top: 0x02060f, mid: 0x0d2c48, bot: 0x040a14, fog: 0x06101e, near: 60, far: 330, hemiS: 0x8fd8ff, hemiG: 0x101826, hemiI: 1.7, dir: 0x9fd0ff, dirI: 1.05 },
     canyon: { top: 0x2a1440, mid: 0xff9a4d, bot: 0x5a2a1e, fog: 0xc06a3c, near: 90, far: 470, hemiS: 0xffd0a0, hemiG: 0x3a1f1a, hemiI: 1.9, dir: 0xffb070, dirI: 2.1 },
     rain:   { top: 0x0a0f1a, mid: 0x243447, bot: 0x0a0d14, fog: 0x1a2433, near: 60, far: 320, hemiS: 0xa8c4e8, hemiG: 0x141a26, hemiI: 1.55, dir: 0xbcd2f0, dirI: 1.15 },
-    apexgp: { top: 0x135fc4, mid: 0xb9dcf8, bot: 0x6b9cc0, fog: 0xc2dcf4, near: 150, far: 520, hemiS: 0xdff0ff, hemiG: 0x4d7a44, hemiI: 2.0, dir: 0xfff2dc, dirI: 2.4 },
-    monaco: { top: 0x0d1440, mid: 0xff8a5c, bot: 0x1b2244, fog: 0x4a3a58, near: 80, far: 420, hemiS: 0xffc9a3, hemiG: 0x1a2038, hemiI: 1.7, dir: 0xffa470, dirI: 1.55 },
+    apexgp: { top: 0x0c49b0, mid: 0xc9e8fe, bot: 0x86aecb, fog: 0xd4e8fa, near: 150, far: 560, hemiS: 0xe4f3ff, hemiG: 0x527f48, hemiI: 2.05, dir: 0xfff4e0, dirI: 2.55 },
+    monaco: { top: 0x0b1140, mid: 0xff9d6c, bot: 0x2a2c58, fog: 0x584468, near: 90, far: 470, hemiS: 0xffd2ae, hemiG: 0x232a44, hemiI: 1.85, dir: 0xffb07a, dirI: 1.7 },
   }[theme] || { top: 0x03040d, mid: 0x132348, bot: 0x05070f, fog: 0x070b1a, near: 50, far: 300, hemiS: 0x8fa8ff, hemiG: 0x12151f, hemiI: 1.6, dir: 0xaec4ff, dirI: 1.0 };
   // v12: SKYLINE EXPRESS gets its own richer night-city atmosphere (deeper blue zenith, brighter haze, stronger lights)
   if (isMetro) Object.assign(skyCfg, { top: 0x06132b, mid: 0x2f5484, bot: 0x0b1322, fog: 0x162a46, near: 80, far: 460, hemiS: 0xbad4f6, hemiG: 0x152030, hemiI: 1.85, dir: 0xc8dcf6, dirI: 1.45 });
@@ -793,9 +837,41 @@ export function buildWorld(scene, track, mode, opts = {}) {
 
   // ---------------- ground, road, shoulders ----------------
   const groundColor = { touge: 0x0b1511, harbor: 0x06121f, canyon: 0x4a2a1e, rain: 0x141824, apexgp: 0x3f7d3f, monaco: 0x0a1a2a }[theme] ?? 0x0b1511;
-  const groundMat = trackD(new THREE.MeshLambertMaterial({ color: groundColor }));
+  // v18 — F1 circuit gets a real mowed-lawn grass texture instead of a flat green sheet; Monaco gets a dark harbour plaza
+  let groundMat;
+  if (theme === 'apexgp') {
+    const gT = trackD(grassTexture()); gT.repeat.set(80, 80);
+    groundMat = trackD(new THREE.MeshLambertMaterial({ map: gT, color: 0xffffff }));
+  } else if (theme === 'monaco') {
+    const pT = trackD(canvasTex(256, 256, (ctx, w, h) => {
+      const r = mulberry32(4407);
+      ctx.fillStyle = '#1c2334'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26; i++) { ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.12)'; ctx.fillRect(0, i * h / 26, w, h / 26 + 1); }
+      for (let i = 0; i < 1400; i++) { const g = 40 + Math.floor(r() * 60); ctx.fillStyle = `rgba(${g},${g + 8},${g + 22},${(0.12 + r() * 0.2).toFixed(3)})`; ctx.fillRect(r() * w, r() * h, 2 + r() * 3, 2 + r() * 3); }
+    }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }));
+    pT.repeat.set(60, 60);
+    groundMat = trackD(new THREE.MeshLambertMaterial({ map: pT, color: 0xffffff }));
+  } else {
+    groundMat = trackD(new THREE.MeshLambertMaterial({ color: groundColor }));
+  }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08;
+
+  // v18 (#21631) — crisp DOUBLE YELLOW centreline on mountain/touge & street (two solid amber stripes over the dashed paint)
+  if (theme === 'touge' || theme === 'canyon') {
+    const dyM = trackD(new THREE.MeshBasicMaterial({ color: 0xffb01e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    add(closedRibbon(track, -0.34, -0.22, 0.012, dyM, 8));
+    add(closedRibbon(track, 0.22, 0.34, 0.012, dyM, 8));
+    // subtle glossy wet-sheen strip down the middle of the lanes (cheap additive highlight — no shader cost)
+    const sheenM = trackD(new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.055, blending: THREE.AdditiveBlending, depthWrite: false }));
+    add(closedRibbon(track, -half * 0.62, -half * 0.28, 0.02, sheenM, 8));
+    add(closedRibbon(track, half * 0.28, half * 0.62, 0.02, sheenM, 8));
+  }
+  if (theme === 'rain' || isMetro) {
+    // v18 — glossy wet-asphalt sheen on SKYLINE EXPRESS / RAIN (soft additive lane reflections)
+    const sheenM = trackD(new THREE.MeshBasicMaterial({ color: 0x8fc8ff, transparent: true, opacity: 0.075, blending: THREE.AdditiveBlending, depthWrite: false }));
+    add(closedRibbon(track, -half * 0.66, -half * 0.3, 0.02, sheenM, 8));
+    add(closedRibbon(track, half * 0.3, half * 0.66, 0.02, sheenM, 8));
+  }  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08;
   add(ground);
   // sea shimmer plane for the harbour themes (harbor, monaco)
   if (theme === 'harbor' || theme === 'monaco') {
@@ -863,10 +939,16 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const beam = new THREE.Mesh(trackD(new THREE.BoxGeometry((half + 2.75) * 2 + 0.6, 0.6, 0.44)), postMat);
   beam.position.set(0, 8.7, 0); gantry.add(beam);   // v17: overhead bottom >= roadY + 6.5 m
   // banner (faces oncoming drivers: rotate PI so its front faces -z local)
-  const banMat = trackD(new THREE.MeshBasicMaterial({ map: trackD(bannerTexture(mode, track.name, theme === 'monaco' ? 'HARBOUR GP' : null)), side: THREE.DoubleSide }));
-  const banner = new THREE.Mesh(trackD(new THREE.PlaneGeometry(half * 2 + 0.4, 1.55)), banMat);
+  const banTex = trackD(bannerTexture(mode, track.name, theme === 'monaco' ? 'HARBOUR GP' : null));
+  const banGeo = trackD(new THREE.PlaneGeometry(half * 2 + 0.4, 1.55));
+  // v18 — back-to-back front-facing planes (front for oncoming drivers, its own un-mirrored face for the finish/reverse camera)
+  const banMat = trackD(new THREE.MeshBasicMaterial({ map: banTex, side: THREE.FrontSide }));
+  const banner = new THREE.Mesh(banGeo, banMat);
   banner.position.set(0, 7.45, -0.05); banner.rotation.y = Math.PI;
   gantry.add(banner);
+  const bannerBack = new THREE.Mesh(banGeo, banMat);
+  bannerBack.position.set(0, 7.45, 0.05); bannerBack.rotation.y = 0;
+  gantry.add(bannerBack);
 
   const gantryMats = [];
   const gantryGlows = [];
@@ -1284,28 +1366,125 @@ export function buildWorld(scene, track, mode, opts = {}) {
       }
     }
 
-    // trees outside the barriers
+    // v18 — catch fencing above the barriers on both sides (chain-link diamond mesh, 2 draw calls)
     {
-      const coneGeo = trackD(new THREE.ConeGeometry(1, 1, 6));
-      const treeMat = trackD(new THREE.MeshLambertMaterial({ color: 0x2e6b30 }));
-      const count = 90;
-      const inst = new THREE.InstancedMesh(coneGeo, treeMat, count);
-      const dummy = new THREE.Object3D();
+      const fMat = trackD(new THREE.MeshBasicMaterial({ map: trackD(fenceTexture()), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+      fMat.map.repeat.set(1, 1);
+      add(verticalRibbon(track, -half - 4.45, 1.05, 4.25, fMat, 6));
+      add(verticalRibbon(track, half + 4.45, 1.05, 4.25, fMat, 6));
+      // slim steel posts every ~40 m holding the fence
+      const postG = trackD(new THREE.BoxGeometry(0.12, 4.3, 0.12));
+      const postM = trackD(new THREE.MeshLambertMaterial({ color: 0x8c97a8 }));
+      const list = [];
+      for (let sN = 0; sN < track.L; sN += 40) for (const sd of [-1, 1]) { const pp = track.pointAt(sN, sd * (half + 4.45), {}); if (isRoadsideClear(pp.x, pp.z, half + 3.8)) list.push(pp); }
+      const pI = new THREE.InstancedMesh(postG, postM, list.length); const dm = new THREE.Object3D();
+      list.forEach((pp, k) => { dm.position.set(pp.x, 2.2, pp.z); dm.rotation.set(0, pp.yaw, 0); dm.updateMatrix(); pI.setMatrixAt(k, dm.matrix); });
+      pI.count = list.length; pI.instanceMatrix.needsUpdate = true; pI.frustumCulled = false; add(pI);
+    }
+
+    // v18 — floodlight / marshal towers around the circuit (instanced poles + glowing lamp heads)
+    {
+      const poleG = trackD(new THREE.CylinderGeometry(0.16, 0.24, 13, 6));
+      const headG = trackD(new THREE.BoxGeometry(2.6, 0.55, 0.5));
+      const poleM = trackD(new THREE.MeshLambertMaterial({ color: 0x59626f }));
+      const headM = trackD(new THREE.MeshBasicMaterial({ color: 0xfff6e0 }));
+      const spots = [];
+      for (let sN = 36; sN < track.L; sN += 118) {
+        const sd = (Math.floor(sN / 118) % 2) ? 1 : -1;
+        const pp = track.pointAt(sN, sd * (half + 7.6), {});
+        if (!isRoadsideClear(pp.x, pp.z, half + 5.6)) continue;
+        spots.push(pp);
+      }
+      const pI = new THREE.InstancedMesh(poleG, poleM, spots.length), hI = new THREE.InstancedMesh(headG, headM, spots.length);
+      const dm = new THREE.Object3D();
+      spots.forEach((pp, k) => {
+        dm.position.set(pp.x, 6.5, pp.z); dm.rotation.set(0, pp.yaw, 0); dm.updateMatrix(); pI.setMatrixAt(k, dm.matrix);
+        const rx_ = Math.cos(pp.yaw), rz_ = -Math.sin(pp.yaw);
+        dm.position.set(pp.x - rx_ * 0.9 * Math.sign(0.0001), 13.1, pp.z - rz_ * 0.9); dm.updateMatrix(); hI.setMatrixAt(k, dm.matrix);
+      });
+      pI.count = spots.length; hI.count = spots.length; pI.instanceMatrix.needsUpdate = true; hI.instanceMatrix.needsUpdate = true; pI.frustumCulled = false; hI.frustumCulled = false;
+      add(pI); add(hI);
+    }
+
+    // v18 — three more covered grandstands around the lap (crowd texture + roof), keeping clear of the road
+    {
+      const crowdT2 = trackD(crowdTexture()); crowdT2.repeat.set(4, 1);
+      const gsMat2 = trackD(new THREE.MeshLambertMaterial({ map: crowdT2 }));
+      const darkM2 = trackD(new THREE.MeshLambertMaterial({ color: 0x2c323c }));
+      const spots = [[track.L * 0.30, -1, 11.5, 64], [track.L * 0.52, 1, 12.5, 78], [track.L * 0.76, -1, 11.5, 70], [track.L * 0.9, 1, 12.0, 56]];
+      for (const [sN, sd, latOff, len] of spots) {
+        const pp = track.pointAt(sN, sd * (half + latOff), {});
+        if (!isRoadsideClear(pp.x, pp.z, half + 6.5)) continue;
+        const gs = new THREE.Group(); gs.position.set(pp.x, 0, pp.z); gs.rotation.y = pp.yaw + (sd > 0 ? Math.PI : 0);
+        const base = new THREE.Mesh(trackD(new THREE.BoxGeometry(9, 2.0, len)), darkM2); base.position.set(sd * -0.9, 1.0, 0); gs.add(base);
+        const stand = new THREE.Mesh(trackD(new THREE.BoxGeometry(7.8, 6.4, len - 4)), gsMat2); stand.position.set(sd * -0.3, 5.1, 0); gs.add(stand);
+        const roof = new THREE.Mesh(trackD(new THREE.BoxGeometry(10.4, 0.45, len + 2)), darkM2); roof.position.set(sd * -0.9, 10.4, 0); gs.add(roof);
+        // roof support ribs
+        for (const zz of [-len * 0.36, 0, len * 0.36]) { const rib = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.3, 4.4, 0.3)), darkM2); rib.position.set(sd * -5.0, 8.2, zz); gs.add(rib); }
+        add(gs);
+      }
+    }
+
+    // v18 — hazy distant city skyline ring (instanced silhouettes far beyond the circuit — gives depth to the horizon)
+    {
+      const bGeo = trackD(new THREE.BoxGeometry(1, 1, 1));
+      const bMat = trackD(new THREE.MeshLambertMaterial({ color: 0x9fb4cc }));
+      const N = 86; const inst = new THREE.InstancedMesh(bGeo, bMat, N); const dm = new THREE.Object3D();
       let placed = 0, guard = 0;
-      while (placed < count && guard < 2000) {
+      while (placed < N && guard < 4000) {
+        guard++;
+        const ang = rnd() * Math.PI * 2, dist = track.radius + 170 + rnd() * 130;
+        const px = Math.cos(ang) * dist, pz = Math.sin(ang) * dist;
+        const w = 14 + rnd() * 18, h = 26 + rnd() * 68;
+        dm.position.set(px, h / 2 - 2, pz); dm.rotation.set(0, ang + rnd() * 0.6, 0); dm.scale.set(w, h, w * (0.8 + rnd() * 0.5)); dm.updateMatrix(); inst.setMatrixAt(placed++, dm.matrix);
+      }
+      inst.count = placed; inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; add(inst);
+      // a few landmark towers closer in
+      const tMat = trackD(new THREE.MeshLambertMaterial({ color: 0x7e94ad }));
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2 + 0.4, dist = track.radius + 110 + rnd() * 30;
+        const h = 70 + rnd() * 50, w = 16 + rnd() * 8;
+        const t = new THREE.Mesh(trackD(new THREE.BoxGeometry(w, h, w)), tMat); t.position.set(Math.cos(ang) * dist, h / 2 - 2, Math.sin(ang) * dist); t.rotation.y = ang; add(t);
+      }
+    }
+
+    // v18 — denser mixed tree line outside the barriers (pines + rounded crowns, 2 instanced meshes)
+    {
+      const coneGeo = trackD(new THREE.ConeGeometry(1, 1, 7));
+      const crownGeo = trackD(new THREE.IcosahedronGeometry(1, 1));
+      const treeMat = trackD(new THREE.MeshLambertMaterial({ color: 0x2f6f35 }));
+      const crownMat = trackD(new THREE.MeshLambertMaterial({ color: 0x3b8640, flatShading: false }));
+      const trunkMat = trackD(new THREE.MeshLambertMaterial({ color: 0x4a3a2a }));
+      const trunkGeo = trackD(new THREE.CylinderGeometry(0.18, 0.26, 1, 5));
+      const countP = 190, countC = 70, countT = 260;
+      const pI = new THREE.InstancedMesh(coneGeo, treeMat, countP), cI = new THREE.InstancedMesh(crownGeo, crownMat, countC), tI = new THREE.InstancedMesh(trunkGeo, trunkMat, countT);
+      const dummy = new THREE.Object3D();
+      let np = 0, nc = 0, nt = 0, guard = 0;
+      while ((np < countP || nc < countC) && guard < 6000) {
         guard++;
         const i = Math.floor(rnd() * track.n);
         const side = rnd() < 0.5 ? -1 : 1;
-        const lat = side * (half + 9 + rnd() * 30);
+        const lat = side * (half + 8 + rnd() * 34);
         const p = track.at(i, lat, {});
-        if (Math.hypot(p.x, p.z) > track.radius + 90) continue;
+        if (Math.hypot(p.x, p.z) > track.radius + 120) continue;
         const r = track.nearest(p.x, p.z, null);
-        if (Math.abs(r.lat) < half + 8) continue;
-        const h = 4.5 + rnd() * 4.5, rad = h * 0.28;
-        dummy.position.set(p.x, h / 2, p.z); dummy.scale.set(rad, h, rad); dummy.rotation.set(0, rnd() * 3, 0); dummy.updateMatrix();
-        inst.setMatrixAt(placed++, dummy.matrix);
+        if (Math.abs(r.lat) < half + 7.5) continue;
+        if (rnd() < 0.72) {
+          if (np >= countP) continue;
+          const h = 5 + rnd() * 5.2, rad = h * 0.27;
+          dummy.position.set(p.x, h / 2 + 0.5, p.z); dummy.scale.set(rad, h, rad); dummy.rotation.set(0, rnd() * 3, 0); dummy.updateMatrix(); pI.setMatrixAt(np++, dummy.matrix);
+          if (nt < countT) { dummy.position.set(p.x, 0.6, p.z); dummy.scale.set(1, 1.4, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); tI.setMatrixAt(nt++, dummy.matrix); }
+        } else {
+          if (nc >= countC) continue;
+          const rad = 1.9 + rnd() * 1.7, hh = 3.2 + rnd() * 1.6;
+          dummy.position.set(p.x, hh + 1.8, p.z); dummy.scale.set(rad, hh, rad); dummy.rotation.set(0, rnd() * 3, 0); dummy.updateMatrix(); cI.setMatrixAt(nc++, dummy.matrix);
+          if (nt < countT) { dummy.position.set(p.x, 1.0, p.z); dummy.scale.set(1.2, 2.0, 1.2); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); tI.setMatrixAt(nt++, dummy.matrix); }
+        }
       }
-      inst.count = placed; inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; add(inst);
+      pI.count = np; cI.count = nc; tI.count = nt;
+      pI.instanceMatrix.needsUpdate = true; cI.instanceMatrix.needsUpdate = true; tI.instanceMatrix.needsUpdate = true;
+      pI.frustumCulled = false; cI.frustumCulled = false; tI.frustumCulled = false;
+      add(pI); add(cI); add(tI);
     }
   }
 
@@ -1715,29 +1894,75 @@ export function buildWorld(scene, track, mode, opts = {}) {
       add(pit);
     }
 
-    // harbour buildings hugging the circuit (instanced window-lit towers)
+    // v18 — RIVIERA FACADES: warm stucco buildings aligned with the street (cream/ochre/terracotta tints,
+    // soft window glow — no garish neon boxes) + a hazy far city ridge to fill the horizon.
     {
       const winT = trackD(windowTexture());
-      const bMat2 = trackD(new THREE.MeshLambertMaterial({ map: winT, color: 0x9a9ab8, emissive: 0xffffff, emissiveMap: winT, emissiveIntensity: 0.45 }));
+      const bMat2 = trackD(new THREE.MeshLambertMaterial({ map: winT, color: 0xffffff, emissive: 0xffe6b8, emissiveMap: winT, emissiveIntensity: 0.22 }));
       const boxGeo = trackD(new THREE.BoxGeometry(1, 1, 1));
-      const N = 110;
+      const palette = [0xe8dcc4, 0xd9c19a, 0xcfb08a, 0xc9d2dc, 0xe3cfae, 0xb99f86, 0xdcc7a8];
+      const N = 96;
       const inst = new THREE.InstancedMesh(boxGeo, bMat2, N);
-      const dummy = new THREE.Object3D();
+      const dummy = new THREE.Object3D(); const col = new THREE.Color();
       let placed = 0, guard = 0;
-      while (placed < N && guard < 3500) {
+      while (placed < N && guard < 5000) {
         guard++;
         const i = Math.floor(rnd() * track.n);
         const side = rnd() < 0.5 ? -1 : 1;
-        const lat = side * (half + 6 + rnd() * 18);
+        const lat = side * (half + 7.5 + rnd() * 22);
         const p = track.at(i, lat, {});
-        if (Math.hypot(p.x, p.z) > track.radius + 60) continue;
+        if (Math.hypot(p.x, p.z) > track.radius + 70) continue;
         const r = track.nearest(p.x, p.z, null);
-        if (Math.abs(r.lat) < half + 4.2) continue;
-        const w = 6 + rnd() * 7, h = 8 + rnd() * 22;
-        dummy.position.set(p.x, h / 2, p.z); dummy.rotation.set(0, p.yaw + (rnd() < 0.5 ? 0 : Math.PI / 2), 0); dummy.scale.set(w, h, w * (0.7 + rnd() * 0.4)); dummy.updateMatrix();
-        inst.setMatrixAt(placed++, dummy.matrix);
+        if (Math.abs(r.lat) < half + 5.6) continue;
+        const w = 7 + rnd() * 8, h = 9 + rnd() * 18;
+        dummy.position.set(p.x, h / 2, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.set(w, h, w * (0.8 + rnd() * 0.5)); dummy.updateMatrix();
+        inst.setMatrixAt(placed, dummy.matrix); col.setHex(palette[placed % palette.length]); inst.setColorAt(placed, col); placed++;
       }
-      inst.count = placed; inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; add(inst);
+      inst.count = placed; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; inst.frustumCulled = false; add(inst);
+      // rooftop cornices + balconies (instanced slim slabs) give the facades silhouette layers
+      const slabMat = trackD(new THREE.MeshLambertMaterial({ color: 0xb08a64 }));
+      const slabG = trackD(new THREE.BoxGeometry(1, 1, 1));
+      const slI = new THREE.InstancedMesh(slabG, slabMat, placed);
+      for (let k = 0; k < placed; k++) { inst.getMatrixAt(k, dummy.matrix); dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale); dummy.position.y += dummy.scale.y / 2 + 0.3; dummy.scale.set(dummy.scale.x * 1.08, 0.55, dummy.scale.z * 1.08); dummy.updateMatrix(); slI.setMatrixAt(k, dummy.matrix); }
+      slI.count = placed; slI.instanceMatrix.needsUpdate = true; slI.frustumCulled = false; add(slI);
+      // far hazy city ridge (silhouette ring beyond the harbour)
+      const farMat = trackD(new THREE.MeshLambertMaterial({ color: 0x51607e }));
+      const fI = new THREE.InstancedMesh(boxGeo, farMat, 80); let nf = 0, gf = 0;
+      while (nf < 80 && gf < 3000) {
+        gf++;
+        const ang = rnd() * Math.PI * 2, dist = track.radius + 130 + rnd() * 120;
+        const px = Math.cos(ang) * dist, pz = Math.sin(ang) * dist;
+        const w = 12 + rnd() * 18, h = 18 + rnd() * 52;
+        dummy.position.set(px, h / 2 - 3, pz); dummy.rotation.set(0, ang, 0); dummy.scale.set(w, h, w * (0.8 + rnd() * 0.5)); dummy.updateMatrix(); fI.setMatrixAt(nf++, dummy.matrix);
+      }
+      fI.count = nf; fI.instanceMatrix.needsUpdate = true; fI.frustumCulled = false; add(fI);
+    }
+
+    // v18 — PALM TREES along the promenade (instanced trunks + rounded fronds — replaces the old dark diamond blobs)
+    {
+      const trunkG = trackD(new THREE.CylinderGeometry(0.16, 0.3, 1, 6));
+      const trunkM = trackD(new THREE.MeshLambertMaterial({ color: 0x6b5440 }));
+      const frondG = trackD(new THREE.IcosahedronGeometry(1, 1));
+      const frondM = trackD(new THREE.MeshLambertMaterial({ color: 0x2f7a44, flatShading: false }));
+      const N = 54;
+      const tI = new THREE.InstancedMesh(trunkG, trunkM, N), fI = new THREE.InstancedMesh(frondG, frondM, N);
+      const dummy = new THREE.Object3D(); let np = 0, guard = 0;
+      while (np < N && guard < 4000) {
+        guard++;
+        const i = Math.floor(rnd() * track.n);
+        const side = rnd() < 0.5 ? -1 : 1;
+        const lat = side * (half + 2.4 + rnd() * 2.2);
+        const p = track.at(i, lat, {});
+        if (!isRoadsideClear(p.x, p.z, half + 1.8)) continue;
+        const r = track.nearest(p.x, p.z, null);
+        if (Math.abs(r.lat) > half + 5.2) continue;
+        const h = 5.2 + rnd() * 3.4;
+        dummy.position.set(p.x, h / 2, p.z); dummy.rotation.set((rnd() - 0.5) * 0.14, rnd() * 3, (rnd() - 0.5) * 0.14); dummy.scale.set(1, h, 1); dummy.updateMatrix(); tI.setMatrixAt(np, dummy.matrix);
+        dummy.position.set(p.x, h + 0.5, p.z); dummy.rotation.set((rnd() - 0.5) * 0.3, rnd() * 3, (rnd() - 0.5) * 0.3); dummy.scale.set(2.3 + rnd() * 0.6, 0.85 + rnd() * 0.25, 2.3 + rnd() * 0.6); dummy.updateMatrix(); fI.setMatrixAt(np, dummy.matrix);
+        np++;
+      }
+      tI.count = np; fI.count = np; tI.instanceMatrix.needsUpdate = true; fI.instanceMatrix.needsUpdate = true; tI.frustumCulled = false; fI.frustumCulled = false;
+      add(tI); add(fI);
     }
 
     // moored yachts on the harbour side
@@ -2761,7 +2986,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
         });
       }
     } else if (biome === 'apexgp') {
-      addCliffs([0x2f5f32, 0x3f7d3f, 0x27552b], 36, 30, 75, 4, 10);
+      // v18: flat-shaded green rock blobs removed — replaced by the dense tree line + skyline
       const s0 = 46;
       for (let k = 0; k < 5; k++) {
         const p = track.pointAt(s0 + k * 26, -(half + 22), {});
@@ -2776,7 +3001,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
         box(g, 2.4, 1.4, 1.8, 0, 20.5, 0, 0x27364f); box(g, 7, 0.35, 0.35, 0, 25.4, 0, 0xff3a4c); neonBar(g, 1.2, 0.6, 0.2, 0, 20.6, 0.95, 0x2ad8ff);
       });
     } else if (biome === 'monaco') {
-      addCliffs([0x2a3550, 0x35405a, 0x1f2940], 46, 14, 42, 10, 28);
+      // v18: dark diamond 'cliff' blobs removed — replaced by riviera facades, palms & far city ridge above
       addTunnel(track.L * 0.06, 76, { dark: 0x252b38, roof: 0x181d27, accent: 0xffd27a, h: 6.6 });
       addTunnel(track.L * 0.58, 72, { dark: 0x252b38, roof: 0x181d27, accent: 0xffd27a, h: 6.6 });
       addLandmark(0.4, 1, 25, (g) => {
@@ -2793,6 +3018,84 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const cone = new THREE.Mesh(trackD(new THREE.ConeGeometry(3.6, 6, 6)), trackD(new THREE.MeshLambertMaterial({ color: 0x222a34 }))); cone.position.set(-6, 28.5, 0); g.add(cone);
       const cone2 = cone.clone(); cone2.position.set(6, 33.5, 0); g.add(cone2);
       neonBar(g, 14.2, 0.35, 10.2, 0, 14, 0, 0xffb060);
+    }
+  })();
+
+  // ============================================================================
+  // v18 — REAL-WORLD BACKDROP SETPIECES (baked CC city / mountain dioramas, Draco ≤ 0.9 MB each)
+  //   placed beyond the circuit as layered horizon scenery (fog-blended, async load — never blocks race start)
+  // ============================================================================
+  const bdDebug = [];
+  (function addRealBackdrops() {
+    const cfgAll = {
+      touge: [
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=19', diam: 280, y: -48, tint: 0.3, spots: [{ angle: 0.7, dist: 1.8, scale: 1.0, rot: 0.35 }, { angle: 3.3, dist: 1.9, scale: 1.15, rot: 2.4 }, { angle: 5.0, dist: 1.75, scale: 0.95, rot: 4.2 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=19', diam: 70, y: -0.6, tint: 0.62, emissive: 0xffd9a0, emissiveI: 0.55, spots: [{ angle: 1.6, dist: 1.25, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.28, scale: 1.08, rot: 2.9 }] },
+      ],
+      rain: [
+        { url: 'assets/models/env/bd_city_seoul.glb?v=19', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=19', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=19', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
+      ],
+      apexgp: [
+        { url: 'assets/models/env/bd_overpass.glb?v=19', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=19', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
+      ],
+      monaco: [
+        { url: 'assets/models/env/bd_city_seoul.glb?v=19', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=19', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
+      ],
+    };
+    const list = cfgAll[theme] || (isMetro ? cfgAll.rain : null);
+    if (!list) return;
+    let ccx = 0, ccz = 0, cn = 0;
+    for (let i = 0; i < track.n; i += 6) { const q = track.at(i, 0, {}); ccx += q.x; ccz += q.z; cn++; }
+    ccx /= Math.max(1, cn); ccz /= Math.max(1, cn);
+    const trad = track.radius || 200;
+    for (const cfg of list) {
+      loadBackdropGlb(cfg.url).then((gltf) => {
+        if (!gltf || !group.parent || !gltf.scene) return;
+        const src = gltf.scene;
+        src.updateMatrixWorld(true);
+        let box; try { box = new THREE.Box3().setFromObject(src); } catch (e) { return; }
+        const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+        const span = Math.max(size.x, size.z) || 1;
+        // apply look ONCE (clones share the same materials)
+        src.traverse((o) => {
+          if (!o.isMesh) return;
+          o.frustumCulled = true;
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of ms) {
+            if (!m) continue;
+            if (m.color) m.color.multiplyScalar(cfg.tint == null ? 1 : cfg.tint);
+            if (cfg.emissive != null && m.emissive) { m.emissive = new THREE.Color(cfg.emissive); m.emissiveIntensity = cfg.emissiveI || 0.3; }
+            m.fog = true;
+            if (m.isMeshStandardMaterial) { m.metalness = Math.min(m.metalness ?? 0, 0.15); m.roughness = Math.max(m.roughness ?? 1, 0.85); m.envMap = null; }
+            m.needsUpdate = true;
+          }
+        });
+        let first = true;
+        for (const sp of cfg.spots) {
+          const obj = first ? src : src.clone(true); first = false;
+          const holder = new THREE.Group();
+          const pivot = new THREE.Group();
+          obj.position.set(-ctr.x, -box.min.y, -ctr.z);
+          pivot.add(obj);
+          holder.add(pivot);
+          const hs = (cfg.diam * (sp.scale || 1)) / span;
+          holder.scale.setScalar(hs);
+          // v18.3 — HARD GUARD: the nearest point of the backdrop must stay outside the track corridor ring (radius * 1.1),
+          // so a diorama can never hang over the road or block the chase camera sightline
+          const halfD = (cfg.diam * (sp.scale || 1)) * 0.5;
+          const minDist = trad * 1.1 + halfD + 12;
+          const distC = Math.max(trad * sp.dist, minDist);
+          holder.position.set(ccx + Math.cos(sp.angle) * distC, cfg.y || 0, ccz + Math.sin(sp.angle) * distC);
+          holder.rotation.y = sp.rot || 0;
+          group.add(holder);
+        }
+        bdDebug.push(...cfg.spots.map((sp) => ({ url: cfg.url, x: Math.round(ccx + Math.cos(sp.angle) * trad * sp.dist), z: Math.round(ccz + Math.sin(sp.angle) * trad * sp.dist), diam: cfg.diam })));
+        if (typeof window !== 'undefined') window.__bdDebug = bdDebug;
+      }).catch(() => {});
     }
   })();
 
