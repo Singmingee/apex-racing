@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=20';
-import { IS_IOS } from './util.js?v=20';
+import { MODEL_DB } from './modeldb.js?v=21';
+import { IS_IOS } from './util.js?v=21';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -24,7 +24,7 @@ export function prefetchModelBytes(modelKey) {
   const def = MODEL_DB[modelKey];
   if (!def || cache.has(modelKey) || byteCache.has(modelKey)) return;
   try {
-    const url = 'assets/models/' + def.file + '?v=20';
+    const url = 'assets/models/' + def.file + '?v=21';
     fetch(url, { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b || cache.has(modelKey)) return;
       byteCache.set(modelKey, b);
@@ -92,7 +92,7 @@ function loadGLTF(modelKey) {
       if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
       progressMap.set(modelKey, cur);
     };
-    const src = 'assets/models/' + def.file + '?v=20';
+    const src = 'assets/models/' + def.file + '?v=21';
     const onLoad = (gltf) => { stats.loaded++; progressMap.set(modelKey, { frac: 1, done: true, failed: false }); resolve(gltf); };
     const onErr = (err) => {
       stats.failed++; cache.delete(modelKey);
@@ -219,14 +219,17 @@ function cloneMaterial(m, paintSet, rimSet, accentSet, headSet, tailSet, fixMap,
     if ('metalness' in c) c.metalness = 0.88;
     if ('roughness' in c) c.roughness = 0.27;
     c.envMapIntensity = 1.3;
+    c.side = THREE.DoubleSide;   // v20 (#23235): wheel rims / inner barrel faces are two-sided — no see-through holes
   }
-  // ===== v14/v15 HARD MATERIAL AUDIT: synthetic default 0.8-grey tires & white glass =====
-  // 1) Tires → matte dark rubber (never override alloy rims / paint / accents)
+  // v20 (#23235) TIRE HOLES AUDIT: every tyre material renders two-sided so sidewalls, inner barrel & tread backs never show gaps
+  if (/(^|[^a-z])(tire|tyre|tread|rubber)([^a-z]|$)/.test(mkL) && !/steer/.test(mkL)) { c.side = THREE.DoubleSide; c.needsUpdate = true; }
+  // ===== v14/v15/v20 HARD MATERIAL AUDIT: synthetic default 0.8-grey tires & white glass =====
+  // 1) Tires → deep satin-black rubber (#111316 · roughness 0.78 · metalness 0.05) — real tread/normal maps stay intact
   if (!roleFixed && !fx && /(^|[^a-z])(tire|tyre|tread|rubber)([^a-z]|$)/.test(comb) && !/steer/.test(comb)) {
-    if (c.color && c.color.setHex) c.color.setHex(0x181a1f);
-    if ('roughness' in c) c.roughness = 0.86;
-    if ('metalness' in c) c.metalness = 0.04;
-    if ('envMapIntensity' in c) c.envMapIntensity = 0.35;
+    if (c.color && c.color.setHex) c.color.setHex(0x111316);
+    if ('roughness' in c) c.roughness = 0.78;
+    if ('metalness' in c) c.metalness = 0.05;
+    if ('envMapIntensity' in c) c.envMapIntensity = 0.3;
     c.needsUpdate = true;
   }
   // 2) Glass / windows → rich dark tinted automotive glass
@@ -541,6 +544,35 @@ function setupWheels(root, group, boxLocal) {
       try { spin.attach(node); } catch (e) { try { node.parent && node.parent.remove(node); spin.add(node); } catch (e2) {} }
     }
     group.updateWorldMatrix(true, true);
+    // v20 WHEEL CIRCULARITY: several source tyres are vertically squashed ellipses (ry < rz) → spinning them made the
+    // bottom edge dip below the road by up to 14 cm. Squash the longer axis to match the vertical radius so the rolling wheel
+    // turns as a true circle whose contact point stays at y = 0 (never inflate above the arch clearance).
+    try {
+      const invS = new THREE.Matrix4().copy(spin.matrixWorld).invert();
+      let my = 1e9, My = -1e9, mz = 1e9, Mz = -1e9, cnt = 0;
+      const m4 = new THREE.Matrix4();
+      spin.traverse((o) => {
+        if (!o.isMesh) return;
+        const pos = o.geometry && o.geometry.attributes && o.geometry.attributes.position; if (!pos) return;
+        m4.multiplyMatrices(invS, o.matrixWorld);
+        const v = _v3a; const st = Math.max(1, Math.floor(pos.count / 500));
+        for (let i = 0; i < pos.count; i += st) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(m4);
+          if (v.y < my) my = v.y; if (v.y > My) My = v.y; if (v.z < mz) mz = v.z; if (v.z > Mz) Mz = v.z; cnt++;
+        }
+      });
+      if (cnt > 8) {
+        const ry = (My - my) / 2, rz = (Mz - mz) / 2, cy = (My + my) / 2, cz = (Mz + mz) / 2;
+        if (ry > 0.15 && rz > ry * 1.045) {
+          const k = Math.max(0.62, ry / rz);
+          spin.scale.z = k; spin.position.z = cz * (1 - k);
+        } else if (rz > 0.15 && ry > rz * 1.045) {
+          const k = Math.max(0.62, rz / ry);
+          spin.scale.y = k; spin.position.y = cy * (1 - k);
+        }
+        group.updateWorldMatrix(true, true);
+      }
+    } catch (e) {}
     // world-space wheel centre AFTER rigging — must match pre-rig position exactly
     const post = new THREE.Vector3();
     for (const node of g.nodes) {
@@ -641,6 +673,26 @@ export function auditCarGeometry(car) {
   };
 }
 
+// v20 — exact ground snap: measure the WHOLE car (body + all 4 rigged wheels) in the group frame and move body + wheel pivots together
+// so the lowest tyre vertex sits at exactly y = 0 (never shifts wheels apart from the body).
+function snapToGround(norm, group, wheels) {
+  if (!norm || !group) return;
+  group.updateWorldMatrix(true, true); norm.updateMatrixWorld(true);
+  const invG = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const box = new THREE.Box3();
+  const tmp = new THREE.Box3();
+  const addObj = (o) => { if (!o || !o.isMesh || !o.visible) return; tmp.setFromObject(o); if (!tmp.isEmpty() && isFinite(tmp.min.x)) box.union(tmp); };
+  norm.traverse(addObj);
+  for (const w of (wheels || [])) { if (w && w.pivot) w.pivot.traverse(addObj); }
+  if (box.isEmpty()) return;
+  box.applyMatrix4(invG);
+  const dy = box.min.y;
+  if (!isFinite(dy) || Math.abs(dy) < 0.0004) return;
+  norm.position.y -= dy;
+  for (const w of (wheels || [])) { if (w && w.pivot) w.pivot.position.y -= dy; }
+  norm.updateMatrixWorld(true); group.updateWorldMatrix(true, true);
+}
+
 export const RIG_REPORT = {};
 export function createGLBCar(modelKey, appearance = {}, opts = {}) {
   const def = MODEL_DB[modelKey] || null;
@@ -662,10 +714,10 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
     modelDef: def,
   };
   // ground contact shadow (procedural blob like the legacy car)
-  const shadowMat = new THREE.MeshBasicMaterial({ map: sh.shadowTex, transparent: true, opacity: 0.72, depthWrite: false });
+  const shadowMat = new THREE.MeshBasicMaterial({ map: sh.shadowTex, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const shadow = new THREE.Mesh(sh.shadowGeo, shadowMat);
   shadow.scale.set(2.9, 1, 5.5);
-  shadow.position.y = 0.025;
+  shadow.position.y = 0.03;
   car.shadow = shadow;
   group.add(shadow);
 
@@ -937,8 +989,10 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
     try { car.splitWheels = splitMergedWheels(inst, group, box); } catch (e) { car.splitWheels = -1; window.__splitErr = String(e && e.stack || e); }
     try { car.wheels = setupWheels(inst, group, box); } catch (e) { car.wheels = []; }
     // v11: mount the selected real OEM wheel pack (if any) once the pivots exist
+    // v20: NEVER force a generic aftermarket wheel pack onto a car — every car keeps its real factory wheels from its source GLB.
     if (wheelStyleCur && wheelStyleCur !== 'stock') mountWheelStyle(wheelStyleCur);
-    else if (def && def.defaultWheelPack) { car.wheelStyleAllowed = true; mountWheelStyle(def.defaultWheelPack); }   // v19: clean alloy + rubber wheels for disc-wheel sources
+    // v20 GROUNDING: after wheel rigging, snap the whole car (norm + wheel pivots) so its lowest vertex sits at exactly y=0
+    try { snapToGround(norm, group, car.wheels); } catch (e) {}
     RIG_REPORT[modelKey] = { split: car.splitWheels, wheels: car.wheels.length, front: car.wheels.filter((w) => w.isFront).length, quads: car.wheels.map((w) => w.quad).join(''), size: size.toArray().map((n) => Math.round(n * 100) / 100), wheelsNodes: car.wheels.map((w) => w.spin ? w.spin.children.length : 0), maxDelta: Math.round((setupWheels.lastMaxDelta || 0) * 100000) / 100000 };
     if (!car.wheels.length) {
       // some models parent wheel meshes under nodes not caught by name: try a looser material-only pass already included above

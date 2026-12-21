@@ -1,8 +1,8 @@
 // SPRINT v15 — full-screen Season / Stage Select with D→S class requirements + class-only events
 // v15: 3 categories × 20 stages (60 stages, D→S ladder + A→B sprints) + 5 CLASS-ONLY events.
-import * as garage from './garage.js?v=20';
-import * as admin from './admin.js?v=20';
-import { TRACK_DEFS, buildTrack } from './tracks.js?v=20';
+import * as garage from './garage.js?v=21';
+import * as admin from './admin.js?v=21';
+import { TRACK_DEFS, buildTrack } from './tracks.js?v=21';
 
 export const CATS = ['drift', 'street', 'f1'];
 export const CAT_INFO = {
@@ -279,7 +279,7 @@ export function grantStage(stage, stars) {
 // UI — full-screen stage select
 // ---------------------------------------------------------------------------
 let hooks = { onStart: (stage) => {}, onToast: () => {}, onClose: () => {}, onFree: () => {}, onClassEvent: () => {}, onQuickRace: () => {}, onDaily: () => {} };
-let ui = { open: false, cat: 'drift', clsFilter: 'ALL', quickMap: 'touge', quickCls: 'D' };
+let ui = { open: false, cat: 'drift', clsFilter: 'ALL', quickMap: 'touge', quickCls: 'D', focus: 'all' };
 
 // v14 — repeatable earning modes (always-open Quick Race + rotating Daily Credit Run / Parts Cup)
 export const EARN_MODES = [
@@ -356,9 +356,11 @@ export function init(h) {
   });
 }
 
-export function openSeason(cat, clsFilter) {
+export function openSeason(cat, clsFilter, focus) {
   if (cat && CATS.includes(cat)) ui.cat = cat;
   if (clsFilter) ui.clsFilter = clsFilter;
+  ui.focus = (focus === 'career' || focus === 'quick') ? focus : 'all';
+  if (ui.focus === 'quick') ui.clsFilter = 'ALL';
   ui.open = true;
   document.body.classList.add('stage-open');
   const m = $('stageSelect'); if (m) m.classList.remove('hidden');
@@ -519,6 +521,7 @@ function earnSectionHTML() {
 export function renderSeason() {
   if (!ui.open) return;
   const cat = ui.cat, info = CAT_INFO[cat];
+  const focus = ui.focus || 'all';
   const tabsEl = $('stageTabs');
   if (tabsEl) {
     tabsEl.innerHTML = CATS.map((c) => {
@@ -528,21 +531,26 @@ export function renderSeason() {
     }).join('');
   }
   const title = $('stageTitle');
-  if (title) title.textContent = `${info.ko} 시즌`;
+  if (title) title.textContent = focus === 'quick' ? `${info.ko} · 퀵 & 데일리` : `${info.ko} 시즌`;
   const sub = $('stageSub');
   if (sub) sub.textContent = `SEASON CAREER · ${info.label} · ${stagesOf(cat).length} STAGES · CLASS D → C → B → A → S · 총 ★ ${totalStars()}/${STAGES.length * 3}`;
-  const cr = $('stageCr'); if (cr) cr.textContent = fmtCR(garage.getCR());
-  const gem = $('stageGem'); if (gem) gem.textContent = fmtCR(garage.getGEM());
+  const fmtC = garage.formatCRCompact || fmtCR;
+  const cr = $('stageCr'); if (cr) cr.textContent = fmtC(garage.getCR());
+  const gem = $('stageGem'); if (gem) gem.textContent = fmtC(garage.getGEM());
   const clsBar = $('stageClsFilter');
   if (clsBar) {
     const all = ['ALL', ...garage.CLASS_ORDER];
     clsBar.innerHTML = all.map((k) => {
       const ci = k === 'ALL' ? { label: '전체', color: '#cfd8e6' } : garage.CLASS_INFO[k];
-      return `<button class="clsf ${k === 'ALL' ? 'all' : 'cls'} ${ui.clsFilter === k ? 'on' : ''}" data-clsf="${k}" type="button" style="--cc:${ci.color}">${k === 'ALL' ? '전체' : `<b>${k}</b><span>CLASS</span>`}</button>`;
+      return `<button class="clsf ${k === 'ALL' ? 'all' : 'cls'} ${ui.clsFilter === k ? 'on' : ''}" data-clsf="${k}" type="button" style="--cc:${ci.color}">${k === 'ALL' ? '<b>ALL</b><span>전체</span>' : `<b>${k}</b><span>CLASS</span>`}</button>`;
     }).join('');
   }
   const list = $('stageList');
   if (!list) return;
+  const showCareer = focus !== 'quick';
+  const showQuick = focus !== 'career';
+  const clsBarEl = $('stageClsFilter'); if (clsBarEl) clsBarEl.style.display = showCareer ? '' : 'none';
+  const tabsEl2 = $('stageTabs'); if (tabsEl2) tabsEl2.parentElement && tabsEl2.parentElement.classList.toggle('quick-only', !showCareer);
   const filteredStages = stagesOf(cat).filter((s) => ui.clsFilter === 'ALL' || s.cls === ui.clsFilter);
   const stageGroups = groupByClass(filteredStages, (s) => s.cls, (s) => s.pr || 0);
   const stageHTML = stageGroups.map((g) => `
@@ -552,10 +560,11 @@ export function renderSeason() {
   const evGroups = groupByClass(evFiltered, (ev) => ev.cls, (ev) => ev.reward.cr);
   const classCards = evGroups.map((g) => `${clsGroupHeadHTML(g.cls, 'CLASS 전용 컵')}<div class="class-event-grid">${g.items.map(classEventCardHTML).join('')}</div>`).join('');
   list.innerHTML = `
-    ${ui.clsFilter === 'ALL' ? `${freeCardHTML(cat)}${earnSectionHTML()}` : ''}
-    <div class="class-events-head"><p class="panel-kicker">SEASON CAREER · CLASS D → S</p><h3>클래스별 스테이지 — D 부터 차근차근</h3></div>
+    ${(showCareer && ui.clsFilter === 'ALL') ? freeCardHTML(cat) : ''}
+    ${showQuick ? earnSectionHTML() : ''}
+    ${showCareer ? `<div class="class-events-head"><p class="panel-kicker">SEASON CAREER · CLASS D → S</p><h3>클래스별 스테이지 — D 부터 차근차근</h3></div>
     ${stageHTML}
-    ${classCards ? `<div class="class-events-head"><p class="panel-kicker">CLASS-RESTRICTED · 클래스 전용 레이스</p><h3>해당 클래스 차량만 출전할 수 있는 전용 컵</h3></div>${classCards}` : ''}
+    ${classCards ? `<div class="class-events-head"><p class="panel-kicker">CLASS-RESTRICTED · 클래스 전용 레이스</p><h3>해당 클래스 차량만 출전할 수 있는 전용 컵</h3></div>${classCards}` : ''}` : ''}
   `;
 }
 export function getDebug() {

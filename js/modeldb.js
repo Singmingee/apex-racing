@@ -70,7 +70,7 @@ export const MODEL_DB = {
     credit: { title: '2019 Chevrolet Camaro', author: 'neon1llc', source: 'github.com/neon1llc/neon1-site', license: 'CC BY 4.0' },
   },
   bmw_m4: {
-    file: 'bmw_m4.glb', len: 4.79, tris: 179033, yaw: 0, eng: 'tti6', defaultWheelPack: 'oem-q50',
+    file: 'bmw_m4.glb', len: 4.79, tris: 179033, yaw: 0, eng: 'tti6',
     paint: ['Meshesbody151Mtl'], accent: ['Caliper1Mtl'], rim: ['Meshesm8rim1Mtl', 'Meshesm8rim0011Mtl'], head: ['Meshesheadlight51Mtl'], tail: ['Meshesredlight1Mtl'],
     matFix: { 'Meshesm8rim1Mtl': { color: 0x23262c, metallic: 0.88, roughness: 0.26 }, 'Meshesm8rim0011Mtl': { color: 0x141518, metallic: 0.05, roughness: 0.88 }, 'Mesheszx1Mtl': { color: 0xb9c2cf, metallic: 0.45, roughness: 0.28 } },
     credit: { title: 'BMW M4 Competition (M Package)', author: 'Vidheendu / AutoVerse', source: 'github.com/Vidheendu/AutoVerse', license: 'CC BY 4.0' },
@@ -89,19 +89,8 @@ export const MODEL_DB = {
     matFix: { 'material': { color: 0x353a43, metallic: 0.86, roughness: 0.28 }, 'tire': { color: 0x141518, metallic: 0.02, roughness: 0.9 } }, head: ['headlight_lens'], tail: ['redglass'],
     credit: { title: 'Mercedes-Benz C-Class (W202) sedan', author: 'Nieve5677 (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
   },
-  dg_mx5: {
-    file: 'dg_mx5.glb', len: 3.98, tris: 129643, yaw: 0, defaultWheelPack: 'oem-mx5', eng: 'tti6',
-    paint: ['carpaint', 'carpaint_second', 'roof_paint', 'stripe_paint', 'stripe_roof'], accent: ['mirror_cap', 'door_handle'], rim: ['material'],
-    matFix: { 'material': { color: 0x353a43, metallic: 0.86, roughness: 0.28 } }, head: ['headlight_lens'], tail: ['redglass'],
-    credit: { title: 'Mazda MX-5 (ND) 2014', author: 'Nieve5677 (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
-  },
-  dg_mazda3: {
-    file: 'dg_mazda3.glb', len: 4.46, tris: 127286, yaw: 0, eng: 'tti6',
-    paint: ['Mazda_3MI_1218030001_089', 'roof_paint', 'stripe_paint', 'stripe_roof'], accent: ['mirror_cap', 'door_handle'], rim: ['Mazda_3MI_Rim_018'], head: ['Mazda_3MI_Light_286', 'headlight_lens'], tail: ['taillight_lens', 'Mazda_3MI_Show_Glass_Out_068'],
-    credit: { title: '2020 Mazda 3 Hatchback', author: 'Ddiaz Design (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY-NC-SA 4.0' },
-  },
   dg_cx5: {
-    file: 'dg_cx5.glb', len: 4.55, tris: 123688, yaw: 0, eng: 'tti6', defaultWheelPack: 'oem-mx5',
+    file: 'dg_cx5.glb', len: 4.55, tris: 123688, yaw: 0, eng: 'tti6',
     paint: ['Paint_Color'], accent: ['mirror_cap', 'roof_paint', 'stripe_paint', 'stripe_roof'], rim: ['rim'], head: ['headlight_lens'], tail: ['taillight_lens'],
     credit: { title: 'Mazda CX-5 2020', author: 'ItsDiyor (via Chen931222/dream-car-garage)', source: 'sketchfab.com / github.com/Chen931222/dream-car-garage', license: 'CC BY 4.0' },
   },
@@ -125,7 +114,7 @@ export const MODEL_DB = {
 
   // ---------------- v16 — 16 new real CC BY 4.0 cars (baked & wheel-rigged, nose +Z) ----------------
   koenigsegg_jesko: {
-    file: 'koenigsegg_jesko.glb', len: 4.61, tris: 31297, yaw: 0, eng: 'v8cross', defaultWheelPack: 'oem-q50',
+    file: 'koenigsegg_jesko.glb', len: 4.61, tris: 31297, yaw: 0, eng: 'v8cross',
     paint: ['Material.002'], accent: ['chassis_pivot_carpaint_custom_A__0'], rim: ['Material.001'], head: [], tail: [],
     credit: { title: 'Koenigsegg Jesko', author: 'JUSTGAME', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
@@ -155,8 +144,9 @@ export const MODEL_DB = {
     credit: { title: '2024 Hyundai Ioniq 5 N', author: '007 / tangwang920', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   kia_stinger: {
-    file: 'kia_stinger.glb', len: 4.83, tris: 262269, yaw: 0, eng: 'v6tt', defaultWheelPack: 'oem-q50',
-    paint: ['BODY'], accent: ['black_gloss'], rim: ['material', 'rim_blur'], head: ['flight_daylight', 'light_glass'], tail: ['tlight_glass_red', 'tlight_tex_bulk', 'tglass_line'],
+    file: 'kia_stinger.glb', len: 4.83, tris: 262269, yaw: 0, eng: 'v6tt',
+    paint: ['BODY'], accent: ['black_gloss'], rim: ['material'], head: ['flight_daylight', 'light_glass'], tail: ['tlight_glass_red', 'tlight_tex_bulk', 'tglass_line'],
+    matFix: { 'BODY': { roughness: 0.3, metalness: 0.2, clearcoat: 0.75, envMapIntensity: 0.35 }, 'black_gloss': { roughness: 0.18, metalness: 0.35, envMapIntensity: 0.6 }, 'material': { roughness: 0.28, metalness: 0.86 } },
     credit: { title: 'Kia Stinger (2018)', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   kia_ev6_gt_line: {
@@ -170,7 +160,7 @@ export const MODEL_DB = {
     credit: { title: '2023 Hyundai N Vision 74', author: 'Vishnushankar Sajan', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   aston_vantage_gt3: {
-    file: 'aston_vantage_gt3.glb', len: 4.46, tris: 413759, yaw: 0, eng: 'v12', defaultWheelPack: 'oem-mustang',
+    file: 'aston_vantage_gt3.glb', len: 4.46, tris: 413759, yaw: 0, eng: 'v12',
     paint: [], accent: ['mat_211'], rim: [], head: ['AR3DMat_PBR_Light_Cool_White'], tail: ['Glowing_red'],
     credit: { title: 'Aston Martin V12 Vantage GT3', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
@@ -226,7 +216,7 @@ export const MODEL_DB = {
     credit: { title: 'Lamborghini Revuelto', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   bugatti_bolide: {
-    file: 'bugatti_bolide.glb', len: 4.76, tris: 100213, yaw: 0, eng: 'v8cross', flipU: false, defaultWheelPack: 'oem-gt43',
+    file: 'bugatti_bolide.glb', len: 4.76, tris: 100213, yaw: 0, eng: 'v8cross', flipU: false,
     paint: ['paint'], accent: ['coloured'], rim: [], head: [], tail: ['taillight'],
     credit: { title: 'Bugatti Bolide', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
@@ -234,6 +224,58 @@ export const MODEL_DB = {
     file: 'ferrari_sf90_stradale.glb', len: 4.75, tris: 771706, yaw: 0, eng: 'v8cross',
     paint: ['paint'], accent: [], rim: ['wheel_rim'], head: ['headlight'], tail: ['taillight'],
     credit: { title: 'Ferrari SF90 Stradale', author: 'Sketchfab creator (CC BY 4.0 asset pack)', source: 'sketchfab.com', license: 'CC BY 4.0' },
+  },
+  // ---------------- v20 NEW CC BY 4.0 F1 + MODERN RALLY (spread across D → S) ----------------
+  f1_alpine_a523: {
+    livery: 'livery', file: 'f1_alpine_a523.glb', len: 5.40, tris: 144998, yaw: 0, eng: 'f1',
+    paint: [], accent: [], rim: [], head: [], tail: [],
+    credit: { title: 'Alpine A523 2023', author: 'Redgrund', source: 'sketchfab.com/3d-models/alpine-a523-2023-e97c2bb620d8461c92a03d007d63188c', license: 'CC BY 4.0' },
+  },
+  f1_aston_amr23: {
+    livery: 'livery', file: 'f1_aston_amr23.glb', len: 5.40, tris: 144999, yaw: 0, eng: 'f1',
+    paint: [], accent: [], rim: [], head: [], tail: [],
+    credit: { title: 'Aston Martin F1 AMR23 2023', author: 'Redgrund', source: 'sketchfab.com/3d-models/aston-martin-f1-amr23-2023-f6ba825a43b146a9b669934a4e1fd529', license: 'CC BY 4.0' },
+  },
+  f1_mercedes_2023: {
+    file: 'f1_mercedes_2023.glb', len: 5.60, tris: 302443, yaw: 0, eng: 'f1',
+    paint: ['paint'], accent: ['led_clear'], rim: ['rim', 'disc_metal'], head: ['led_clear'], tail: ['taillight'],
+    matFix: {
+      'mercedes_carbon3': { roughness: 0.36, metalness: 0.55 }, 'mercedes_carbon1': { roughness: 0.32, metalness: 0.58 },
+      'mercedes_detail': { roughness: 0.3, metalness: 0.6 }, 'mercedes_decal': { roughness: 0.3, metalness: 0.35 },
+      'mercedes_number': { roughness: 0.3, metalness: 0.35 }, 'mercedes_decal_2': { roughness: 0.3, metalness: 0.35 },
+      'generics': { roughness: 0.42, metalness: 0.5 }, 'material': { roughness: 0.35, metalness: 0.5 },
+      'material_25': { roughness: 0.34, metalness: 0.5 }, 'mirror': { roughness: 0.12, metalness: 0.85 },
+      'paint_glass': { roughness: 0.08, metalness: 0.4 }, 'ers_light': { emissive: 0xff3020, emissiveIntensity: 1.1 },
+      'taillight': { emissive: 0xff1616, emissiveIntensity: 1.2 },
+    },
+    credit: { title: '2023 Mercedes F1 car', author: 'Abu Saif', source: 'sketchfab.com/3d-models/2023-mercedes-f1-car-1d5f76c72a9c44d2a8515e1323d690da', license: 'CC BY 4.0' },
+  },
+  rally_ford_puma_rally1: {
+    file: 'rally_ford_puma_rally1.glb', len: 4.29, tris: 293114, yaw: 0, eng: 'tti6',
+    paint: ['dummy_material_0', 'dummy_material_0.001', 'dummy_material_3', 'dummy_material_3.001'], accent: ['dummy_material_10'], rim: ['rim'], head: [], tail: [],
+    matFix: {
+      'dummy_material_1': { color: 0x14161b, roughness: 0.62, metalness: 0.2 }, 'dummy_material_1.001': { color: 0x14161b, roughness: 0.62, metalness: 0.2 },
+      'dummy_material_2': { color: 0x1a1d24, roughness: 0.5, metalness: 0.3 }, 'dummy_material_9.001': { color: 0x1a1d24, roughness: 0.5, metalness: 0.3 },
+      'dummy_material_11.001': { color: 0xd6dae2, roughness: 0.35, metalness: 0.6 }, 'dummy_material_16': { color: 0xb23a2a, roughness: 0.4, metalness: 0.3 },
+    },
+    credit: { title: '2021 | Ford Puma Rally1', author: 'kevin (ケビン)', source: 'sketchfab.com/3d-models/2021-ford-puma-rally1-b66d0653ceec4a9dbe9e51ef6e0153ce', license: 'CC BY 4.0' },
+  },
+  rally_ford_fiesta_wrc: {
+    file: 'rally_ford_fiesta_wrc.glb', len: 4.05, tris: 196756, yaw: 0, eng: 'tti6',
+    paint: ['WCCARBODY'], accent: ['caliper'], rim: ['rim', 'rim_blur'], head: ['FIESTA17_HLIGHTS'], tail: ['FIESTA17_BLIGHTS'],
+    matFix: { 'FIESTA17_HLIGHTS': { color: 0xf2f4ff, roughness: 0.15, metalness: 0.3, emissive: 0x99a6cc, emissiveIntensity: 0.6 },
+              'FIESTA17_BLIGHTS': { color: 0x8a0d0d, roughness: 0.2, metalness: 0.2, emissive: 0xcc1010, emissiveIntensity: 0.9 },
+              'FIESTA17_INT': { color: 0x111318, roughness: 0.85, metalness: 0.1 }, 'FIESTA17_CPIT': { color: 0x14161b, roughness: 0.8, metalness: 0.15 },
+              'FIESTA17_SUSP': { color: 0x0c0e12, roughness: 0.6, metalness: 0.3 }, 'carbonfiber_001': { color: 0x101216, roughness: 0.42, metalness: 0.35 },
+              'WCWINDOW': { color: 0x0a1018, _alpha: 0.5, metallic: 0.5, roughness: 0.08, alphaMode: 'BLEND' } },
+    credit: { title: 'Ford Fiesta WRC', author: 'kevin (ケビン)', source: 'sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3', license: 'CC BY 4.0' },
+  },
+  rally_vw_polo_r: {
+    file: 'rally_vw_polo_r.glb', len: 4.20, tris: 47958, yaw: 0, eng: 'tti6',
+    paint: ['PAINT'], accent: ['08_-_Default'], rim: ['04_-_Default'], head: [], tail: [],
+    matFix: { 'CARBON': { color: 0x0e1014, roughness: 0.4, metalness: 0.45 }, 'black': { color: 0x0b0d11, roughness: 0.55, metalness: 0.25 },
+              '08_-_Default': { color: 0xa81f1a, roughness: 0.35, metalness: 0.3 } },
+    credit: { title: 'VW POLO R', author: 'WolfGames36', source: 'sketchfab.com/3d-models/vw-polo-r-7411505e258147a09f13bbe0a47eb975', license: 'CC BY 4.0' },
   },
   f1_sf23: {
     livery: 'livery', file: 'f1_ferrari_sf23.glb', len: 5.40, tris: 713064, yaw: 0, eng: 'f1',
@@ -297,7 +339,8 @@ export const MODEL_DB = {
 };
 
 // v17 — lightweight AI-rival LOD variants (Draco, ~48–110k tris) used ONLY for AI packs & remote multiplayer peers
-const LOD_KEYS = [['f1_sf23',114216],['f1_rb19',99004],['f1_mcl60',98295],['audi_r8',78981],['mazda_rx7_fd',92944],['kia_stinger',130889],['toyota_gr_yaris_2021',150767],['toyota_yaris_wrc',112560],['audi_sport_quattro',48386],['lamborghini_revuelto',53277],['bugatti_bolide',75345],['lamborghini_huracan_sto',124179],['aston_vantage_gt3',192463],['mclaren_720s_gt3',166820]];
+// v20 (#23042) — re-baked with 100% FULL-clean wheels (never decimated) · body-only gentler LOD
+const LOD_KEYS = [['f1_sf23',111900],['f1_rb19',103998],['f1_mcl60',104469],['audi_r8',88088],['mazda_rx7_fd',84319],['kia_stinger',66089],['toyota_gr_yaris_2021',75577],['toyota_yaris_wrc',83643],['audi_sport_quattro',53851],['lamborghini_revuelto',53911],['bugatti_bolide',69239],['lamborghini_huracan_sto',65361],['aston_vantage_gt3',79301],['mclaren_720s_gt3',76685],['f1_alpine_a523',99999],['f1_aston_amr23',99999],['f1_mercedes_2023',91083],['rally_ford_puma_rally1',39465],['rally_ford_fiesta_wrc',57208],['rally_vw_polo_r',35780]];
 for (const [k, tris] of LOD_KEYS) {
   const b = MODEL_DB[k]; if (!b) continue;
   MODEL_DB[k + '_lod'] = Object.assign({}, b, { file: 'lod/' + k + '_lod.glb', tris, paint: b.livery ? [] : ['lod_paint'], accent: [], rim: b.livery ? [] : ['lod_rim'], head: [], tail: [] });

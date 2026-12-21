@@ -4,8 +4,8 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=20';
-import { NORD_DATA } from './norddata.js?v=20';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=21';
+import { NORD_DATA } from './norddata.js?v=21';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -155,6 +155,7 @@ export const TRACK_DEFS = {
     segs: [
       ['S', 150], ['R', 55, 62], ['S', 90], ['L', 95, 54], ['S', 120], ['R', 75, 48], ['S', 80],
       ['L', 60, 66], ['S', 150], ['R', 88, 52], ['S', 60], ['L', 70, 58], ['S', 140], ['R', 40, 80], ['S', 120],
+      ['L', 75, 60], ['S', 140], ['R', 95, 50], ['S', 110], ['L', 65, 68], ['S', 130], ['R', 55, 76], ['S', 150], ['L', 85, 56], ['S', 120],
     ],
   },
   // 10) v19 COAST ROCKS SPRINT — A→B cliffside ocean-road sprint over sweeping S-bends
@@ -165,6 +166,7 @@ export const TRACK_DEFS = {
     segs: [
       ['S', 160], ['L', 70, 55], ['S', 100], ['R', 110, 46], ['S', 90], ['L', 80, 50], ['S', 120],
       ['R', 60, 70], ['S', 140], ['L', 95, 52], ['S', 70], ['R', 75, 58], ['S', 130], ['L', 45, 85], ['S', 110],
+      ['R', 75, 54], ['S', 150], ['L', 110, 48], ['S', 100], ['R', 70, 64], ['S', 140], ['L', 60, 72], ['S', 130],
     ],
   },
 };

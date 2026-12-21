@@ -1,7 +1,7 @@
 // SPRINT — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
-import { clamp } from './util.js?v=20';
-import { MODEL_DB } from './modeldb.js?v=20';
+import { clamp } from './util.js?v=21';
+import { MODEL_DB } from './modeldb.js?v=21';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 5;
@@ -79,7 +79,7 @@ export const PAINTS = {
   silver: { id: 'silver', name: '실버', hex: 0xc8ced8, price: 0 },
   white: { id: 'white', name: '펄 화이트', hex: 0xf2f4f8, price: 0 },
   black: { id: 'black', name: '옵시디언 블랙', hex: 0x14171d, price: 380 },
-  red: { id: 'red', name: '스칼렛 레드', hex: 0xd81f2a, price: 420 },
+  red: { id: 'red', name: '스칼렛 레드', hex: 0xc21723, price: 420 },   // v20: deeper metallic scarlet (was 0xd81f2a → read coral under bright studio light)
   teal: { id: 'teal', name: '시안 틸', hex: 0x17b6c9, price: 420 },
   blue: { id: 'blue', name: '로얄 블루', hex: 0x234fd6, price: 420 },
   orange: { id: 'orange', name: '선셋 오렌지', hex: 0xff6a1a, price: 420 },
@@ -261,13 +261,7 @@ export const CARS = [
     tagline: '알파인 화이트 · M 트윈터보 6기통 쿠페', stats: { topSpeed: 79, accel: 78, grip: 82, boost: 79 }, accent: 0x111318, decal: null,
     defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
-  // v19 (#22735) — EARLY-BIRD LAUNCH GIFT (until 2026-12-21 20:00 KST): same BMW M4 GLB, CLASS C, slightly lowered stats, NOT FOR SALE
-  {
-    id: 'bmw_m4_launch', cat: 'street', cls: 'C', modelKey: 'bmw_m4', name: 'BMW M4 COMPETITION · 오픈 한정', brand: 'BMW', model: 'M4 COMPETITION 오픈 한정판', price: 0, tier: 1, bodyKit: 'stock',
-    tagline: '오픈 기념 한정판 · 트윈터보 6기통 쿠페 (한정 밸런스)', stats: { topSpeed: 67, accel: 65, grip: 72, boost: 65 }, accent: 0x111318, decal: null,
-    notForSale: true, hiddenFromShop: true, launchGift: true,
-    defaults: { body: 'white', wheelColor: 'gold', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
+  // v20 (#23151) — bmw_m4_launch early-bird gift car RECALLED & removed from the roster (owners migrated in sanitize)
   {
     id: 'dg_macan', cat: 'drift', cls: 'B', modelKey: 'dg_macan', name: 'PORSCHE MACAN 2022', brand: 'PORSCHE', model: 'MACAN 2022', price: 210000, tier: 2, bodyKit: 'stock',
     tagline: '크림슨 레드 · 랠리 레이드 퍼포먼스 SUV', stats: { topSpeed: 75, accel: 73, grip: 80, boost: 76 }, accent: 0x111318, decal: null,
@@ -306,19 +300,9 @@ export const CARS = [
   },
   // ---------------- v13 additions (9 rescued real-world cars: everyday / JDM / classic / SUV / muscle / GT3 / hypercar) ----------------
   {
-    id: 'dg_mazda3', cat: 'street', cls: 'D', modelKey: 'dg_mazda3', name: 'MAZDA 3 HATCHBACK', brand: 'MAZDA', model: 'MAZDA 3', price: 2000, tier: 1, bodyKit: 'stock',
-    tagline: '소울 레드 · 2020 컴팩트 해치백', stats: { topSpeed: 54, accel: 52, grip: 58, boost: 54 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
-  },
-  {
     id: 'dg_w202', cat: 'street', cls: 'D', modelKey: 'dg_w202', name: 'MERCEDES-BENZ C-CLASS W202', brand: 'MERCEDES-BENZ', model: 'C220 W202', price: 24000, tier: 1, bodyKit: 'stock',
     tagline: '브릴리언트 실버 · 90s 클래식 세단', stats: { topSpeed: 56, accel: 54, grip: 58, boost: 55 }, accent: 0x14161b, decal: null,
     defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
-  },
-  {
-    id: 'dg_mx5', cat: 'drift', cls: 'C', modelKey: 'dg_mx5', name: 'MAZDA MX-5 MIATA', brand: 'MAZDA', model: 'MX-5 (ND)', price: 46000, tier: 1, bodyKit: 'stock',
-    tagline: '소울 레드 · 라이트웨이트 JDM 랠리 로드스터', stats: { topSpeed: 64, accel: 63, grip: 74, boost: 64 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'red', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'twin', neon: 'none' },
   },
   {
     id: 'dg_cx5', cat: 'drift', cls: 'C', modelKey: 'dg_cx5', name: 'MAZDA CX-5 2020', brand: 'MAZDA', model: 'CX-5', price: 52000, tier: 1, bodyKit: 'stock',
@@ -494,6 +478,38 @@ export const CARS = [
     tagline: '파파야 · 2023 F1 오렌지 스피드 머신', stats: { topSpeed: 110, accel: 110, grip: 114, boost: 110 }, accent: 0x2ad8ff, decal: null,
     defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
   },
+  // ---------------- v20 additions (3 F1 + 3 modern rally, CC BY 4.0) — F1 ladder spreads D → C → B → A → S ----------------
+  {
+    id: 'f1_alpine_a523', cat: 'f1', cls: 'D', modelKey: 'f1_alpine_a523', name: 'ALPINE A523 (#10)', brand: 'ALPINE', model: 'A523 #10', price: 56000, tier: 1, bodyKit: 'stock',
+    tagline: '블루 핑크 · 2023 F1 루키 스타터 머신', stats: { topSpeed: 58, accel: 56, grip: 63, boost: 58 }, accent: 0xff6ec7, decal: null,
+    defaults: { body: 'blue', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'f1_aston_amr23', cat: 'f1', cls: 'C', modelKey: 'f1_aston_amr23', name: 'ASTON MARTIN AMR23 (#14)', brand: 'ASTON MARTIN', model: 'AMR23 #14', price: 176000, tier: 2, bodyKit: 'stock',
+    tagline: '브리티시 레이싱 그린 · 2023 F1 포디움 헌터', stats: { topSpeed: 67, accel: 65, grip: 73, boost: 67 }, accent: 0xcedc1a, decal: null,
+    defaults: { body: 'emerald', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'f1_mercedes_2023', cat: 'f1', cls: 'A', modelKey: 'f1_mercedes_2023', name: 'MERCEDES-AMG W14 (#63)', brand: 'MERCEDES-AMG', model: 'W14 #63', price: 780000, tier: 3, bodyKit: 'stock',
+    tagline: '실버 애로우 · 2023 F1 제로포드 사양', stats: { topSpeed: 96, accel: 95, grip: 104, boost: 97 }, accent: 0x00d2be, decal: null,
+    defaults: { body: 'silver', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'rally_vw_polo_r', cat: 'drift', cls: 'C', modelKey: 'rally_vw_polo_r', name: 'VOLKSWAGEN POLO R WRC', brand: 'VOLKSWAGEN', model: 'POLO R WRC', price: 74000, tier: 2, bodyKit: 'stock',
+    tagline: '화이트 & 블루 · 4연속 월드 랠리 챔피언', stats: { topSpeed: 66, accel: 65, grip: 74, boost: 66 }, accent: 0x1c4fd8, decal: null,
+    defaults: { body: 'white', wheelColor: 'white', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'rally_ford_fiesta_wrc', cat: 'drift', cls: 'B', modelKey: 'rally_ford_fiesta_wrc', name: 'FORD FIESTA WRC 2017', brand: 'FORD', model: 'FIESTA WRC', price: 262000, tier: 2, bodyKit: 'stock',
+    tagline: '레드 랠리 스펙 · 2017 WRC 챔피언 머신', stats: { topSpeed: 80, accel: 79, grip: 87, boost: 80 }, accent: 0x1c4fd8, decal: null,
+    defaults: { body: 'blue', wheelColor: 'white', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+  {
+    id: 'rally_ford_puma_rally1', cat: 'drift', cls: 'A', modelKey: 'rally_ford_puma_rally1', name: 'FORD PUMA RALLY1 HYBRID', brand: 'FORD', model: 'PUMA RALLY1', price: 795000, tier: 3, bodyKit: 'stock',
+    tagline: '하이브리드 랠리1 · 500마력 클래스 원 머신', stats: { topSpeed: 93, accel: 92, grip: 102, boost: 94 }, accent: 0x00a0e9, decal: null,
+    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
+  },
+
 ];
 
 export const CAR_BY_ID = Object.fromEntries(CARS.map((c) => [c.id, c]));
@@ -583,7 +599,7 @@ function sanitize(raw) {
     equipped: { ...base.equipped },
     showcase: base.showcase,
     races: Number.isFinite(raw.races) ? Math.floor(raw.races) : 0,
-    claimedLaunchM4: !!raw.claimedLaunchM4,
+    claimedLaunchM4: false,   // v20 (#23151): launch gift recalled — flag always cleared
     career: { stars: {} },
     pass: { xp: 0, premium: false, claimed: {} },
     cosmetics: { owned: Object.keys(DEFAULT_COSMETIC_OWNED).slice(), equipped: { ...DEFAULT_COSMETIC_EQUIP } },
@@ -643,7 +659,7 @@ function sanitize(raw) {
     }
   }
   // v11: tr_gt / v15: rh_duck (broken 2CV geometry) retired — any saved/equipped reference is dropped
-  for (const dead of ['tr_v8_69', 'rm_f1', 'tr_f1_2025', 'tr_f1_2026', 'tr_gt', 'rh_duck', 'tr_911gt3', 'zz_quickstep', 'zz_windshift', 'zz_bluehour', 'zz_skipjack', 'cc_wedge', 'cc_rally', 'cc_hypercar', 'cc_endurance', 'tr_296gt3', 'rh_bulldog', 'rh_coupe', 'rh_pony', 'rh_beetle', 'rh_dmc', 'rh_estate', 'rh_mini', 'rh_xke', 'rh_tourer', 'rh_boxer', 'rh_chiron', 'rh_p1', 'av_911']) if (out.owned && out.owned[dead]) delete out.owned[dead];
+  for (const dead of ['bmw_m4_launch', 'dg_mazda3', 'dg_mx5', 'tr_v8_69', 'rm_f1', 'tr_f1_2025', 'tr_f1_2026', 'tr_gt', 'rh_duck', 'tr_911gt3', 'zz_quickstep', 'zz_windshift', 'zz_bluehour', 'zz_skipjack', 'cc_wedge', 'cc_rally', 'cc_hypercar', 'cc_endurance', 'tr_296gt3', 'rh_bulldog', 'rh_coupe', 'rh_pony', 'rh_beetle', 'rh_dmc', 'rh_estate', 'rh_mini', 'rh_xke', 'rh_tourer', 'rh_boxer', 'rh_chiron', 'rh_p1', 'av_911']) if (out.owned && out.owned[dead]) delete out.owned[dead];
   // v18 — retired duplicate SF90 Spider → surviving crisp SF90 Stradale (keeps tune / look / unlocked cosmetics)
   if (out.owned && out.owned.fr_sf90) { if (!out.owned.ferrari_sf90_stradale) out.owned.ferrari_sf90_stradale = out.owned.fr_sf90; delete out.owned.fr_sf90; }
   if (raw.equipped && raw.equipped.street === 'fr_sf90') raw.equipped.street = 'ferrari_sf90_stradale';
@@ -710,10 +726,22 @@ function getStatsFrom(out, id) {
   return { pr: Math.round(b.topSpeed * 2.0 + b.accel * 1.5 + b.grip * 1.7 + b.boost * 1.3) };
 }
 
+let _recalledOnLoad = false;
 export function load() {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { raw = null; }
   data = sanitize(raw);
+  // v20 (#23151) — sanitize() already strips recalled / retired cars from memory; persist the cleaned save immediately
+  // and remember that a recall happened during load so maybeGrantLaunchGift() pushes the purge to the cloud once.
+  _recalledOnLoad = false;
+  try {
+    if (raw && typeof raw === 'object') {
+      const staleGift = !!((raw.owned && raw.owned.bmw_m4_launch) || raw.showcase === 'bmw_m4_launch' || raw.claimedLaunchM4 || (raw.equipped && Object.values(raw.equipped).includes('bmw_m4_launch')));
+      const deadOwned = !!(raw.owned && Object.keys(raw.owned).some((k) => !CAR_BY_ID[k]));
+      if (staleGift) _recalledOnLoad = true;
+      if (staleGift || deadOwned) save();
+    }
+  } catch (e) {}
   return data;
 }
 
@@ -1351,23 +1379,23 @@ export function passClaimAll() {
   }
   return got;
 }
-// v19 (#22735) — EARLY-BIRD LAUNCH GIFT: BMW M4 COMPETITION · 오픈 한정 (CLASS C, not for sale) gifted to everyone who logs in before 2026-12-21 20:00 KST.
+// v20 (#23151) — EARLY-BIRD LAUNCH GIFT DISABLED & RECALLED: bmw_m4_launch is never granted again.
 export const LAUNCH_GIFT_ID = 'bmw_m4_launch';
-export const LAUNCH_GIFT_DEADLINE = Date.parse('2026-12-21T20:00:00+09:00');
-export function launchGiftWindowOpen(now = Date.now()) { return now < LAUNCH_GIFT_DEADLINE; }
-export function hasClaimedLaunchGift() { return !!(data && data.claimedLaunchM4); }
-export function claimLaunchGift(now = Date.now()) {
-  if (!data) return { granted: false, reason: 'nodata' };
-  if (data.claimedLaunchM4) return { granted: false, reason: 'already', owned: isOwned(LAUNCH_GIFT_ID) };
-  if (!(now < LAUNCH_GIFT_DEADLINE)) return { granted: false, reason: 'expired' };   // after the deadline: silently stop granting (owners keep it)
-  const def = CAR_BY_ID[LAUNCH_GIFT_ID];
-  if (!def) return { granted: false, reason: 'nodef' };
-  const dup = !!(data.owned[LAUNCH_GIFT_ID] && data.owned[LAUNCH_GIFT_ID].owned);
-  if (!dup) data.owned[LAUNCH_GIFT_ID] = defaultCarState(def);
-  data.claimedLaunchM4 = true;
-  data.updatedAt = Date.now();
-  notify();
-  return { granted: !dup, alreadyOwned: dup, def };
+export const LAUNCH_GIFT_DEADLINE = 0;
+export function launchGiftWindowOpen() { return false; }
+export function hasClaimedLaunchGift() { return false; }
+export function claimLaunchGift() { return { granted: false, reason: 'disabled' }; }
+// v20 (#23151) — RECALL: strip bmw_m4_launch from any garage (local/cloud) and fall back safely to the player's next owned car / starter
+export function revokeLaunchGift() {
+  if (!data) return false;
+  let removed = false;
+  if (data.owned && data.owned[LAUNCH_GIFT_ID]) { delete data.owned[LAUNCH_GIFT_ID]; removed = true; }
+  if (data.equipped) for (const cat of Object.keys(data.equipped)) if (data.equipped[cat] === LAUNCH_GIFT_ID) { delete data.equipped[cat]; removed = true; }
+  if (data.showcase === LAUNCH_GIFT_ID) { data.showcase = null; removed = true; }
+  if (data.claimedLaunchM4) { data.claimedLaunchM4 = false; removed = true; }
+  if (_recalledOnLoad) { _recalledOnLoad = false; removed = true; }   // already stripped by sanitize() on load → still report + sync cloud once
+  if (removed) { repairEquip(); notify(); }
+  return removed;
 }
 export function grantOwnedCar(id) {
   const def = CAR_BY_ID[id];

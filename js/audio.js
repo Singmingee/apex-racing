@@ -705,6 +705,15 @@ export class RaceAudio {
         g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
         o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + d + 0.02);
       };
+      // v20 (#22673) — extra CC0 UI voices: HoaKit click_glass / QuietStack whoosh · deny · close · notify (Blipforge) etc.
+      const V20MAP = { swipe: 'whoosh', whoosh: 'whoosh', tab: 'click_glass', filter: 'tick', friend: 'notify', invite: 'confirm_chime', error: 'deny', close: 'close', popup: 'pop' };
+      if (V20MAP[kind]) {
+        const nb = (this._v19Buf || {})[V20MAP[kind]] || (this._v16Buf || {})[V20MAP[kind]];
+        if (nb) { this._playBuf(nb, kind === 'error' ? 0.82 : kind === 'swipe' || kind === 'whoosh' ? 0.74 : 0.84, kind === 'swipe' ? 1.04 : 1.0); return; }
+        clickNoise(0.2, kind === 'error' ? 1500 : 3200, 0.03);
+        clickTone(kind === 'error' ? 320 : kind === 'swipe' ? 1100 : 1800, 0.14, 0.05, kind === 'error' ? 'square' : 'triangle');
+        return;
+      }
       const crisp = ['tap', 'switch', 'back', 'confirm', 'start', 'buy', 'tune'].includes(kind);
       if (crisp) {
         // v16 — crisp CC0 MP3 interface sounds (Blipforge / Kenney) with synth click fallback

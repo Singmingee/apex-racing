@@ -196,9 +196,9 @@ All four are real-world CC diorama assets supplied by the project owner (`v17-as
 ### New showrooms — CC BY 4.0
 | Model file | Showroom | Author | License |
 |---|---|---|---|
-| `assets/models/showroom_studio_v1.glb` | **STUDIO V1** (`studio_v1`, new default) — black reflective tiled tunnel with LED ribs, compressed to 0.14 MB | Velocity Motion | CC BY 4.0 |
+| `assets/models/showroom_studio_v1.glb` | **STUDIO V1** (`studio_v1`) — black tiled tunnel with LED ribs; v20에서 조명·노출·바닥 톤 재조정, 0.14 MB | Velocity Motion | CC BY 4.0 |
 | `assets/models/showroom_blue_turntable.glb` | **BLUE TURNTABLE** (`blue_turntable`) — built-in display car stripped, compressed to 1.1 MB | JalenJacobson | CC BY 4.0 |
-| `assets/models/showroom_cinematic_garage.glb` | CINEMATIC GARAGE — remaining foreground pillars carved out (0.87 MB) | Sagar Modi | CC BY 4.0 |
+| `assets/models/showroom_cinematic_garage.glb` | CINEMATIC GARAGE — v20 기본 쇼룸 (remaining foreground pillars carved out, 0.87 MB) | Sagar Modi | CC BY 4.0 |
 
 ### New sound effects — CC0 1.0 (no attribution required, credited with thanks)
 | Pack | Files used | License |
@@ -207,3 +207,16 @@ All four are real-world CC diorama assets supplied by the project owner (`v17-as
 | **QuietStack CC0 SFX Starter** (14 files) | 3 sounds → `assets/audio/sfx/v19/` (seedsfx-impact-02, seedsfx-impact-04, seedsfx-whoosh-01) | CC0 1.0 |
 
 All 26 v19 SFX are converted to mono 44.1 kHz MP3 128 kbps (`ffmpeg -codec:a libmp3lame`) for full iOS Safari WebAudio compatibility.
+
+### v20 — 6 new CC BY 4.0 cars (F1 + modern rally) — Sketchfab
+| Model file | Size | Car in game | Class | Original title | Author | Source | License |
+|---|---|---|---|---|---|---|---|
+| `assets/models/f1_alpine_a523.glb` | 0.76 MB | ALPINE A523 (#10) | CLASS D | Alpine A523 2023 | Redgrund | sketchfab.com/3d-models/alpine-a523-2023-e97c2bb620d8461c92a03d007d63188c | CC BY 4.0 |
+| `assets/models/f1_aston_amr23.glb` | 0.70 MB | ASTON MARTIN AMR23 (#14) | CLASS C | Aston Martin F1 AMR23 2023 | Redgrund | sketchfab.com/3d-models/aston-martin-f1-amr23-2023-f6ba825a43b146a9b669934a4e1fd529 | CC BY 4.0 |
+| `assets/models/f1_mercedes_2023.glb` | 1.96 MB | MERCEDES-AMG W14 (#63) | CLASS A | 2023 Mercedes F1 car | Abu Saif | sketchfab.com/3d-models/2023-mercedes-f1-car-1d5f76c72a9c44d2a8515e1323d690da | CC BY 4.0 |
+| `assets/models/rally_vw_polo_r.glb` | 0.52 MB | VOLKSWAGEN POLO R WRC | CLASS C | VW POLO R | WolfGames36 | sketchfab.com/3d-models/vw-polo-r-7411505e258147a09f13bbe0a47eb975 | CC BY 4.0 |
+| `assets/models/rally_ford_fiesta_wrc.glb` | 0.82 MB | FORD FIESTA WRC 2017 | CLASS B | Ford Fiesta WRC | kevin (ケビン) | sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3 | CC BY 4.0 |
+| `assets/models/rally_ford_puma_rally1.glb` | 1.98 MB | FORD PUMA RALLY1 HYBRID | CLASS A | 2021 \| Ford Puma Rally1 | kevin (ケビン) | sketchfab.com/3d-models/2021-ford-puma-rally1-b66d0653ceec4a9dbe9e51ef6e0153ce | CC BY 4.0 |
+
+All six are re-baked with gentle Draco compression (real liveries, textures and factory wheels preserved) and credited under **CC BY 4.0**.
+Retired in v20 (removed from roster due to broken source geometry): `assets/models/dg_mx5.glb`, `assets/models/dg_mazda3.glb` (not distributed in v20 builds).

@@ -4,7 +4,7 @@
 //   /racing/rooms/{CODE}/live/{pid}     { x, z, yaw, speed, steer, boost, drift, s, d, lap, finished, t }
 //   /racing/rooms/{CODE}/results/{pid}  { pid, name, place, finishTime, carId, carName, at }
 // No geolocation / distance limits: join with a 6-char code or from the open room list, from anywhere.
-import * as garage from './garage.js?v=20';
+import * as garage from './garage.js?v=21';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -332,6 +332,9 @@ function resetSession() {
 export async function startRace() {
   if (!roomCode || !room) throw new Error('방이 없어요.');
   if (!isHostFlag) throw new Error('방장만 레이스를 시작할 수 있어요.');
+  // v20 (#22475) — SOLO-START GUARD: never launch a multiplayer race with fewer than 2 real players
+  const active = room.players && typeof room.players === 'object' ? Object.values(room.players).filter((p) => p && p.pid) : [];
+  if (active.length < 2) throw new Error('상대 대기 중 · 최소 2명이 필요해요.');
   await syncClock();
   const now = serverNow();
   const startAt = now + countdownMs();

@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=20';
-import { buildWorld } from './world.js?v=20';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=20';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=20';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=20';
-import { RaceAudio } from './audio.js?v=20';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=20';
-import * as garage from './garage.js?v=20';
-import { createShowroom } from './showroom.js?v=20';
-import { BgmPlayer } from './bgm.js?v=20';
-import * as cloud from './cloud.js?v=20';
-import * as mp from './multiplayer.js?v=20';
-import * as admin from './admin.js?v=20';
-import * as mail from './mail.js?v=20';
-import * as career from './career.js?v=20';
-import * as pad from './pad.js?v=20';
-import * as presence from './presence.js?v=20';
-import { buildProps } from './props.js?v=20';
-import { initIconSweep } from './icons.js?v=20';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=21';
+import { buildWorld } from './world.js?v=21';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment } from './car.js?v=21';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=21';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=21';
+import { RaceAudio } from './audio.js?v=21';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=21';
+import * as garage from './garage.js?v=21';
+import { createShowroom } from './showroom.js?v=21';
+import { BgmPlayer } from './bgm.js?v=21';
+import * as cloud from './cloud.js?v=21';
+import * as mp from './multiplayer.js?v=21';
+import * as admin from './admin.js?v=21';
+import * as mail from './mail.js?v=21';
+import * as career from './career.js?v=21';
+import * as pad from './pad.js?v=21';
+import * as presence from './presence.js?v=21';
+import { buildProps } from './props.js?v=21';
+import { initIconSweep } from './icons.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 20; // v19 SPRINT — REBRAND / BORDERLESS HUD / PBR WORLD / COAST SPRINTS / FULL ROSTER WHEEL QA
+const APP_VERSION = 21; // v20 SPRINT — FULL REPAIR PASS: grounding, real factory wheels, CINEMATIC GARAGE default, PLAY HUB, FRIENDS, bilingual UI, 6 new CC BY 4.0 cars
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -242,13 +242,19 @@ const TC_DEFAULT_POS = {
   left: { x: 0.09, y: 0.74 }, right: { x: 0.235, y: 0.74 },
   brake: { x: 0.885, y: 0.60 }, drift: { x: 0.74, y: 0.58 }, boost: { x: 0.635, y: 0.70 },
 };
-let touchLayout = { pos: null, scale: 1, opacity: 1 };
+// v20 (#22440) — PER-BUTTON individual size: every button has its own saved scale (scales[k]); legacy global scale still supported
+const TC_LABEL = { left: '◀ 왼쪽', right: '▶ 오른쪽', brake: 'BRAKE', drift: 'DRIFT', boost: 'NITRO' };
+const tcDefaultScales = () => ({ left: 1, right: 1, brake: 1, drift: 1, boost: 1 });
+let touchLayout = { pos: null, scale: 1, opacity: 1, scales: null };
 (function loadTouchLayout() {
   try {
     const raw = JSON.parse(localStorage.getItem(TOUCH_LAYOUT_KEY) || 'null');
     if (raw && typeof raw === 'object') {
       touchLayout.scale = clamp(Number(raw.scale) || 1, 0.7, 1.4);
       touchLayout.opacity = clamp(Number(raw.opacity) || 1, 0.3, 1);
+      const sc0 = clamp(Number(raw.scale) || 1, 0.7, 1.4);
+      touchLayout.scales = tcDefaultScales();
+      for (const k of TC_KEYS) touchLayout.scales[k] = raw.scales && isFinite(raw.scales[k]) ? clamp(Number(raw.scales[k]), 0.6, 1.6) : sc0;
       if (raw.pos && typeof raw.pos === 'object' && TC_KEYS.every((k) => raw.pos[k] && isFinite(raw.pos[k].x) && isFinite(raw.pos[k].y))) {
         touchLayout.pos = {};
         for (const k of TC_KEYS) touchLayout.pos[k] = { x: clamp(Number(raw.pos[k].x) || 0, 0.02, 0.98), y: clamp(Number(raw.pos[k].y) || 0, 0.02, 0.98) };
@@ -274,29 +280,38 @@ function applyTouchLayout() {
       const ty = clamp(p.y * H - (r.top + r.height / 2), -H * 0.45, H * 0.45);
       b.style.translate = `${Math.round(tx)}px ${Math.round(ty)}px`;
     }
-    if (Math.abs(touchLayout.scale - 1) > 0.001) b.style.scale = String(touchLayout.scale);
+    const bsc = (touchLayout.scales && isFinite(touchLayout.scales[k])) ? touchLayout.scales[k] : touchLayout.scale;
+    if (Math.abs(bsc - 1) > 0.001) b.style.scale = String(bsc);
     if (touchLayout.opacity < 0.999) b.style.opacity = String(touchLayout.opacity);
   }
 }
 let tcEditing = null;   // working copy while the customizer is open
+function tcSelScale() { return (tcEditing && tcEditing.scales && isFinite(tcEditing.scales[tcEditing.sel])) ? tcEditing.scales[tcEditing.sel] : 1; }
 function renderTouchCustomizer() {
   const stage = $('tcStage'); if (!stage || !tcEditing) return;
-  stage.style.setProperty('--tc-s', String(tcEditing.scale));
   stage.querySelectorAll('.tc-h[data-k]').forEach((h) => {
     const k = h.dataset.k; const p = tcEditing.pos[k] || TC_DEFAULT_POS[k];
+    const scK = (tcEditing.scales && isFinite(tcEditing.scales[k])) ? tcEditing.scales[k] : tcEditing.scale;
     h.style.left = (p.x * 100).toFixed(2) + '%';
     h.style.top = (p.y * 100).toFixed(2) + '%';
-    h.style.transform = `translate(-50%, -50%) scale(${tcEditing.scale})`;
+    h.style.transform = `translate(-50%, -50%) scale(${scK})`;
     h.style.opacity = String(tcEditing.opacity);
+    h.classList.toggle('tc-sel', tcEditing.sel === k);
   });
-  const sv = $('tcScaleVal'); if (sv) sv.textContent = tcEditing.scale.toFixed(2) + '×';
+  // live mode: highlight the selected real button + show its name & own size in the bottom bar
+  const touchEl = $('touch');
+  if (touchEl) touchEl.querySelectorAll('.tbtn[data-k]').forEach((b) => b.classList.toggle('tc-sel', tcEditing.sel === b.dataset.k));
+  const selName = TC_LABEL[tcEditing.sel] || tcEditing.sel;
+  const sv = $('tcScaleVal'); if (sv) sv.textContent = `${selName} ${tcSelScale().toFixed(2)}×`;
+  const lbl = $('tcScaleLbl'); if (lbl) lbl.textContent = `${selName} 크기`;
   const ov = $('tcOpacityVal'); if (ov) ov.textContent = Math.round(tcEditing.opacity * 100) + '%';
-  const sc = $('tcScale'); if (sc) sc.value = String(Math.round(tcEditing.scale * 100));
+  const sc = $('tcScale'); if (sc) sc.value = String(Math.round(tcSelScale() * 100));
   const op = $('tcOpacity'); if (op) op.value = String(Math.round(tcEditing.opacity * 100));
+  const hintSel = $('tcSelLabel'); if (hintSel) hintSel.textContent = `${selName} 선택됨 · 드래그로 위치 이동 · 슬라이더로 이 버튼만 크기 조절`;
 }
 function openTouchCustomizer() {
   const el = $('touchCustom'); if (!el) return;
-  tcEditing = { scale: touchLayout.scale, opacity: touchLayout.opacity, pos: JSON.parse(JSON.stringify(touchLayout.pos || TC_DEFAULT_POS)) };
+  tcEditing = { scale: touchLayout.scale, opacity: touchLayout.opacity, pos: JSON.parse(JSON.stringify(touchLayout.pos || TC_DEFAULT_POS)), scales: Object.assign(tcDefaultScales(), touchLayout.scales || {}), sel: tcEditing && tcEditing.sel ? tcEditing.sel : 'drift' };
   document.body.classList.remove('tc-live');
   el.classList.remove('hidden');
   renderTouchCustomizer();
@@ -308,8 +323,8 @@ function openLiveTouchCustomizer() {
   if (!R || state.screen !== 'race') { openTouchCustomizer(); return; }
   const el = $('touchCustom'); if (!el) return;
   liveTc.active = true;
-  liveTc.backup = { scale: touchLayout.scale, opacity: touchLayout.opacity, pos: JSON.parse(JSON.stringify(touchLayout.pos || TC_DEFAULT_POS)) };
-  tcEditing = { scale: touchLayout.scale, opacity: touchLayout.opacity, pos: JSON.parse(JSON.stringify(touchLayout.pos || TC_DEFAULT_POS)) };
+  liveTc.backup = { scale: touchLayout.scale, opacity: touchLayout.opacity, pos: JSON.parse(JSON.stringify(touchLayout.pos || TC_DEFAULT_POS)), scales: Object.assign(tcDefaultScales(), touchLayout.scales || {}) };
+  tcEditing = { scale: touchLayout.scale, opacity: touchLayout.opacity, pos: JSON.parse(JSON.stringify(touchLayout.pos || TC_DEFAULT_POS)), scales: Object.assign(tcDefaultScales(), touchLayout.scales || {}), sel: 'drift' };
   if (!state.paused) setPaused(true, false);
   $('pause').classList.add('hidden');
   document.body.classList.add('tc-live');
@@ -324,23 +339,28 @@ function applyLiveTcPreview() {
   if (!liveTc.active || !tcEditing) return;
   // temporarily drive the real buttons with the working copy so drags / sliders are 1:1 live
   const real = touchLayout;
-  touchLayout = { scale: tcEditing.scale, opacity: tcEditing.opacity, pos: tcEditing.pos };
+  touchLayout = { scale: tcEditing.scale, opacity: tcEditing.opacity, pos: tcEditing.pos, scales: tcEditing.scales };
   try { applyTouchLayout(); } catch (e) {}
   touchLayout = real;
   const tc = $('touch');
   if (tc) tc.classList.add('tc-editing');
+  // v20: never remove the selected highlight (applyTouchLayout clears inline styles only — the class persists)
+  if (tc) tc.querySelectorAll('.tbtn[data-k]').forEach((b) => b.classList.toggle('tc-sel', tcEditing.sel === b.dataset.k));
 }
 function closeLiveTouchCustomizer(save) {
   if (!liveTc.active) return;
   if (save && tcEditing) {
-    touchLayout = { scale: tcEditing.scale, opacity: tcEditing.opacity, pos: JSON.parse(JSON.stringify(tcEditing.pos)) };
-    for (const k of TC_KEYS) touchLayout.pos[k] = { x: Math.round(touchLayout.pos[k].x * 1000) / 1000, y: Math.round(touchLayout.pos[k].y * 1000) / 1000 };
+    touchLayout = { scale: 1, opacity: tcEditing.opacity, pos: JSON.parse(JSON.stringify(tcEditing.pos)), scales: Object.assign(tcDefaultScales(), tcEditing.scales) };
+    for (const k of TC_KEYS) {
+      touchLayout.pos[k] = { x: Math.round(touchLayout.pos[k].x * 1000) / 1000, y: Math.round(touchLayout.pos[k].y * 1000) / 1000 };
+      touchLayout.scales[k] = Math.round(clamp(touchLayout.scales[k], 0.6, 1.6) * 100) / 100;
+    }
     saveTouchLayout();
   } else if (liveTc.backup) {
-    touchLayout = { scale: liveTc.backup.scale, opacity: liveTc.backup.opacity, pos: JSON.parse(JSON.stringify(liveTc.backup.pos)) };
+    touchLayout = { scale: liveTc.backup.scale, opacity: liveTc.backup.opacity, pos: JSON.parse(JSON.stringify(liveTc.backup.pos)), scales: Object.assign(tcDefaultScales(), liveTc.backup.scales || {}) };
   }
   try { applyTouchLayout(); } catch (e) {}
-  const tc = $('touch'); if (tc) tc.classList.remove('tc-editing');
+  const tc = $('touch'); if (tc) { tc.classList.remove('tc-editing'); tc.querySelectorAll('.tbtn[data-k]').forEach((b) => b.classList.remove('tc-sel')); }
   liveTc.active = false; liveTc.backup = null; tcEditing = null;
   document.body.classList.remove('tc-live');
   const el = $('touchCustom'); if (el) el.classList.add('hidden');
@@ -358,14 +378,14 @@ function bindTouchCustomizer() {
   // (live mode: closeTouchCustomizer restores the backup & returns to the paused race)
   $('tcReset') && $('tcReset').addEventListener('click', () => {
     if (!tcEditing) return;
-    tcEditing = { scale: 1, opacity: 1, pos: JSON.parse(JSON.stringify(TC_DEFAULT_POS)) };
-    renderTouchCustomizer();
+    tcEditing = { scale: 1, opacity: 1, pos: JSON.parse(JSON.stringify(TC_DEFAULT_POS)), scales: tcDefaultScales(), sel: tcEditing.sel || 'drift' };
+    renderTouchCustomizer(); if (liveTc.active) applyLiveTcPreview();
   });
   $('tcSave') && $('tcSave').addEventListener('click', () => {
     if (!tcEditing) return;
     if (liveTc.active) { closeLiveTouchCustomizer(true); return; }   // v18: save & drop back into the paused race
-    touchLayout = { scale: tcEditing.scale, opacity: tcEditing.opacity, pos: JSON.parse(JSON.stringify(tcEditing.pos)) };
-    for (const k of TC_KEYS) touchLayout.pos[k] = { x: Math.round(touchLayout.pos[k].x * 1000) / 1000, y: Math.round(touchLayout.pos[k].y * 1000) / 1000 };
+    touchLayout = { scale: 1, opacity: tcEditing.opacity, pos: JSON.parse(JSON.stringify(tcEditing.pos)), scales: Object.assign(tcDefaultScales(), tcEditing.scales) };
+    for (const k of TC_KEYS) { touchLayout.pos[k] = { x: Math.round(touchLayout.pos[k].x * 1000) / 1000, y: Math.round(touchLayout.pos[k].y * 1000) / 1000 }; touchLayout.scales[k] = Math.round(clamp(touchLayout.scales[k], 0.6, 1.6) * 100) / 100; }
     saveTouchLayout(); applyTouchLayout(); closeTouchCustomizer();
     showHomeToast('🎛 조작 버튼 배치를 저장했어요!');
   });
@@ -384,6 +404,9 @@ function bindTouchCustomizer() {
           drag = { k, id: e.pointerId, el: b };
           try { b.setPointerCapture(e.pointerId); } catch (er) {}
           b.classList.add('tc-dragging');
+          // v20 (#22440): tapping any button selects it — the slider then resizes ONLY this button
+          if (tcEditing.sel !== k) { tcEditing.sel = k; renderTouchCustomizer(); }
+          if (audio && audio.ui) audio.ui('tap');
         }, true);
         b.addEventListener('pointermove', (e) => {
           if (!liveTc.active || !tcEditing || !drag || drag.k !== b.dataset.k) return;
@@ -399,7 +422,12 @@ function bindTouchCustomizer() {
       });
     }
   }
-  $('tcScale') && $('tcScale').addEventListener('input', (e) => { if (tcEditing) { tcEditing.scale = clamp((Number(e.target.value) || 100) / 100, 0.7, 1.4); renderTouchCustomizer(); if (liveTc.active) applyLiveTcPreview(); } });
+  $('tcScale') && $('tcScale').addEventListener('input', (e) => {
+    if (!tcEditing) return;
+    const v = clamp((Number(e.target.value) || 100) / 100, 0.6, 1.6);
+    tcEditing.scales[tcEditing.sel || 'drift'] = v;
+    renderTouchCustomizer(); if (liveTc.active) applyLiveTcPreview();
+  });
   $('tcOpacity') && $('tcOpacity').addEventListener('input', (e) => { if (tcEditing) { tcEditing.opacity = clamp((Number(e.target.value) || 100) / 100, 0.3, 1); renderTouchCustomizer(); if (liveTc.active) applyLiveTcPreview(); } });
   // pointer drag on the mock handles
   const stage = $('tcStage');
@@ -409,6 +437,7 @@ function bindTouchCustomizer() {
       h.addEventListener('pointerdown', (e) => {
         if (!tcEditing) return;
         e.preventDefault(); e.stopPropagation();
+        if (tcEditing.sel !== h.dataset.k) { tcEditing.sel = h.dataset.k; renderTouchCustomizer(); }
         drag = { k: h.dataset.k, id: e.pointerId };
         try { h.setPointerCapture(e.pointerId); } catch (er) {}
         h.classList.add('dragging');
@@ -1116,23 +1145,24 @@ function buildMode(mode, opts = {}) {
     for (let i = 0; i < wantAI; i++) aiCars.push(makeAICarProxy(i, cfg.carKind));
     const placeholder = aiLodPack;
     const allIdx = Array.from({ length: wantAI }, (_, i) => i);
-    const split3 = (a, b, c) => [
-      { slots: allIdx.filter((i) => i % 3 === 0) },
-      { slots: allIdx.filter((i) => i % 3 === 1) },
-      { slots: allIdx.filter((i) => i % 3 === 2) },
-    ];
+    const splitN = (n) => Array.from({ length: n }, (_, k) => ({ slots: allIdx.filter((i) => i % n === k) }));
     let gridDefs;
     if (cfg.carKind === 'f1') {
-      const s = split3();
-      const keys = lowMem ? ['f1_rb19_lod', 'f1_mcl60_lod'] : ['f1_rb19_lod', 'f1_mcl60_lod', 'f1_sf23_lod'];
+      // v20: full 6-car F1 rival roster (classic trio + new Mercedes / Aston / Alpine LODs — wheels kept 100% clean)
+      const keys = lowMem ? ['f1_rb19_lod', 'f1_mcl60_lod', 'f1_mercedes_2023_lod']
+        : ['f1_rb19_lod', 'f1_mcl60_lod', 'f1_sf23_lod', 'f1_mercedes_2023_lod', 'f1_aston_amr23_lod', 'f1_alpine_a523_lod'];
+      const s = splitN(keys.length);
       gridDefs = keys.map((key, k) => ({ key, slots: s[k].slots })).filter((g) => g.slots.length);
     } else if (cfg.carKind === 'drift') {
-      const s = split3();
-      const keys = lowMem ? ['lamborghini_revuelto_lod', 'bugatti_bolide_lod', 'audi_sport_quattro_lod'] : ['toyota_yaris_wrc_lod', 'audi_sport_quattro_lod', 'lamborghini_revuelto_lod'];
+      // v20: modern rally rivals — Yaris WRC · Puma Rally1 · Fiesta WRC · Polo R WRC · Sport Quattro · Revuelto
+      const keys = lowMem ? ['rally_vw_polo_r_lod', 'rally_ford_fiesta_wrc_lod', 'audi_sport_quattro_lod']
+        : ['toyota_yaris_wrc_lod', 'rally_ford_puma_rally1_lod', 'rally_ford_fiesta_wrc_lod', 'rally_vw_polo_r_lod', 'audi_sport_quattro_lod', 'lamborghini_revuelto_lod'];
+      const s = splitN(keys.length);
       gridDefs = keys.map((key, k) => ({ key, slots: s[k].slots })).filter((g) => g.slots.length);
     } else {
-      const s = split3();
-      const keys = lowMem ? ['lamborghini_revuelto_lod', 'bugatti_bolide_lod', 'audi_r8_lod'] : ['lamborghini_revuelto_lod', 'bugatti_bolide_lod', 'audi_r8_lod'];
+      const keys = lowMem ? ['lamborghini_revuelto_lod', 'bugatti_bolide_lod', 'audi_r8_lod']
+        : ['lamborghini_revuelto_lod', 'bugatti_bolide_lod', 'audi_r8_lod', 'kia_stinger_lod', 'aston_vantage_gt3_lod'];
+      const s = splitN(keys.length);
       gridDefs = keys.map((key, k) => ({ key, slots: s[k].slots })).filter((g) => g.slots.length);
     }
     Promise.all(gridDefs.map((g) => buildRealAIPack(g.key, g.slots.length, cfg.ai.colors, { night, light: lowMem, slots: g.slots })))
@@ -1853,14 +1883,131 @@ function startClassEvent(ev, car) {
     laps: ev.laps || 3, aiCount: ev.aiCount || 3, aiSkill: ev.aiSkill || 1,
   });
 }
-function openStageSelect(cat) {
+// v20 (#22938/#22960) — PLAY HUB: the clean sharp frosted menu opened by PLAY / 플레이
+function openPlayHub() {
   if (audio) audio.unlock(); if (bgm) bgm.unlock();
   if (audio && audio.ui) audio.ui('switch');
+  if (state.screen !== 'home') { try { setupHome(); } catch (e) {} }
+  const ph = $('playHub'); if (!ph) { openStageSelect(garage.getShowcaseDef().cat || 'street'); return; }
+  for (const id of ['frontTitle', 'stageSelect', 'settings', 'multi', 'title']) { const el = $(id); if (el) el.classList.add('hidden'); }
+  ph.classList.remove('hidden');
+  document.body.classList.add('playhub-open');
+  refreshCreditsUI(); refreshPassBadge();
+  state.screen = 'home';
+  closePlayHub._open = true;
+}
+function closePlayHub() {
+  const ph = $('playHub'); if (ph) ph.classList.add('hidden');
+  document.body.classList.remove('playhub-open');
+  closePlayHub._open = false;
+  setupHome(); updateShowroomShift();
+}
+function openStageSelect(cat, focus) {
+  if (audio) audio.unlock(); if (bgm) bgm.unlock();
+  if (audio && audio.ui) audio.ui('switch');
+  const ph = $('playHub'); if (ph) ph.classList.add('hidden');
+  document.body.classList.remove('playhub-open');
   // v13: PLAY ▶ goes straight to the full-screen Stage Select (legacy 3-card DRIFT/F1/STREET screen retired from the flow)
   if (state.screen !== 'home') setupHome();
   const sd = garage.getShowcaseDef();
   const c = (cat && garage.CATEGORY_INFO[cat]) ? cat : ((sd && garage.CATEGORY_INFO[sd.cat]) ? sd.cat : 'street');
-  career.openSeason(c);
+  career.openSeason(c, null, focus || 'all');
+}
+// ============================================================================
+// v20 (#22451) — FRIENDS / 친구 panel: cloud friends + requests + search + invites
+// ============================================================================
+const friendsUI = { open: false, friends: [], requests: [], results: [], online: [], msg: '', busy: false };
+function _frSetMsg(txt, bad) { const el = $('friendMsg'); if (el) { el.textContent = txt || ''; el.classList.toggle('bad', !!bad); } }
+function _frOnlineOf(f) {
+  const on = presence.getOnline();
+  if (f.pid) { const byPid = on.find((o) => o.pid === f.pid); if (byPid) return byPid; }
+  if (f.id) { const byUid = on.find((o) => o.uid && o.uid === f.id); if (byUid) return byUid; }
+  return null;
+}
+function _frRowStatus(o) {
+  if (!o) return '<span class="fr-st off">오프라인</span>';
+  return o.racing ? '<span class="fr-st racing">레이싱 중</span>' : '<span class="fr-st on">온라인</span>';
+}
+function renderFriends() {
+  const reqEl = $('friendRequests'), listEl = $('friendList'), resEl = $('friendResults');
+  if (reqEl) {
+    reqEl.innerHTML = friendsUI.requests.length ? friendsUI.requests.map((r) => `<div class="fr-row">
+      <span class="fr-av">${escHtml(String(r.fromNick || r.from || '?').slice(0, 1).toUpperCase())}</span>
+      <span class="fr-name"><b>${escHtml(r.fromNick || r.from)}</b><small>@${escHtml(r.from)}</small></span>
+      <button class="fr-act ok" type="button" data-fr-accept="${escHtml(r.from)}" data-fr-nick="${escHtml(r.fromNick || r.from)}">수락</button>
+      <button class="fr-act" type="button" data-fr-decline="${escHtml(r.from)}">거절</button>
+    </div>`).join('') : '<p class="fr-empty">받은 친구 요청이 없어요.</p>';
+  }
+  const fr = friendsUI.friends;
+  if (listEl) {
+    listEl.innerHTML = fr.length ? fr.map((f) => {
+      const o = _frOnlineOf(f);
+      const canInvite = !!(o && o.pid && o.pid !== presence.getDebug().pid);
+      return `<div class="fr-row">
+        <span class="fr-av">${escHtml(String(f.nick || f.id || '?').slice(0, 1).toUpperCase())}</span>
+        <span class="fr-name"><b>${escHtml(f.nick || f.id)}</b><small>@${escHtml(f.id || f.pid || '')} ${_frRowStatus(o)}</small></span>
+        <button class="fr-act ok" type="button" data-fr-invite="${escHtml((o && o.pid) || f.pid || '')}" ${canInvite ? '' : 'disabled'}>멀티 초대</button>
+        <button class="fr-act danger" type="button" data-fr-remove="${escHtml(f.id || f.pid || '')}" data-fr-local="${f.local ? '1' : ''}">삭제</button>
+      </div>`;
+    }).join('') : '<p class="fr-empty">아직 친구가 없어요. 닉네임이나 아이디로 검색해 추가해 보세요.</p>';
+  }
+  if (resEl) {
+    resEl.innerHTML = friendsUI.results.length ? friendsUI.results.map((u) => `<div class="fr-row">
+      <span class="fr-av">${escHtml(String(u.nick || u.id || '?').slice(0, 1).toUpperCase())}</span>
+      <span class="fr-name"><b>${escHtml(u.nick || u.id)}</b><small>@${escHtml(u.id)} ${u.online ? (u.online.racing ? '<span class="fr-st racing">레이싱 중</span>' : '<span class="fr-st on">온라인</span>') : '<span class="fr-st off">오프라인</span>'}</small></span>
+      <button class="fr-act ok" type="button" data-fr-add="${escHtml(u.id)}" data-fr-pid="${escHtml(u.pid || '')}">${u.added ? '추가됨 ✓' : u.sent ? '요청 보냄' : '친구 추가'}</button>
+    </div>`).join('') : '<p class="fr-empty">닉네임이나 아이디를 검색해 보세요.</p>';
+  }
+  const rc = $('friendReqCount'); if (rc) rc.textContent = String(friendsUI.requests.length);
+  const fc = $('friendCount'); if (fc) fc.textContent = String(fr.length);
+}
+async function refreshFriends() {
+  try {
+    const uid = cloud.getId();
+    const online = presence.getOnline();
+    if (uid) {
+      const [reqs, cf] = await Promise.all([presence.fetchFriendRequests(), presence.fetchCloudFriends()]);
+      friendsUI.requests = reqs; friendsUI.friends = cf;
+    } else {
+      friendsUI.requests = [];
+      friendsUI.friends = presence.getFriends().map((f) => ({ id: f.id || f.pid, pid: f.pid, nick: f.nick, local: true }));
+    }
+    friendsUI.friends.sort((a, b) => (_frOnlineOf(b) ? 1 : 0) - (_frOnlineOf(a) ? 1 : 0) || String(a.nick || '').localeCompare(String(b.nick || '')));
+    renderFriends();
+  } catch (e) { _frSetMsg('친구 목록을 불러오지 못했어요.', true); }
+}
+async function openFriendsModal() {
+  if (audio) audio.unlock();
+  friendsUI.open = true;
+  friendsUI.results = []; _frSetMsg('');
+  $('friendsModal').classList.remove('hidden');
+  renderFriends();
+  await refreshFriends();
+}
+function closeFriendsModal() { friendsUI.open = false; const el = $('friendsModal'); if (el) el.classList.add('hidden'); }
+async function friendsSearch() {
+  const q = String(($('friendSearch') || {}).value || '').trim();
+  if (!q) { _frSetMsg('닉네임이나 아이디를 입력해 주세요.', true); return; }
+  _frSetMsg('검색 중…');
+  const uid = cloud.getId();
+  const me = friendsUI.friends;
+  let out = [];
+  if (uid) {
+    const users = await presence.searchUsers(q);
+    const sentReqs = [];
+    out = users.map((u) => ({ ...u, added: me.some((f) => f.id === u.id), sent: me.some((f) => f.id === u.id), online: presence.getOnline().find((o) => o.uid && o.uid === u.id) }));
+  } else {
+    out = presence.getOnline().filter((o) => !o.me && (String(o.nick).toLowerCase().includes(q.replace(/^@/, '').toLowerCase()) || String(o.pid).includes(q))).map((o) => ({ id: o.pid, pid: o.pid, nick: o.nick, added: me.some((f) => f.pid === o.pid), online: o }));
+  }
+  friendsUI.results = out;
+  _frSetMsg(out.length ? `${out.length}명을 찾았어요.` : '일치하는 드라이버를 찾지 못했어요.', !out.length);
+  renderFriends();
+}
+function refreshFriendDots(n) {
+  for (const id of ['friendDot', 'stageFriendDot']) {
+    const el = $(id); if (!el) continue;
+    if (n > 0) { el.textContent = String(n); el.classList.remove('hidden'); } else el.classList.add('hidden');
+  }
 }
 
 function initAttract() {
@@ -1892,7 +2039,7 @@ function refreshCreditsUI() {
   const fmtC = garage.formatCRCompact || garage.formatCR;
   const cr = fmtC(garage.getCR());
   const gem = fmtC(garage.getGEM());
-  for (const [id, v] of [['homeCr', cr], ['homeGem', gem], ['shopCr', cr], ['shopGem', gem], ['garageCr', cr], ['garageGem', gem], ['tuneCr', cr], ['stageCr', cr], ['stageGem', gem]]) {
+  for (const [id, v] of [['homeCr', cr], ['homeGem', gem], ['shopCr', cr], ['shopGem', gem], ['garageCr', cr], ['garageGem', gem], ['tuneCr', cr], ['stageCr', cr], ['stageGem', gem], ['hubCr', cr], ['hubGem', gem]]) {
     const el = $(id); if (el) el.textContent = v;
   }
   for (const [id, raw] of [['homeCrChip', garage.getCR()], ['homeGemChip', garage.getGEM()], ['shopCr', garage.getCR()], ['shopGem', garage.getGEM()]]) {
@@ -1958,6 +2105,7 @@ function stepShowcase(dir) {
   if (!def) return;
   if (showroom) showroom.setCar(garage.getAppearance(def.id), { animate: true, dir });
   if (audio && audio.unlock) audio.unlock();
+  if (audio && audio.ui) audio.ui('swipe');   // v20: sleek CC0 whoosh on the snappy 0.2 s cross-slide
 }
 
 // ---- shop / dealership (v10: class badges + class filter) ----
@@ -2055,7 +2203,7 @@ function renderShop(dir = 0) {
       const ci = k === 'ALL' ? { label: '전체', ko: 'ALL', color: '#dfe8f5' } : garage.CLASS_INFO[k];
       const shopable = garage.carsByCat(ui.shopTab).filter((c) => !c.hiddenFromShop && !c.notForSale);
       const cnt = k === 'ALL' ? shopable.length : shopable.filter((c) => c.cls === k).length;
-      return `<button class="clsf ${k === 'ALL' ? 'all' : 'cls'} ${ui.shopCls === k ? 'on' : ''}" data-shop-cls="${k}" type="button" style="--cc:${ci.color}" title="${k === 'ALL' ? '전체 클래스' : 'CLASS ' + k}"><b>${k === 'ALL' ? '전체' : k}</b><span>${k === 'ALL' ? 'ALL' : (ci.ko || '')}</span><em>${cnt}</em></button>`;
+      return `<button class="clsf ${k === 'ALL' ? 'all' : 'cls'} ${ui.shopCls === k ? 'on' : ''}" data-shop-cls="${k}" type="button" style="--cc:${ci.color}" title="${k === 'ALL' ? '전체 클래스' : 'CLASS ' + k}"><b>${k === 'ALL' ? 'ALL' : k}</b><span>${k === 'ALL' ? '전체' : (ci.ko || '')}</span><em>${cnt}</em></button>`;
     }).join('');
   }
   const tierNames = ['STOCK', 'SPORT', 'PRO', 'HYPER'];
@@ -2084,22 +2232,22 @@ function renderShop(dir = 0) {
   if (info) info.innerHTML = `
     <div class="sh-head">
       <div class="sh-brand">${garage.brandBadgeHTML(def.brand, 34)}<span>${escHtml(def.brand || 'SPRINT')}</span></div>
-      <div class="sh-badges">${clsBadgeHTML(def.cls)}<span class="sh-cat cp-${def.cat}" style="--catc:${cat.color}">${cat.ko || cat.label}</span>${owned ? `<span class="sh-own">${eq ? '장착 중' : '보유 중'}</span>` : ''}</div>
+      <div class="sh-badges">${clsBadgeHTML(def.cls)}<span class="sh-cat cp-${def.cat}" style="--catc:${cat.color}"><b>${cat.label}</b><em>${cat.ko || ''}</em></span>${owned ? `<span class="sh-own">${eq ? '장착 중' : '보유 중'}</span>` : ''}</div>
     </div>
     <h2 class="sh-name">${escHtml(def.name)}</h2>
     <p class="sh-tag">${escHtml(def.tagline || '')}</p>
     <div class="sh-rankrow"><label>RANK</label><b>${st.pr}</b><span class="sh-max">MAX <b>${spec.maxPr}</b></span></div>
     <div class="sh-prbar"><i style="width:${prPct}%"></i></div>
     <ul class="sh-stats">
-      <li>${shIco.speed}<span class="st-lbl">최고속도<em>km/h</em></span><div>${numPair(spec.topKmh, topMax, false)}</div></li>
-      <li>${shIco.accel}<span class="st-lbl">가속<em>0–100</em></span><div>${numPair(spec.zeroTo100, accMax, true)}</div></li>
-      <li>${shIco.grip}<span class="st-lbl">핸들링<em>grip</em></span><div>${numPair(spec.grip, gripMax, false)}</div></li>
-      <li>${shIco.nitro}<span class="st-lbl">니트로<em>boost</em></span><div>${numPair(spec.boost, boostMax, false)}</div></li>
+      <li>${shIco.speed}<span class="st-lbl"><b>TOP SPEED</b><em>최고속도 · km/h</em></span><div>${numPair(spec.topKmh, topMax, false)}</div></li>
+      <li>${shIco.accel}<span class="st-lbl"><b>ACCEL</b><em>가속 · 0–100</em></span><div>${numPair(spec.zeroTo100, accMax, true)}</div></li>
+      <li>${shIco.grip}<span class="st-lbl"><b>HANDLING</b><em>핸들링 · grip</em></span><div>${numPair(spec.grip, gripMax, false)}</div></li>
+      <li>${shIco.nitro}<span class="st-lbl"><b>NITRO</b><em>니트로 · boost</em></span><div>${numPair(spec.boost, boostMax, false)}</div></li>
     </ul>
     <div class="sh-tiles">
-      <button class="sh-tile" data-shop-tile="tune" type="button" title="성능 튜닝">${shIco.tune}<b>튜닝</b></button>
-      <button class="sh-tile" data-shop-tile="paint" type="button" title="외관 · 도색">${shIco.paint}<b>도색</b></button>
-      <button class="sh-tile" data-shop-tile="driver" type="button" title="드라이버 계정">${shIco.driver}<b>드라이버</b></button>
+      <button class="sh-tile" data-shop-tile="tune" type="button" title="성능 튜닝">${shIco.tune}<b>TUNE</b><em>튜닝</em></button>
+      <button class="sh-tile" data-shop-tile="paint" type="button" title="외관 · 도색">${shIco.paint}<b>PAINT</b><em>도색</em></button>
+      <button class="sh-tile" data-shop-tile="driver" type="button" title="드라이버 계정">${shIco.driver}<b>DRIVER</b><em>드라이버</em></button>
     </div>`;
   fitDisplayName(info && info.querySelector('.sh-name'), 34, 17);
   const cnt = $('shopCount'); if (cnt) cnt.innerHTML = `<b>${ui.shopIndex + 1}</b> / ${list.length}`;
@@ -2142,7 +2290,7 @@ function shopStep(d) {
   if ($('shop').classList.contains('hidden')) return;
   const n = shopDefs().length; if (!n) return;
   ui.shopIndex = (ui.shopIndex + d + n) % n;
-  if (audio && audio.ui) audio.ui('switch');
+  if (audio && audio.ui) audio.ui('swipe');
   renderShop(d);
   prefetchShopNeighbors();
 }
@@ -2152,7 +2300,7 @@ function updateShowroomShift() {
   const tuneOpen = !$('tuning').classList.contains('hidden');
   const garageOpen = $('garageView') && !$('garageView').classList.contains('hidden');
   let shift = 0;
-  if (shopOpen) shift = -Math.round(window.innerWidth * 0.085);
+  if (shopOpen) shift = -Math.round(window.innerWidth * 0.185);   // v20: nudge the car right so the shop stat panels never cross the nose
   else if (tuneOpen) shift = -Math.round(window.innerWidth * 0.075);
   else if (garageOpen) shift = Math.round(window.innerWidth * 0.06);
   // v15 — on HOME keep the hero car framed centre-left, clear of the right-side LIVE RANK board
@@ -2778,18 +2926,20 @@ function showLaunchGiftToast() {
   try { showHomeToast('🎉 오픈 기념 선물! <b>BMW M4 (오픈 한정판)</b> 지급 완료!', 4600); } catch (e) {}
   try { if (audio && audio.ui) audio.ui('confirm'); } catch (e) {}
 }
+// v20 (#23151) — the bmw_m4_launch early-bird gift is DISABLED & RECALLED. No grant ever happens; instead any stale
+// bmw_m4_launch in the save/cloud state is stripped (equipped/showcase fall back to the next owned car or starter).
 function maybeGrantLaunchGift(silent) {
   try {
-    if (!garage.claimLaunchGift) return null;
-    const res = garage.claimLaunchGift(Date.now());
-    if (res && res.granted) {
-      launchGiftPendingToast = true;
+    if (!garage.revokeLaunchGift) return null;
+    const had = garage.isOwned ? garage.isOwned(garage.LAUNCH_GIFT_ID) : false;
+    const removed = garage.revokeLaunchGift();
+    if (removed) {
+      launchGiftPendingToast = false;
       try { if (cloud && cloud.saveNow && cloud.isLoggedIn && cloud.isLoggedIn()) cloud.saveNow(); } catch (e) {}
-      try { refreshCreditsUI(); refreshHomeCarPlate(); if (typeof refreshDriverBadge === 'function') refreshDriverBadge(); } catch (e) {}
-      try { admin.logActivity('gift', '오픈 기념 한정판 BMW M4 지급'); } catch (e) {}
-      if (!silent) showLaunchGiftToast();
+      try { refreshCreditsUI(); refreshHomeCarPlate(); refreshModeCars(); syncShowroomToGarage(); if (typeof refreshDriverBadge === 'function') refreshDriverBadge(); } catch (e) {}
+      try { admin.logActivity('recall', '오픈 한정판 BMW M4 회수' + (had ? '' : ' (마무리)') ); } catch (e) {}
     }
-    return res;
+    return { granted: false, removed };
   } catch (e) { return null; }
 }
 function enterFromTitle() {
@@ -5209,11 +5359,32 @@ function updateCinematic(race, dt) {
   p.speed += clamp(target - p.speed, -18 * dt, 14 * dt);
   const aheadIdx = Math.floor(mod((p.s + 12) / tr.ds, tr.n));
   const kA = tr.kappa[aheadIdx];
-  const targetLat = clamp(kA * 14, -0.85, 0.85);          // centre-line autopilot
-  p.lat = damp(p.lat, targetLat, 2.4, dt);
+  // v20: cruise smoothly around jump ramps (never ram a ramp wedge during the finish cinematic)
+  let avoid = 0;
+  if (tr.ramps && tr.ramps.length) {
+    for (const r of tr.ramps) {
+      const d = tr.sprint ? (r.s0 - p.s) : mod(r.s0 - p.s, tr.L);
+      if (d > 0 && d < 52 && Math.abs(p.lat - (r.lat || 0)) < (r.width || 3) * 0.5 + 2.0) { avoid = (r.lat || 0) >= p.lat ? -1 : 1; break; }
+    }
+  }
+  const targetLat = avoid ? avoid * clamp(tr.halfWidth - 2.4, 2.2, 4.4) : clamp(kA * 14, -0.85, 0.85);
+  p.lat = damp(p.lat, targetLat, 2.6, dt);
   const pt = tr.pointAt(p.s, p.lat, tmpP);
   const ds = p.speed * dt;
-  p.s = mod(p.s + ds, tr.L);
+  // v20 (#23005) — A→B sprint: never stop at the end-wall or teleport — loop seamlessly back to the start behind a short dip-to-black
+  if (tr.sprint) {
+    if (race.cine.dipT == null) race.cine.dipT = 0;
+    if (race.cine.dipT <= 0 && p.s >= tr.L - 7) { race.cine.dipT = 0.9; race.cine.dipJumped = false; }
+    if (race.cine.dipT > 0) {
+      race.cine.dipT -= dt;
+      const kk = 1 - Math.max(0, race.cine.dipT) / 0.9;
+      const op = kk < 0.5 ? kk * 2 : (1 - kk) * 2;
+      const cel = document.getElementById('camDip'); if (cel) cel.style.opacity = String(Math.max(0, Math.min(1, op)).toFixed(3));
+      if (!race.cine.dipJumped && kk >= 0.5) { race.cine.dipJumped = true; p.s = 4; p.lat = 0; p.y = 0; p.vy = 0; p.inAir = false; p.onRamp = false; }
+      if (race.cine.dipT <= 0) { race.cine.dipT = 0; const cel2 = document.getElementById('camDip'); if (cel2) cel2.style.opacity = '0'; }
+    }
+    p.s = Math.max(0, Math.min(tr.L - 0.4, p.s + ds));
+  } else p.s = mod(p.s + ds, tr.L);
   p.totalDist += ds;
   p.idx = Math.floor(mod(p.s / tr.ds, tr.n));
   const slipVis = clamp(kA * 20, -0.24, 0.24);
@@ -5273,15 +5444,17 @@ function updateCinematic(race, dt) {
 // v17 — FINISH CAMERA PULL-BACK ×~1.40 (user: 마무리 애니메이션이 너무 가까워서 수정): full winning car + road/skyline breathing room in every cut
 // v19 (#22381) — FINISH CINEMATIC: calm, luxurious 5.8–6.8 s shots with a SMOOTH EASED CAMERA GLIDE between poses
 // (NO dip-to-black cut flash, NO hard cuts — every angle change glides in 1.8 s ease-in-out).
+// v20 (#23086/#23086): every cut frames the WHOLE winning car with breathing room — no more rear-bumper / door close-ups.
+// offF = metres in front of the car (− behind), offR = metres to the side, h = camera height, look* = look-at offset.
 const FINISH_SHOTS = [
-  { name: 'overhead', dur: 6.6, fn: (e) => ({ offF: 0.22, offR: 0.22, h: 11.8, lookF: 0.0, lookR: 0, lookH: 0.16, fov: 41, roll: 0 }) },
-  { name: 'low-rear-3q', dur: 6.2, fn: (e) => ({ offF: -7.4 + e * 0.7, offR: 3.05 - e * 0.35, h: 0.80 + 0.07 * Math.sin(e * Math.PI), lookF: 0.15, lookR: 0, lookH: 0.58, fov: 34, roll: -0.012 }) },
-  { name: 'front-wheel-3q', dur: 5.8, fn: (e) => { const a = -0.55 + e * 0.65; return { offF: 3.5 + Math.cos(a) * 0.6, offR: 2.95 + Math.sin(a) * 0.6, h: 0.88 + 0.05 * Math.sin(e * Math.PI), lookF: 0.75, lookR: 0.3, lookH: 0.46, fov: 35, roll: -0.02 }; } },
-  { name: 'low-front-3q-push', dur: 6.8, fn: (e) => ({ offF: 7.8 - e * 2.1, offR: 3.55 - e * 1.1, h: 1.22 - e * 0.22, lookF: 0.1, lookR: 0.05, lookH: 0.56, fov: 36, roll: 0.01 }) },
-  { name: 'side-profile', dur: 6.4, fn: (e) => ({ offF: 0.4 - e * 0.85, offR: 6.2 - e * 0.55, h: 1.45, lookF: 0.15, lookR: 0, lookH: 0.58, fov: 30, roll: 0 }) },
-  { name: 'front-3q-grille', dur: 5.8, fn: (e) => ({ offF: 4.95 - e * 0.5, offR: 1.55 - e * 0.42, h: 0.92, lookF: 1.6, lookR: 0.2, lookH: 0.56, fov: 32, roll: 0.012 }) },
-  { name: 'rear-wheel-exhaust', dur: 5.8, fn: (e) => ({ offF: -3.9 - e * 0.5, offR: 2.85, h: 0.82 + 0.05 * Math.sin(e * Math.PI), lookF: -0.95, lookR: 0.45, lookH: 0.45, fov: 35, roll: 0.02 }) },
-  { name: 'high-rear-quarter', dur: 6.8, fn: (e) => ({ offF: -7.1 - e * 2.2, offR: 4.25 + e * 0.7, h: 4.2 + e * 1.0, lookF: 0.1, lookR: 0, lookH: 0.55, fov: 34, roll: 0 }) },
+  { name: 'front-3q-hero', dur: 6.4, fn: (e) => ({ offF: 7.4 - e * 1.0, offR: 4.2 - e * 0.8, h: 1.32 + 0.08 * Math.sin(e * Math.PI), lookF: 0.25, lookR: 0, lookH: 0.58, fov: 34, roll: 0.008 }) },
+  { name: 'side-profile-sweep', dur: 6.0, fn: (e) => ({ offF: 0.6 - e * 1.4, offR: 8.2 - e * 0.8, h: 1.34 + 0.06 * Math.sin(e * Math.PI), lookF: 0.05, lookR: 0, lookH: 0.58, fov: 30, roll: 0 }) },
+  { name: 'rear-3q-chase', dur: 6.2, fn: (e) => ({ offF: -7.0 - e * 0.9, offR: -3.8 + e * 0.6, h: 1.42 + 0.08 * Math.sin(e * Math.PI), lookF: -0.2, lookR: 0, lookH: 0.56, fov: 34, roll: -0.008 }) },
+  { name: 'front-low-hero', dur: 6.2, fn: (e) => ({ offF: 7.8 - e * 1.2, offR: -3.6 + e * 0.8, h: 0.78 + 0.06 * Math.sin(e * Math.PI), lookF: 0.35, lookR: 0, lookH: 0.5, fov: 36, roll: 0.012 }) },
+  { name: 'high-aerial-3q', dur: 6.6, fn: (e) => ({ offF: -6.2 - e * 1.4, offR: 5.0 + e * 0.6, h: 4.9 + e * 0.6, lookF: 0.05, lookR: 0, lookH: 0.48, fov: 35, roll: 0 }) },
+  { name: 'front-grille-3q', dur: 6.0, fn: (e) => ({ offF: 5.9 - e * 0.5, offR: 2.5 - e * 0.5, h: 1.02 + 0.05 * Math.sin(e * Math.PI), lookF: 0.5, lookR: 0.1, lookH: 0.56, fov: 33, roll: 0.006 }) },
+  { name: 'rear-wide-3q', dur: 6.2, fn: (e) => ({ offF: -7.6 - e * 0.8, offR: 4.4 - e * 0.6, h: 1.5 + 0.06 * Math.sin(e * Math.PI), lookF: -0.15, lookR: 0, lookH: 0.54, fov: 33, roll: 0.008 }) },
+  { name: 'overhead-hero', dur: 6.4, fn: (e) => ({ offF: 1.2 - e * 1.6, offR: 1.8, h: 7.4 + e * 0.8, lookF: 0, lookR: 0, lookH: 0.42, fov: 38, roll: 0 }) },
 ];
 const FINISH_GLIDE = 1.85;   // seconds of eased blend from the previous shot's pose into the next one
 let lastFinishOrder = null;
@@ -5321,9 +5494,9 @@ function updateCineCamera(race, dt) {
   const cycle = Math.floor(t / totalDur);
   const cutKey = cycle * 100 + cut;
   if (race.cine.cut !== cutKey) { race.cine.cut = cutKey; }
-  // always ensure the dip-to-black overlay is fully invisible during the finish cinematic
+  // always ensure the dip-to-black overlay is invisible during the finish cinematic (except the sprint loop fade)
   const dipEl = document.getElementById('camDip');
-  if (dipEl && dipEl.style.opacity !== '0') dipEl.style.opacity = '0';
+  if ((!race.cine.dipT || race.cine.dipT <= 0) && dipEl && dipEl.style.opacity !== '0') dipEl.style.opacity = '0';
   const k = clamp(u / cutDur, 0, 1);
   const e = k * 0.55 + (k * k * (3 - 2 * k)) * 0.45;   // gentle drift within one shot — never a whip pan
   const cur = FINISH_SHOTS[cut].fn(e, k);
@@ -5698,6 +5871,19 @@ function onMultiRoomUpdate(room) {
   if (!room) return;
   // v18 — host returned the room to lobby while the car-select / roulette was open → abort it
   if (mpPre.active && room.state === 'lobby') cancelMpPreStart();
+  // v20 (#22475) — if every opponent leaves (or the host aborts) before the countdown ends, cancel cleanly back to the lobby
+  if (R && R.multi && R.phase !== 'finished' && !R._mpAbort) {
+    const roomPlayers = room.players && typeof room.players === 'object' ? Object.values(room.players).filter((pl) => pl && pl.pid) : [];
+    if (room.state === 'lobby' || (R.phase === 'countdown' && roomPlayers.length < 2)) {
+      R._mpAbort = true;
+      cancelMpPreStart();
+      try { mp.returnToLobby(); } catch (e) {}
+      showHomeToast('상대가 나가서 대기실로 돌아왔어요');
+      setupHome();
+      openMultiModal(true);
+      return;
+    }
+  }
   if (mpPre.active && mpPre.room && room.trackId && !mpPre.rouletteT && !mpPre.holdT && !mpPre.started) { /* trackId now known */ }
   if (R && R.multi) {
     const prevState = R.multi.room ? R.multi.room.state : null;
@@ -5918,7 +6104,7 @@ function updateHighlightReplay(race, dt) {
     playerCar.group.position.set(pose.x, eyP + pose.y, pose.z);
     playerCar.group.rotation.set(0, pose.yaw, clamp(-pose.st * 0.03, -0.07, 0.07));
     playerCar.setSteer(pose.st); playerCar.setBrake(false); playerCar.setBoost(!!pose.b); playerCar.setDRS(!!pose.b && race.cfg.key === 'f1');
-    playerCar.updateWheels(dt, pose.sp);
+    playerCar.updateWheels(dt, Math.max(pose.sp || 0, 6));
   }
   const cmap = new Map(pose.c.map((q) => [q[0], q]));
   for (const ai of race.ai) {
@@ -6541,9 +6727,13 @@ function renderLobby(room) {
   if (mapEl) { const mid = mp.getLobbyMapId(); mapEl.textContent = mid && TRACK_DEFS[mid] ? TRACK_DEFS[mid].name : '🎲 랜덤 맵 · 레이스 시작 시 결정'; }
   const startBtn = $('lobbyStart');
   startBtn.classList.toggle('hidden', !isHost);
-  startBtn.disabled = false;
-  $('lobbyNote').textContent = players.length <= 1
-    ? '지금 혼자예요 — 친구가 6자리 코드나 열린 방 목록으로 들어오면 함께 출발! 방장은 바로 시작할 수도 있어요.'
+  // v20 (#22475) — SOLO-START GUARD: a friend room needs at least 2 real players before the host can start
+  const canStart = players.length >= 2;
+  startBtn.disabled = !canStart;
+  startBtn.textContent = canStart ? '레이스 시작' : '상대 대기 중 · 최소 2명 필요';
+  startBtn.classList.toggle('solo-lock', !canStart);
+  $('lobbyNote').textContent = !canStart
+    ? '상대 대기 중 · 최소 2명이 필요해요. 친구가 6자리 코드나 열린 방 목록으로 들어오면 시작할 수 있어요.'
     : (isHost ? '방장이 레이스를 시작하면 모두 함께 5등 신호등 카운트다운 후 출발!' : '방장이 레이스를 시작하면 자동으로 5등 신호등 카운트다운 후 출발합니다.');
 }
 function bindAccountUI() {
@@ -6580,7 +6770,7 @@ function bindAccountUI() {
   });
 }
 function bindMultiUI() {
-  $('btnMultiPlay').addEventListener('click', () => { audio && audio.unlock(); openMultiModal(); });
+  if ($('btnMultiPlay')) $('btnMultiPlay').addEventListener('click', () => { audio && audio.unlock(); openMultiModal(); });
   $('multiClose').addEventListener('click', () => {
     const room = mp.getRoom();
     const inLobby = mp.getCode() && room && room.state === 'lobby';
@@ -6639,6 +6829,8 @@ function bindMultiUI() {
   });
   $('lobbyStart').addEventListener('click', async () => {
     if (audio) audio.unlock();
+    const r0 = mp.getRoom(); const n0 = r0 && r0.players ? Object.values(r0.players).filter((pl) => pl && pl.pid).length : 0;
+    if (n0 < 2) { setMultiMsg('lobbyMsg', '상대 대기 중 · 최소 2명이 필요해요.', true); if (r0) renderLobby(r0); return; }
     $('lobbyStart').disabled = true;
     try { await mp.startRace(); } catch (e) { setMultiMsg('lobbyMsg', e.message || '레이스를 시작하지 못했어요.', true); $('lobbyStart').disabled = false; }
   });
@@ -7070,7 +7262,63 @@ function bindUI() {
   // ---- home (3D showroom) ----
   const unlockAudio = () => { if (audio) audio.unlock(); if (bgm) bgm.unlock(); };
   const bindClick = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
-  bindClick('btnPlayRace', () => { unlockAudio(); openStageSelect(garage.getShowcaseDef().cat || 'street'); });
+  bindClick('btnPlayRace', () => { unlockAudio(); openPlayHub(); });
+  // v20 PLAY HUB + Season quick-access bar + FRIENDS panel
+  bindClick('playHubBack', () => { unlockAudio(); if (audio && audio.ui) audio.ui('back'); closePlayHub(); });
+  bindClick('hubCareer', () => { unlockAudio(); openStageSelect(garage.getShowcaseDef().cat || 'street', 'career'); });
+  bindClick('hubQuick', () => { unlockAudio(); openStageSelect(garage.getShowcaseDef().cat || 'street', 'quick'); });
+  bindClick('hubMulti', () => { unlockAudio(); closePlayHub(); openMultiModal(); });
+  bindClick('btnOpenFriends', () => { unlockAudio(); openFriendsModal(); });
+  bindClick('friendsClose', () => { if (audio && audio.ui) audio.ui('back'); closeFriendsModal(); });
+  if ($('friendsModal')) $('friendsModal').addEventListener('click', (e) => { if (e.target === $('friendsModal')) closeFriendsModal(); });
+  bindClick('friendSearchBtn', () => { unlockAudio(); if (audio && audio.ui) audio.ui('tab'); friendsSearch(); });
+  if ($('friendSearch')) $('friendSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); friendsSearch(); } });
+  if ($('friendsModal')) $('friendsModal').addEventListener('click', async (e) => {
+    const acc = e.target.closest('[data-fr-accept]');
+    if (acc) { unlockAudio(); acc.disabled = true; const ok = await presence.acceptFriendRequest(acc.dataset.frAccept, acc.dataset.frNick); if (audio && audio.ui) audio.ui(ok ? 'invite' : 'error'); _frSetMsg(ok ? '친구 요청을 수락했어요!' : '수락하지 못했어요.', !ok); await refreshFriends(); presence.pollFriendRequests(); return; }
+    const dec = e.target.closest('[data-fr-decline]');
+    if (dec) { unlockAudio(); dec.disabled = true; await presence.declineFriendRequest(dec.dataset.frDecline); _frSetMsg('친구 요청을 거절했어요.'); await refreshFriends(); presence.pollFriendRequests(); return; }
+    const add = e.target.closest('[data-fr-add]');
+    if (add) {
+      unlockAudio(); add.disabled = true;
+      const uid = cloud.getId();
+      if (uid) {
+        const r = await presence.sendFriendRequest(add.dataset.frAdd);
+        if (r.ok) { if (audio && audio.ui) audio.ui(r.accepted ? 'invite' : 'friend'); _frSetMsg(r.accepted ? '친구가 되었어요!' : '친구 요청을 보냈어요!'); } else { if (audio && audio.ui) audio.ui('error'); _frSetMsg(r.error === 'self' ? '자기 자신은 추가할 수 없어요.' : '요청을 보내지 못했어요.', true); }
+      } else {
+        const pl = presence.getOnline().find((x) => x.pid === add.dataset.frPid || x.pid === add.dataset.frAdd);
+        if (pl && presence.addFriend(pl)) { if (audio && audio.ui) audio.ui('confirm'); _frSetMsg('친구로 추가했어요! (게스트 목록은 이 기기에 저장돼요)'); } else _frSetMsg('추가하지 못했어요.', true);
+      }
+      await refreshFriends();
+      friendsUI.results = friendsUI.results.map((u) => u.id === add.dataset.frAdd ? { ...u, added: true, sent: true } : u); renderFriends();
+      return;
+    }
+    const inv = e.target.closest('[data-fr-invite]');
+    if (inv) { unlockAudio(); if (inv.disabled) return; await requestRaceInvite(inv.dataset.frInvite); return; }
+    const rem = e.target.closest('[data-fr-remove]');
+    if (rem) {
+      unlockAudio();
+      const id = rem.dataset.frRemove;
+      if (rem.dataset.frLocal === '1') { presence.removeFriend(id); _frSetMsg('친구를 삭제했어요.'); }
+      else if (await presence.removeCloudFriend(id)) { _frSetMsg('친구를 삭제했어요.'); }
+      if (audio && audio.ui) audio.ui('back');
+      await refreshFriends();
+      return;
+    }
+  });
+  // Season page quick-access bar (mirrors the PLAY HUB tiles)
+  if ($('stageQuickBar')) $('stageQuickBar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-hub-act]'); if (!b) return;
+    unlockAudio(); if (audio && audio.ui) audio.ui('tap');
+    const act = b.dataset.hubAct;
+    if (act === 'rank') openRankingModal();
+    else if (act === 'pass') openPassModal();
+    else if (act === 'style') openStyleModal();
+    else if (act === 'mail') { if (!cloud.getId()) showHomeToast('로그인하면 우편함을 확인할 수 있어요.'); else { try { mail.openMailModal(); } catch (er) {} } }
+    else if (act === 'driver') openAccountModal();
+    else if (act === 'pad') pad.openHostModal();
+    else if (act === 'friends') openFriendsModal();
+  });
   bindClick('titleHome', () => { unlockAudio(); setupHome(); });
   bindAccountUI();
   bindMultiUI();
@@ -7082,7 +7330,9 @@ function bindUI() {
       const v = $('setBgmVal'); if (v) v.textContent = bgmVolEl.value + '%';
     });
   }
-  bindClick('btnOpenShop', () => { unlockAudio(); openShop(); });
+  // v20 (#23265) — top-right green SHOP = parts & items shop; bottom-left CARS = the vehicle dealership
+  bindClick('btnOpenShop', () => { unlockAudio(); openShop('parts'); });
+  bindClick('btnOpenCars', () => { unlockAudio(); openShop(garage.getShowcaseDef().cat || 'street'); });
   bindClick('btnOpenGarage', () => { unlockAudio(); openGarage(); });
   bindClick('btnOpenTuning', () => { unlockAudio(); openTuning(); });
   bindClick('homeGarage', () => { unlockAudio(); openGarage(); });
@@ -7618,8 +7868,9 @@ function boot() {
     onAdopt: () => { refreshCreditsUI(); refreshHomeCarPlate(); refreshModeCars(); syncShowroomToGarage(); showHomeToast('다른 기기에서 더 최신 기록을 불러왔어요.'); },
   });
   presence.init({
-    onCount: (n) => refreshOnlineBadge(n),
+    onCount: (n) => { refreshOnlineBadge(n); if (friendsUI.open) refreshFriends(); },
     onInvite: (inv) => onRaceInvite(inv),
+    onFriendRequests: (n) => refreshFriendDots(n),
   });
   cloud.subscribe(() => { refreshDriverBadge(); refreshAdminUI(); mail.onLoginChange(); try { presence.beat(); } catch (e) {} try { maybeGrantLaunchGift(); } catch (e) {} if ($('account') && !$('account').classList.contains('hidden')) renderAccountView(); if (state.screen === 'home' && !rankUI.modal) refreshHomeRank(false); });
   onResize();
@@ -7640,10 +7891,13 @@ function boot() {
     // v19 — SPRINT STUDIO V1 migration: on the first v19 load every player (returning included) lands on the pillar-free
     // STUDIO V1 tunnel; a theme deliberately chosen after v19 (STYLE tab or ADMIN) sticks (localStorage apex.showroom.theme).
     {
+      // v20 (#22843) — GLOBAL SHOWROOM THEME: the ADMIN choice (remote /racing/config/showroomTheme) always wins and applies
+      // immediately to the live 3D scene; otherwise the local STYLE pick; otherwise the pillar-free CINEMATIC GARAGE default.
       let want = (cfg && cfg.garageTheme) ? cfg.garageTheme : null;
       if (!want) { try { want = localStorage.getItem('apex.showroom.theme'); } catch (e) {} }
-      if (!themeMigratedV19()) { migrateThemeV19(); want = 'studio_v1'; }
-      if (showroom && showroom.setTheme) { const t = showroom.setTheme(want || 'studio_v1'); document.body.dataset.garageTheme = t; }
+      const themes = (showroom && showroom.themes) || [];
+      if (!want || !themes.includes(want)) want = 'cinematic_garage';
+      if (showroom && showroom.setTheme) { const t = showroom.setTheme(want); document.body.dataset.garageTheme = t; }
     }
   });
   admin.initConfig();
@@ -7691,6 +7945,7 @@ function boot() {
 
   // debug/verification hook
   window.__apex = {
+    screen: () => state.screen,
     gfxInfo() {
       try {
         const gl = renderer && renderer.getContext ? renderer.getContext() : null;
@@ -7834,7 +8089,7 @@ function boot() {
     refreshConfig: () => admin.refreshConfig(),
     showroomState: () => (showroom ? showroom.getState() : null),
     showroomSet: (carId, animate) => { if (!showroom) return null; const def = garage.getCarDef(carId); if (!def) return null; showroom.setCar(garage.getAppearance(carId), { animate: animate !== false, dir: 1 }); return true; },
-    showroomSetTheme: (t) => { if (!showroom || !showroom.setTheme) return null; const r = showroom.setTheme(t); document.body.dataset.garageTheme = r; return r; },
+    showroomSetTheme: (t) => { if (!showroom || !showroom.setTheme) return null; try { localStorage.setItem('apex.showroom.theme', t); localStorage.setItem('apex.themeMigratedV18', '1'); localStorage.setItem('apex.themeMigratedV19', '1'); localStorage.setItem('apex.themeMigratedV20', '1'); } catch (e) {} const r = showroom.setTheme(t); document.body.dataset.garageTheme = r; return r; },
     showroomTheme: () => (showroom && showroom.getTheme ? showroom.getTheme() : null),
     openTouchCustomizer: () => { openTouchCustomizer(); return true; },
     openLiveTouchCustomizer: () => { openLiveTouchCustomizer(); return liveTc.active; },
@@ -7927,6 +8182,9 @@ function boot() {
       mpPrePick(i) { const c = mpPre.list[i]; if (c) { mpPre.selId = c.id; renderMpCarSelect(); } return mpPre.selId; },
       mpPreConfirm() { if (mpPre.room) mpPre.room = { ...mpPre.room, startAt: 0 }; confirmMpCarSelect(false); return mpPre.started; },
       mpPreState() { return { active: mpPre.active, started: mpPre.started, sel: mpPre.selId, list: (mpPre.list || []).map((c) => c.id), roulette: !$('mpRoulette').classList.contains('hidden'), rouletteName: $('mpRouletteName') ? $('mpRouletteName').textContent : null, final: mpPre.finalName }; },
+      mpSimRoom(room) { try { onMultiRoomUpdate(room); return true; } catch (e) { return String(e); } },
+      mpLobbyMock(room) { multiUI.open = true; multiUI.inRoom = true; $('multi').classList.remove('hidden'); $('multiLobby').classList.remove('hidden'); $('multiHome').classList.add('hidden'); renderLobby(room); const b = $('lobbyStart'); return b ? { disabled: b.disabled, text: b.textContent, soloLock: b.classList.contains('solo-lock'), note: ($('lobbyNote') || {}).textContent, msg: ($('lobbyMsg') || {}).textContent } : null; },
+      mpLobbyUi() { const b = $('lobbyStart'); return b ? { disabled: b.disabled, text: b.textContent, soloLock: b.classList.contains('solo-lock'), note: ($('lobbyNote') || {}).textContent, msg: ($('lobbyMsg') || {}).textContent, multiHidden: $('multi').classList.contains('hidden') } : null; },
       introTo(t) { if (R && R.phase === 'intro') { R.introT = clamp(Number(t) || 0, 0, INTRO_SEC - 0.02); } return R ? R.introT : null; },
       raceAudit() {
         if (!R) return null;
@@ -8005,6 +8263,27 @@ function boot() {
         };
       },
       rigReport() { return RIG_REPORT; },
+      worldInfo() {
+        if (!R) return null;
+        const tr = R.track; const out = { halfWidth: tr.halfWidth, L: tr.L, sprint: !!tr.sprint, mapId: R.mapId, dioramas: [] };
+        try {
+          const g = (R.world && R.world.group) ? R.world.group : scene; const tmp = new THREE.Box3();
+          g.traverse((o) => { if (o.name === 'coastDiorama') { tmp.setFromObject(o); out.dioramas.push({ min: tmp.min.toArray().map((v) => +v.toFixed(1)), max: tmp.max.toArray().map((v) => +v.toFixed(1)) }); } });
+          let minClear = 1e9;
+          for (let s = 0; s < tr.L; s += Math.max(4, tr.L / 240)) {
+            const pt = tr.pointAt(s, 0, {});
+            for (const d of out.dioramas) {
+              const dx = Math.max(d.min[0] - pt.x, 0, pt.x - d.max[0]); const dz = Math.max(d.min[2] - pt.z, 0, pt.z - d.max[2]);
+              const dist = Math.sqrt(dx * dx + dz * dz) - tr.halfWidth; if (dist < minClear) minClear = dist;
+            }
+          }
+          out.minClear = out.dioramas.length ? +minClear.toFixed(1) : null;
+          // road ribbon heights (paint / centre line / kerb) for the grounding audit
+          out.ribbons = [];
+          g.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.position && /^(roadEdge|roadCtr|roadCurb|kerb|edge|ctr)/i.test(o.name || '')) { out.ribbons.push({ n: o.name, y: +o.position.y.toFixed(3) }); } });
+        } catch (e) { out.err = String(e); }
+        return out;
+      },
       auditShowroom() { const c = showroom && showroom.getCar ? showroom.getCar() : null; if (!c) return null; try { return auditCarGeometry(c); } catch (e) { return { error: String(e && e.message ? e.message : e) }; } },
       auditRace() { if (!playerCar) return null; try { return auditCarGeometry(playerCar); } catch (e) { return { error: String(e && e.message ? e.message : e) }; } },
       setDist(d) { if (R) { const v = Number(d) || 0; R.player.totalDist = v; R.player.lapsDone = Math.floor(v / R.track.L); return R.player.totalDist; } return null; },
@@ -8018,7 +8297,7 @@ function boot() {
         return { s: p.s, lat: p.lat };
       },
       skipTutorial() { skipTutorial(); return true; },
-      launchGift(now) { return { deadline: garage.LAUNCH_GIFT_DEADLINE, open: garage.launchGiftWindowOpen(now), claimed: garage.hasClaimedLaunchGift(), owned: garage.isOwned(garage.LAUNCH_GIFT_ID), result: garage.claimLaunchGift(now) }; },
+      launchGift() { return { deadline: garage.LAUNCH_GIFT_DEADLINE, open: garage.launchGiftWindowOpen(), claimed: garage.hasClaimedLaunchGift(), owned: garage.isOwned(garage.LAUNCH_GIFT_ID), result: garage.claimLaunchGift(), removed: garage.revokeLaunchGift() }; },
       showroomReady() { try { const c = showroom && showroom.getCar ? showroom.getCar() : null; return !!(c && c.group && c.group.visible); } catch (e) { return false; } },
       feed(text, kind) { pushFeed(String(text || 'DRIFT'), kind || 'amber', 6); return ($('hudFeed') || {}).children ? $('hudFeed').children.length : 0; },
       clearFeed() { clearFeed(); return true; },

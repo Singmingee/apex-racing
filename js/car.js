@@ -4,8 +4,8 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=20';
-import { MODEL_DB } from './modeldb.js?v=20';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=21';
+import { MODEL_DB } from './modeldb.js?v=21';
 
 let shared = null;
 let savedRenderer = null;
@@ -143,7 +143,13 @@ function getShared() {
 
   const shadowGeo = new THREE.PlaneGeometry(1, 1);
   shadowGeo.rotateX(-Math.PI / 2);
-  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false });
+  // v20 — real SOFT radial contact shadow (was a flat black rectangle): deep core under the car → feather to zero
+  const shadowCv = document.createElement('canvas'); shadowCv.width = shadowCv.height = 128;
+  { const g = shadowCv.getContext('2d'); const rg = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    rg.addColorStop(0, 'rgba(0,0,0,0.92)'); rg.addColorStop(0.42, 'rgba(0,0,0,0.62)'); rg.addColorStop(0.78, 'rgba(0,0,0,0.22)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 128, 128); }
+  const shadowTex = new THREE.CanvasTexture(shadowCv); shadowTex.colorSpace = THREE.SRGBColorSpace;
+  const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: 0.58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   // radial glow textures
   const glowTex = new THREE.CanvasTexture(makeGlow(128));
   glowTex.colorSpace = THREE.SRGBColorSpace;
@@ -157,7 +163,7 @@ function getShared() {
   poolGeo.rotateX(-Math.PI / 2);
   shared = {
     FONT, tireMat, rimMat, rimInnerMat, darkMat, glassMat, chromeMat, caliperMat, discMat, engineMat, helmetMat, brakeGlowMat,
-    shadowGeo, shadowMat, glowTex, headTex, tailTex, poolTex, poolGeo, envMap: null, envRT: null,
+    shadowGeo, shadowMat, shadowTex, glowTex, headTex, tailTex, poolTex, poolGeo, envMap: null, envRT: null,
   };
   return shared;
 }
@@ -2441,7 +2447,7 @@ export async function buildRealAIPack(modelKey, count, colors = [], opts = {}) {
     });
     if (sh.shadowGeo && sh.shadowMat) {
       const disc = new THREE.Mesh(sh.shadowGeo, sh.shadowMat);
-      disc.position.y = 0.02; disc.scale.set(2.45, 1, 5.0); disc.renderOrder = 1; cg.add(disc);
+      disc.position.y = 0.03; disc.scale.set(2.45, 1, 5.0); disc.renderOrder = 1; cg.add(disc);
     }
     // v19 rival FX: pooled boost flame + brake-light flare sprites
     const flameMat = new THREE.SpriteMaterial({ map: sh.glowTex, color: 0x66d8ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });

@@ -3,9 +3,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=20';
-import { getCarEnvMap } from './car.js?v=20';
-import { setModelEnvMap } from './models.js?v=20';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, mulberry32, mod } from './util.js?v=21';
+import { getCarEnvMap } from './car.js?v=21';
+import { setModelEnvMap } from './models.js?v=21';
 
 const DS = 2.0;
 
@@ -610,10 +610,10 @@ function buildNordWorld(scene, track, mode) {
   // v12 crisp road paint + kerbs riding the real centreline/elevation (visible immediately, aligned to the GLB road)
   const half = track.halfWidth;
   {
-    const edgeMat = own(new THREE.MeshBasicMaterial({ color: 0xf4f6fa, transparent: true, opacity: 0.9, depthWrite: false }));
-    const ctrMat = own(new THREE.MeshBasicMaterial({ color: 0xf2f4f8, transparent: true, opacity: 0.72, depthWrite: false }));
-    const curbMat = own(new THREE.MeshBasicMaterial({ map: own(curbTexture()), transparent: true, opacity: 0.96 }));
-    const pEdge = 0.075;
+    const edgeMat = own(new THREE.MeshBasicMaterial({ color: 0xf4f6fa, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    const ctrMat = own(new THREE.MeshBasicMaterial({ color: 0xf2f4f8, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    const curbMat = own(new THREE.MeshBasicMaterial({ map: own(curbTexture()), transparent: true, opacity: 0.96, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    const pEdge = 0.016;   // v20: road paint hugs the asphalt (was 7.5 cm — it sliced the bottom of tyres)
     for (const sx of [-1, 1]) {
       const a = sx > 0 ? half - 0.42 : -(half - 0.20), b = sx > 0 ? half - 0.20 : -(half - 0.42);
       const line = closedRibbon(track, a, b, pEdge, edgeMat, 8);
@@ -625,7 +625,7 @@ function buildNordWorld(scene, track, mode) {
     const predK = (i) => Math.abs(track.kappa[i]) > 0.0085 || Math.abs(track.kappa[(i + 4) % track.n]) > 0.0085;
     for (const sx of [-1, 1]) {
       const a = sx > 0 ? half + 0.02 : -(half + 0.46), b = sx > 0 ? half + 0.46 : -(half + 0.02);
-      const kerb = segmentedRibbon(track, a, b, 0.085, curbMat, 3, predK);
+      const kerb = segmentedRibbon(track, a, b, 0.022, curbMat, 3, predK);
       kerb.renderOrder = 1; group.add(kerb);
     }
   }
@@ -1341,8 +1341,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
     // curbs on corners
     const curbMat = trackD(new THREE.MeshLambertMaterial({ map: trackD(curbTexture()), side: THREE.DoubleSide }));
     const curbPred = (i) => Math.abs(track.kappa[i]) > 0.0095;
-    add(segmentedRibbon(track, -half - 1.3, -half, 0.045, curbMat, 2.4, curbPred));
-    add(segmentedRibbon(track, half, half + 1.3, 0.045, curbMat, 2.4, curbPred));
+    add(segmentedRibbon(track, -half - 1.3, -half, 0.02, curbMat, 2.4, curbPred));
+    add(segmentedRibbon(track, half, half + 1.3, 0.02, curbMat, 2.4, curbPred));
 
     // sponsor barrier walls — the right-hand ribbon is seen from the opposite side of the
     // same u-direction, so flip U on its own texture to keep the lettering readable.
@@ -1433,8 +1433,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
         const s = i * DS;
         return s >= dz.s0 && s <= dz.s1;
       };
-      add(segmentedRibbon(track, -half - 0.32, -half - 0.12, 0.05, cyanMat, 2, zonePred));
-      add(segmentedRibbon(track, half + 0.12, half + 0.32, 0.05, cyanMat, 2, zonePred));
+      add(segmentedRibbon(track, -half - 0.32, -half - 0.12, 0.02, cyanMat, 2, zonePred));
+      add(segmentedRibbon(track, half + 0.12, half + 0.32, 0.02, cyanMat, 2, zonePred));
     }
 
     // big sponsor billboards outside corners
@@ -1959,8 +1959,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
     add(closedRibbon(track, half + 0.12, half + 1.3, 0.03, walkMat, 8));
     const curbMat = trackD(new THREE.MeshLambertMaterial({ map: trackD(curbTexture()), side: THREE.DoubleSide }));
     const curbPred = (i) => Math.abs(track.kappa[i]) > 0.0095;
-    add(segmentedRibbon(track, -half - 1.28, -half, 0.05, curbMat, 2.4, curbPred));
-    add(segmentedRibbon(track, half, half + 1.28, 0.05, curbMat, 2.4, curbPred));
+    add(segmentedRibbon(track, -half - 1.28, -half, 0.02, curbMat, 2.4, curbPred));
+    add(segmentedRibbon(track, half, half + 1.28, 0.02, curbMat, 2.4, curbPred));
     const wallTex = trackD(sponsorWallTexture());
     const wallMat = trackD(new THREE.MeshLambertMaterial({ map: wallTex, side: THREE.DoubleSide }));
     // v15 — IMG_0982: the right-hand barrier ribbon runs U in the opposite direction, so its own texture copy is
@@ -3135,27 +3135,27 @@ export function buildWorld(scene, track, mode, opts = {}) {
       touge: [
         // v18.5 — the tall mountain diorama fought the night-touge chase sightline (dark overhang above the road), so it moved to
         // CANYON; touge keeps only low night-city blocks tucked outside the corridor ring.
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=20', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=21', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
       ],
       canyon: [
-        { url: 'assets/models/env/bd_touge_mountain.glb?v=20', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=21', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
       ],
       rain: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=20', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=20', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=20', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=21', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=21', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=21', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
       ],
       apexgp: [
-        { url: 'assets/models/env/bd_overpass.glb?v=20', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
-        { url: 'assets/models/env/bd_city_seoul.glb?v=20', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=21', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=21', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
       ],
       monaco: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=20', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=20', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=21', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=21', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
       ],
       // v19 — A→B COAST SPRINTS: the full drone photogrammetry diorama wraps the whole sprint (gentle Draco bake, zero crushed cliffs)
-      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=20', diam: 560, y: -15, tint: 1.0, center: true, rot: 0.42 } ],
-      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=20', diam: 560, y: -12, tint: 1.0, center: true, rot: 1.15 } ],
+      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=21', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
+      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=21', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
     };
     const list = cfgAll[theme] || (isMetro ? cfgAll.rain : null);
     if (!list) return;
@@ -3186,16 +3186,36 @@ export function buildWorld(scene, track, mode, opts = {}) {
           }
         });
         if (cfg.center) {
-          // v19 drone-map hero diorama: the whole coastline wraps the sprint course
+          // v20 (#22994) — the drone coastline scan is STRICTLY BESIDE the sprint course (never under/through the road!).
+          // Clearance: diorama box edge stays >= trackHalfWidth + 26 m away from every point of the drivable spline.
+          let tMinX = 1e9, tMaxX = -1e9, tMinZ = 1e9, tMaxZ = -1e9;
+          for (let i = 0; i < track.n; i += 2) { const q = track.at(i, 0, {}); if (q.x < tMinX) tMinX = q.x; if (q.x > tMaxX) tMaxX = q.x; if (q.z < tMinZ) tMinZ = q.z; if (q.z > tMaxZ) tMaxZ = q.z; }
           const holder = new THREE.Group(); const pivot = new THREE.Group();
           src.position.set(-ctr.x, 0, -ctr.z);
           pivot.add(src); holder.add(pivot);
           holder.scale.setScalar(cfg.diam / Math.max(size.x, size.z));
-          holder.position.set(ccx, cfg.y || 0, ccz);
           holder.rotation.y = cfg.rot || 0;
+          const rad = (cfg.diam || 560) * 0.5;
+          // conservative world-space AABB half-extent of the rotated diorama
+          const hx = rad * (Math.abs(Math.cos(cfg.rot || 0)) + Math.abs(Math.sin(cfg.rot || 0))) * 0.72;
+          const hz = hx;
+          const margin = track.halfWidth + 26;
+          const side = cfg.side || 1;
+          const px = side > 0 ? tMaxX + margin + hx : tMinX - margin - hx;
+          const pz = ccz + (cfg.zOff || 0);
+          holder.position.set(px, cfg.y || 0, pz);
           holder.name = 'coastDiorama';
           group.add(holder);
-          bdDebug.push({ url: cfg.url, x: Math.round(ccx), z: Math.round(ccz), diam: cfg.diam, center: true });
+          // v20 FIX: the estimate above can underestimate the real footprint (ships/islets poke past r) → measure the true
+          // world AABB and push the diorama further aside so its box stays >= halfWidth + 16 m clear of the track bbox.
+          try {
+            holder.updateWorldMatrix(true, true);
+            const wb = new THREE.Box3().setFromObject(holder);
+            const need = side > 0 ? wb.min.x - (tMaxX + margin) : (tMinX - margin) - wb.max.x;
+            if (need < 0) { holder.position.x += side > 0 ? -need : need; holder.updateWorldMatrix(true, true); }
+            px = holder.position.x;
+          } catch (e) {}
+          bdDebug.push({ url: cfg.url, x: Math.round(px), z: Math.round(pz), diam: cfg.diam, center: true, clear: margin });
           if (typeof window !== 'undefined') window.__bdDebug = bdDebug;
           return;
         }

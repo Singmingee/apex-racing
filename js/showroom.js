@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=20';
-import { getLoadProgress, preloadModel } from './models.js?v=20';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=20';
-import { clamp, IS_IOS } from './util.js?v=20';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=21';
+import { getLoadProgress, preloadModel } from './models.js?v=21';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=21';
+import { clamp, IS_IOS } from './util.js?v=21';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 
@@ -73,7 +73,7 @@ function floorTex() {
 function softShadowTex() {
   return canvasTex(256, 256, (ctx, w, h) => {
     const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    g.addColorStop(0, 'rgba(0,0,0,0.92)'); g.addColorStop(0.42, 'rgba(0,0,0,0.6)'); g.addColorStop(0.78, 'rgba(0,0,0,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(0,0,0,0.96)'); g.addColorStop(0.38, 'rgba(0,0,0,0.72)'); g.addColorStop(0.72, 'rgba(0,0,0,0.26)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   });
 }
@@ -334,9 +334,9 @@ export function createShowroom(renderer) {
     pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.02, 0); pool.renderOrder = 3; studio.add(pool);
   }
 
-  const carShadowMat = track(new THREE.MeshBasicMaterial({ map: track(softShadowTex()), transparent: true, opacity: 0.88, depthWrite: false }));
-  const carShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(3.8, 6.6)), carShadowMat);
-  carShadow.rotation.x = -Math.PI / 2; carShadow.position.y = 0.022; carShadow.renderOrder = 3; scene.add(carShadow);
+  const carShadowMat = track(new THREE.MeshBasicMaterial({ map: track(softShadowTex()), transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  const carShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(1, 1)), carShadowMat);
+  carShadow.rotation.x = -Math.PI / 2; carShadow.position.y = 0.018; carShadow.renderOrder = 3; scene.add(carShadow);
 
   // ============================================================================
   // v15 — THREE LUXURY GARAGE / SHOWROOM THEMES
@@ -548,7 +548,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_neon_gallery'; G.visible = false; scene.add(G);
     themeGroups.neon_gallery = G;
     const ngLoader = new GLTFLoader();
-    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=20', (gltf) => {
+    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=21', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -610,7 +610,7 @@ export function createShowroom(renderer) {
     themeGroups.cinematic_garage = G;
     const cgLoader = new GLTFLoader();
     const cgDraco = new DRACOLoader(); cgDraco.setDecoderPath('vendor/libs/draco/gltf/'); cgLoader.setDRACOLoader(cgDraco);
-    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=20', (gltf) => {
+    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=21', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -645,7 +645,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_vr_showroom'; G.visible = false; scene.add(G);
     themeGroups.vr_showroom = G;
     const vrLoader = new GLTFLoader();
-    vrLoader.load('assets/models/showroom_vr.glb?v=20', (gltf) => {
+    vrLoader.load('assets/models/showroom_vr.glb?v=21', (gltf) => {
       const root = gltf.scene;
       root.position.set(0, 0, VR_Z_SHIFT);
       root.traverse((o) => {
@@ -723,7 +723,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_studio_v1'; G.visible = false; scene.add(G);
     themeGroups.studio_v1 = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_studio_v1.glb?v=20', (gltf) => {
+    ld.load('assets/models/showroom_studio_v1.glb?v=21', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -731,12 +731,14 @@ export function createShowroom(renderer) {
         const oldM = o.material;
         let m;
         if (/Tile|Slate|Floor/i.test(nm)) {
-          m = new THREE.MeshStandardMaterial({ map: oldM && oldM.map ? oldM.map : null, color: 0x7d8796, roughness: 0.2, metalness: 0.62, envMap: envMap || null, envMapIntensity: 1.35, side: THREE.DoubleSide });
-          if (m.map) { m.map.wrapS = THREE.RepeatWrapping; m.map.wrapT = THREE.RepeatWrapping; try { m.map.repeat.set(5, 5); } catch (e) {} }
+          // v20 (#22754/#22776): dark charcoal satin-slate floor — kills the harsh white spotlight blob & gives the tyres a deep contact shadow
+          m = new THREE.MeshStandardMaterial({ map: oldM && oldM.map ? oldM.map : null, color: 0x2a2e36, roughness: 0.56, metalness: 0.34, envMap: envMap || null, envMapIntensity: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+          if (m.map) { m.map.wrapS = THREE.RepeatWrapping; m.map.wrapT = THREE.RepeatWrapping; try { m.map.repeat.set(6, 6); } catch (e) {} }
         } else if (/light/i.test(nm)) {
-          m = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, side: THREE.DoubleSide });
+          // softer LED rib intensity — no blown-out exposure
+          m = new THREE.MeshBasicMaterial({ color: 0xc8d4ea, fog: false, toneMapped: false, side: THREE.DoubleSide });
         } else {
-          m = new THREE.MeshStandardMaterial({ color: 0x15171d, roughness: 0.38, metalness: 0.62, envMap: envMap || null, envMapIntensity: 0.95, side: THREE.DoubleSide });
+          m = new THREE.MeshStandardMaterial({ color: 0x121419, roughness: 0.46, metalness: 0.5, envMap: envMap || null, envMapIntensity: 0.65, side: THREE.DoubleSide });
         }
         try { if (oldM && oldM.dispose) oldM.dispose(); } catch (e) {}
         o.material = m; o.frustumCulled = false;
@@ -759,7 +761,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_blue_turntable'; G.visible = false; scene.add(G);
     themeGroups.blue_turntable = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_blue_turntable.glb?v=20', (gltf) => {
+    ld.load('assets/models/showroom_blue_turntable.glb?v=21', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -785,7 +787,7 @@ export function createShowroom(renderer) {
   }
 
   const THEME_CFG = {
-    studio_v1: { hemi: [0xdde8ff, 0x08090d, 0.62], key: [0xffffff, 560], top: [0xf2f6ff, 340], rimA: [0x9fc8ff, 340], rimB: [0xffffff, 240], fill: [0xd8e4ff, 170], shadowOp: 0.95, bg: 0x030409, fog: [0x05070c, 24, 70], exposure: 1.06 },
+    studio_v1: { hemi: [0xcfdcf5, 0x07080b, 0.34], key: [0xfff6ea, 205], top: [0xe6eefc, 95], rimA: [0x8fbcf5, 170], rimB: [0xfff2e0, 115], fill: [0xc6d6f0, 60], shadowOp: 1.0, bg: 0x030409, fog: [0x05070c, 24, 70], exposure: 0.76 },
     blue_turntable: { hemi: [0xdde8ff, 0x1a1a22, 0.85], key: [0xfff4e2, 600], top: [0xeef4ff, 380], rimA: [0x3aa0ff, 400], rimB: [0xffe2c0, 250], fill: [0xdfe9ff, 210], shadowOp: 0.85, bg: 0x0a0c12, fog: [0x0d1016, 30, 95], exposure: 1.05 },
     cinematic_garage: { hemi: [0xffe4c4, 0x0e1116, 0.60], key: [0xfff1dd, 430], top: [0xffe8cc, 240], rimA: [0xffa64d, 340], rimB: [0xffd7a0, 230], fill: [0xffe6cc, 140], shadowOp: 0.92, bg: 0x07090d, fog: [0x0a0c11, 30, 120], exposure: 1.04 },
     neon_gallery: { hemi: [0xffe6cc, 0x12141a, 0.50], key: [0xfff3e4, 470], top: [0xfff8ee, 250], rimA: [0xffb347, 380], rimB: [0xffd9a0, 260], fill: [0xfff0dc, 130], shadowOp: 0.9, bg: 0x0a0d13, fog: [0x0c1018, 34, 150], exposure: 1.02 },
@@ -794,9 +796,9 @@ export function createShowroom(renderer) {
     warm_garage: { hemi: [0xffe2bd, 0x1a1109, 0.52], key: [0xfff0dc, 360], top: [0xffd9a8, 190], rimA: [0xffb45c, 260], rimB: [0xff9a46, 140], fill: [0xffe2c4, 110], shadowOp: 0.86, bg: 0x110b07, fog: [0x19110a, 34, 120], exposure: 0.98 },
     neon_bunker: { hemi: [0xdfe8ff, 0x0a0c12, 0.55], key: [0xffffff, 560], top: [0xf2f6ff, 300], rimA: [0xffc27a, 380], rimB: [0xffe6c8, 230], fill: [0xd8e4ff, 150], shadowOp: 0.88, bg: 0x05070c, fog: [0x06080e, 34, 120], exposure: 1.04 },
   };
-  let themeName = 'studio_v1';
+  let themeName = 'cinematic_garage';
   function setTheme(name) {
-    const n = SHOWROOM_THEMES.includes(name) ? name : 'studio_v1';
+    const n = SHOWROOM_THEMES.includes(name) ? name : 'cinematic_garage';
     themeName = n;
     for (const k of SHOWROOM_THEMES) { const g = themeGroups[k]; if (g) g.visible = (k === n); }
     const L = THEME_CFG[n];
@@ -823,11 +825,11 @@ export function createShowroom(renderer) {
   const carRefs = new WeakMap();
 
   // ---------------- car instance + mirror reflection + LOADING TRANSITION ----------------
-  const CAR_Y = 0.014;   // wheels rest directly on the flat studio floor
+  const CAR_Y = 0.03;   // v20: wheels rest directly on the flat studio floor (small pad keeps tyres clear of 16-bit depth floors & rotated wheel bounds)
   let car = null, carId = null, carAppearance = null, carZoom = 1;
   let mirrorWrap = null, mirrorClone = null, mirrorMats = [];
   let swap = null, pulse = 0, leaving = null;   // v13: leaving = quick rollout of the outgoing car (wheels roll as it exits)
-  const SLIDE_IN_DUR = 0.18;   // v17: snappy 0.18 s reveal after the prefetched GLB is ready
+  const SLIDE_IN_DUR = 0.20;   // v20 (#22673): snappy 0.20 s cross-slide reveal after the prefetched GLB is ready
   const fadedMats = [];
   // loading state: pending car while its GLB streams in (token cancels stale loads)
   let pending = null;
@@ -905,7 +907,7 @@ export function createShowroom(renderer) {
     if (mirrorWrap) mirrorWrap.visible = themeName !== 'neon_gallery';
     if (mirrorClone && car && carShadow) {
       const sz = car.size || [2.1, 1.2, 4.6];
-      carShadow.scale.set(sz[0] * 0.62, sz[2] * 0.44, 1);
+      carShadow.scale.set(sz[0] * 1.42, sz[2] * 1.18, 1);   // v20: tight deep contact shadow hugging the tyres (was a 13 m streak)
     }
   }
 
@@ -1356,7 +1358,7 @@ export function createShowroom(renderer) {
       const k = Math.min(1, swap.t / swap.dur);
       const e = 1 - Math.pow(1 - k, 3);
       const dir = swap.dir;
-      const nz = -dir * 6.8 * (1 - e);
+      const nz = -dir * 4.6 * (1 - e);
       const dz = nz - car.group.position.z;
       car.group.position.x = dir * 0.5 * (1 - e);
       car.group.position.z = nz;
@@ -1473,7 +1475,7 @@ export function createShowroom(renderer) {
     disposables.length = 0;
   }
 
-  setTheme('studio_v1');
+  setTheme('cinematic_garage');
   applyCamera();
   return { scene, camera, setCar, updateAppearance, update, render, resize, setViewShift, setSceneMode, setQuality, setActive, getActive: () => active, dragStart, dragMove, dragEnd, dragWheel, dragPinch, getState, getCar: () => car, dispose, setChristmas, getTheme, setTheme, themes: SHOWROOM_THEMES, carSlot };
 }
