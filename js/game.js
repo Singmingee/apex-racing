@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=25';
-import { buildWorld } from './world.js?v=25';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=25';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=25';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=25';
-import { RaceAudio } from './audio.js?v=25';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=25';
-import * as garage from './garage.js?v=25';
-import { createShowroom } from './showroom.js?v=25';
-import { BgmPlayer } from './bgm.js?v=25';
-import * as cloud from './cloud.js?v=25';
-import * as mp from './multiplayer.js?v=25';
-import * as admin from './admin.js?v=25';
-import * as mail from './mail.js?v=25';
-import * as career from './career.js?v=25';
-import * as pad from './pad.js?v=25';
-import * as presence from './presence.js?v=25';
-import { buildProps } from './props.js?v=25';
-import { initIconSweep } from './icons.js?v=25';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=26';
+import { buildWorld } from './world.js?v=26';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=26';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=26';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=26';
+import { RaceAudio } from './audio.js?v=26';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=26';
+import * as garage from './garage.js?v=26';
+import { createShowroom } from './showroom.js?v=26';
+import { BgmPlayer } from './bgm.js?v=26';
+import * as cloud from './cloud.js?v=26';
+import * as mp from './multiplayer.js?v=26';
+import * as admin from './admin.js?v=26';
+import * as mail from './mail.js?v=26';
+import * as career from './career.js?v=26';
+import * as pad from './pad.js?v=26';
+import * as presence from './presence.js?v=26';
+import { buildProps } from './props.js?v=26';
+import { initIconSweep } from './icons.js?v=26';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 25; // v24 SPRINT — 4 downloaded game-track GLBs (desert/racetrack/city/cherry), procedural map PBR overhaul, iPad glow speckle fix
+const APP_VERSION = 26; // v24 SPRINT — 4 downloaded game-track GLBs (desert/racetrack/city/cherry), procedural map PBR overhaul, iPad glow speckle fix
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -1621,21 +1621,29 @@ function resetRace(race) {
   // v13 — full 8-car grid: clean 2-column × 4-row STAGGERED slots centred on the road width
   // (works on every width incl. Nordschleife 8.9 m & SKYLINE EXPRESS 13.5 m; sprint grids start ahead of s=0)
   const gridTotal = 1 + aiCount;
-  const gridLat = Math.min(2.0, Math.max(0.9, tr.halfWidth * 0.36));
-  // v18 — proper staggered motorsport 2×4 formation: left/right alternating at ±(half*0.36), row gap 9.8m, 3.2m stagger
-  const GRID_ROW = 9.8, GRID_STAGGER = 3.2;
+  // v25 (#24484) — grid spacing MUST keep >= 2.7 m centre-to-centre lateral separation (car width ~2.0 m + mirror gap)
+  // on EVERY track, or fall back to a single-file grid when the road is too narrow for two abreast → no two cars can EVER
+  // spawn overlapping (CITY OVERPASS 8-car grid overlap fix).
+  const GRID_ROW = 9.8, GRID_STAGGER = 3.2, GRID_MIN_SEP = 2.7, GRID_SINGLE_ROW = 6.8;
+  const gridMaxLat = Math.max(0, tr.halfWidth - 1.15);
+  const gridTwoAb = gridMaxLat * 2 >= GRID_MIN_SEP;
+  const gridLat = gridTwoAb ? Math.min(2.0, Math.max(GRID_MIN_SEP / 2, Math.min(gridMaxLat, tr.halfWidth * 0.36))) : 0;
   const gridSlots = [];
-  { let r = 0; while (gridSlots.length < gridTotal) { for (let c = 0; c < 2 && gridSlots.length < gridTotal; c++) gridSlots.push({ dist: 6.0 + r * GRID_ROW + c * GRID_STAGGER, lat: (c === 0 ? 1 : -1) * gridLat }); r++; } }
+  const gridSlotAt = (k) => gridSlots[k] || (gridTwoAb
+    ? { dist: 6.0 + Math.floor(k / 2) * GRID_ROW + (k % 2) * GRID_STAGGER, lat: (k % 2 === 0 ? 1 : -1) * gridLat }
+    : { dist: 6.0 + k * GRID_SINGLE_ROW, lat: 0 });
+  if (gridTwoAb) { let r = 0; while (gridSlots.length < gridTotal) { for (let c = 0; c < 2 && gridSlots.length < gridTotal; c++) gridSlots.push({ dist: 6.0 + r * GRID_ROW + c * GRID_STAGGER, lat: (c === 0 ? 1 : -1) * gridLat }); r++; } }
+  else { for (let k = 0; k < gridTotal; k++) gridSlots.push({ dist: 6.0 + k * GRID_SINGLE_ROW, lat: 0 }); }
   const aiSlots = gridSlots.slice(0, aiCount);
-  let pSlot = gridSlots[aiCount] || { dist: 6, lat: 0 };
+  let pSlot = gridSlots[aiCount] || gridSlotAt(aiCount);
   if (race.multi) {
     // multi grid: joinedAt order (host first). Each player gets their own staggered slot.
     const players = Object.values(race.multi.players || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0) || String(a.pid).localeCompare(String(b.pid)));
     const myIdx = Math.max(0, players.findIndex((pl) => pl.pid === race.multi.pid));
     race.multi.myIdx = myIdx;
-    pSlot = { dist: 6 + Math.floor(myIdx / 2) * GRID_ROW + (myIdx % 2) * GRID_STAGGER, lat: (myIdx % 2 === 0 ? -1 : 1) * gridLat };
+    pSlot = gridSlotAt(myIdx);
   } else if (!aiCount) pSlot = { dist: 6, lat: 0 };
-  race.grid = { lat: gridLat, maxDist: Math.max(pSlot.dist, ...aiSlots.map((s) => s.dist), 8) };
+  race.grid = { lat: gridLat, twoAb: gridTwoAb, minSep: gridTwoAb ? gridLat * 2 : 0, maxDist: Math.max(pSlot.dist, ...aiSlots.map((s) => s.dist), 8) };
   placeCarAt(p, sprint ? pSlot.dist : mod(-pSlot.dist, tr.L), pSlot.lat);
   p.totalDist = sprint ? pSlot.dist : -pSlot.dist;
   p.gauge = cfg.phys.gaugeStart;
@@ -1649,7 +1657,7 @@ function resetRace(race) {
     race.aiProfile = profile;
     for (let i = 0; i < aiCount; i++) {
       const car = aiCars[i];
-      const slot = aiSlots[i] || { dist: 5 + i * 5, lat: (i % 2 ? -1 : 1) * gridLat };
+      const slot = aiSlots[i] || gridSlotAt(i);
       const off = slot.dist, lat = slot.lat;
       const aiS = sprint ? off : mod(-off, tr.L);
       const pt = tr.pointAt(aiS, lat, {});
@@ -1660,7 +1668,7 @@ function resetRace(race) {
       const laneBias = lanePattern[i % lanePattern.length] * halfLane + (sprint ? 0 : 0);
       const ai = {
         id: i, name: cfg.ai.names[i] || ('RIVAL ' + (i + 1)), car, color: cfg.ai.colors[i % cfg.ai.colors.length],
-        x: pt.x, z: pt.z, yaw: pt.yaw, speed: 0, s: sprint ? aiS : nr.s, idx: nr.idx, lat, laneBias,
+        x: pt.x, z: pt.z, yaw: pt.yaw, speed: 0, s: sprint ? aiS : nr.s, idx: nr.idx, lat, gridLat: lat, laneBias,
         totalDist: sprint ? off : -off, gauge: 0.85, drsActive: false, skill: 0.955 + i * 0.007,
         finished: false, finishTime: 0, eliminated: false, brakingVis: false, prevTarget: 0,
         boosting: false, boostT: 0, knockT: 0, startBoost: 0.8, infected: false,
@@ -1679,8 +1687,8 @@ function resetRace(race) {
     const players = Object.values(race.multi.players || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0) || String(a.pid).localeCompare(String(b.pid)));
     for (const rem of race.remotes || []) {
       const k = Math.max(0, players.findIndex((pl) => pl.pid === rem.pid));
-      const off = 6 + Math.floor(k / 2) * 9.8 + (k % 2) * 3.2;
-      const lat = (k % 2 === 0 ? -1 : 1) * gridLat;
+      const rslot = gridSlotAt(k);
+      const off = rslot.dist, lat = rslot.lat;
       const pt = tr.pointAt(mod(-off, tr.L), lat, {});
       const nr = tr.nearest(pt.x, pt.z, null, 0, {});
       rem.x = rem.tx = pt.x; rem.z = rem.tz = pt.z; rem.yaw = rem.tyaw = pt.yaw; rem.inited = true;
@@ -1767,7 +1775,8 @@ function launchRace(opts = {}) {
     stats: carStats, carDef: eqDef,
     countdownT: 0, lightsOn: 0, raceTime: 0, lapStart: 0, lapTimes: [], goTimer: 0,
     shake: 0, roll: 0, camMode: cfg.defaultCam, fov: cfg.fovBase, fxIntensity: 0, fovPunch: 0, fovPunchV: 0,
-    totalLaps: opts.laps || cfg.laps, totalCars: 1 + aiCount, result: null, finishedShown: false,
+    // v25 (#25007) — OPEN A→B tracks are ALWAYS a single-lap sprint: never "CLASSIC · 3랩" on SKYLINE EXPRESS etc.
+    totalLaps: (track && track.sprint) ? 1 : (opts.laps || cfg.laps), totalCars: 1 + aiCount, result: null, finishedShown: false,
     cornerInfo: null, mm: null, aiProfile: null,
     mapId, stage: opts.stage || null, rule: opts.rule || null, aiCount,
     earningKind: opts.earningKind || null, tutorial: !!opts.tutorial,
@@ -3378,12 +3387,16 @@ function stepPlayer(race, h, inp) {
       const align = (driftNow ? ph.alignDrift : ph.alignGrip) * feel.alignHigh;
       const sliding = driftNow || Math.abs(slip) > peak * 1.15;
       if (sliding) {
-        p.yaw += slip * align * h * smoothstep(0.06, 0.34, Math.abs(slip));
+        // v25 (#24500) — when the wheel is released on a slide (no drift latch, near-zero steer) the nose snaps straight back
+        // toward the velocity vector within ~0.3 s instead of lingering on a sticky diagonal crab angle.
+        const sstep = smoothstep(0.06, 0.34, Math.abs(slip));
+        const str8 = (!driftNow && Math.abs(p.steer) < 0.15) ? Math.max(sstep, 0.85) : sstep;
+        p.yaw += slip * align * h * str8;
         if (Math.abs(slip) > 0.95) p.yaw += slip * 3.4 * h;
         // steering against the slide straightens the car cleanly and fast (recover out of drift)
         if (p.steer * slip < -0.04) p.yaw += slip * feel.counter * h * Math.min(1, Math.abs(p.steer));
       } else {
-        p.yaw += slip * align * h * 0.62;
+        p.yaw += slip * align * h * 0.82;
       }
     }
     p.slidingNow = driftNow || (absVL > 6 && Math.abs(Math.atan2(vR, absVL)) > peak);
@@ -3420,13 +3433,24 @@ function postPlayer(race, dt, inp) {
       const scrub = clamp(1 - wallImpact * 0.016, 0.74, 0.97);
       p.vx *= scrub; p.vz *= scrub;
     }
+    // v25 (#24500) — CRAB-WALK FIX: while scraping the wall the old clamp slid the car sideways along the barrier with its nose
+    // still angled diagonally. Now the nose is steered smoothly back parallel to the wall/velocity (like a guardrail) and any
+    // steering pressed further INTO the barrier bleeds off — a diagonal crab angle can never stick.
+    if ((sign > 0 && p.steer < 0) || (sign < 0 && p.steer > 0)) p.steer *= Math.max(0, 1 - 12 * dt);
+    const spW = Math.hypot(p.vx, p.vz);
+    if (spW > 2.5) {
+      const vAng = Math.atan2(p.vx, p.vz);
+      const dAng = wrapAngle(vAng - p.yaw);
+      if (Math.abs(dAng) > 0.005 && Math.abs(dAng) < 1.35) p.yaw += dAng * Math.min(1, 18 * dt);
+    }
     // re-project onto the track after clamping
     nr = tr.nearest(p.x, p.z, nr.idx, 10, nr);
   }
   // v19 (#22419) HARD END-OF-TRACK GATE (A→B sprint): the course ends at s=tr.L — brake & hold the car at the finish line,
   // so NO car can ever drive off the end of the map into the void.
   // v22 (#24154) — procedural sprint centrelines end at sample n-1 ((n-1)*ds); clamp the end gate to that reachable sample.
-  const trEnd = tr.sprint ? Math.min(tr.finishS || tr.L, (tr.n - 1) * tr.ds + 0.4) : tr.L;
+  // v25 (#25016) — physical end-of-course gate now sits at the END of the ~100 m run-off (track.L); the race itself finishes at tr.finishS.
+  const trEnd = tr.sprint ? Math.min(tr.L, (tr.n - 1) * tr.ds + 0.4) : tr.L;
   if (tr.sprint && nr.s >= trEnd - 0.35) {
     const sHold = Math.max(0, trEnd - 0.55), latHold = clamp(nr.lat, -(tr.halfWidth - 0.9), tr.halfWidth - 0.9);
     const hp = tr.pointAt(sHold, latHold, tmpP);
@@ -3467,6 +3491,7 @@ function postPlayer(race, dt, inp) {
       const finReach = Math.min(fin, (tr.n - 1) * tr.ds + 0.4);
       if (p.s >= finReach - 0.72 || p.totalDist >= finReach - 0.35) p.totalDist = Math.max(p.totalDist, fin);   // crossed the finish gate
       p.sprintMaxProg = Math.max(p.sprintMaxProg || 0, p.totalDist / fin);
+      if (p.sprintMaxProg >= 0.90) prewarmAbStage();   // v25 (#24283) — pre-warm the finish stage at ~90% → 0 ms hitch on crossing
       if (p.lapsDone < 1 && p.sprintMaxProg >= 0.99 && p.totalDist >= fin - 0.05) {
         p.totalDist = fin; p.lapsDone = 1;
         onLapComplete(race, 1);
@@ -3727,8 +3752,9 @@ function onLapComplete(race, lapsDone) {
   race.lapTimes.push(lapTime);
   race.lapStart = race.raceTime;
   const sessionBest = Math.min(...race.lapTimes);
-  // DRIFT challenge stages end on the stage timer, not on laps
-  if (lapsDone >= race.totalLaps && race.rule !== 'drift') {
+  // DRIFT challenge stages end on the stage timer, not on laps. v25 (#25007): on an open A→B track the FIRST finish
+  // crossing (progress ≥ 100 %) ALWAYS ends the race — regardless of mode/laps (hard finish guard, no end-wall pile-up).
+  if ((lapsDone >= race.totalLaps && race.rule !== 'drift') || (tr.sprint && lapsDone >= 1 && race.rule !== 'drift')) {
     finishRace(race);
   } else {
     const isBest = lapTime <= sessionBest + 1e-6;
@@ -3930,8 +3956,11 @@ function updateAI(race, dt) {
       ai.finished = true; ai.finishTime = race.raceTime;
     }
 
+    // v25 (#24484) — GRID LOCK: while the 3·2·1 countdown rolls, rivals STAY on their staggered grid slots (no lateral slide to
+    // their racing lanes → grid cars can never converge and overlap before GO!)
+    if (racing) {
     // lane target: personal spread lane + inside line + smart overtaking avoidance (never a wall)
-    const maxLat = tr.halfWidth - 1.3;
+    const maxLat = Math.max(0.4, tr.halfWidth - 1.3);
     let targetLat = ai.laneBias + clamp(tr.kappa[aheadIdx] * 42, -2.4, 2.4) * cfg.ai.lineAmount * 0.55;
     // v14.2 — deliberate ramp seeking: steer toward slim jump ramps and launch airborne!
     let rampSeek = null;
@@ -3987,6 +4016,7 @@ function updateAI(race, dt) {
     targetLat = clamp(targetLat, -maxLat, maxLat);
     // v17 smooth AI: small dead-band on the lateral target stops micro left/right twitching while following splines / drafting
     if (Math.abs(targetLat - ai.lat) > 0.10 || rampSeek) ai.lat = damp(ai.lat, targetLat, rampSeek ? 2.8 : 1.8, dt);
+    } else ai.lat = ai.gridLat != null ? ai.gridLat : ai.lat;
     const pt = tr.pointAt(ai.s, ai.lat, tmpP);
     ai.x = pt.x; ai.z = pt.z; ai.yaw = pt.yaw; ai.idx = idx;
     // v16 — exponential render-pose damping: rivals glide smoothly along the spline (no per-frame snapping/jitter)
@@ -4060,18 +4090,76 @@ function updateAI(race, dt) {
       }
     }
   }
-  // player <-> AI soft collisions + v10 KNOCKDOWN (boosting side-slam / pinning a rival against the wall)
-  if (race.phase === 'race') {
+  // v25 (#24302) — SOLID CAR-TO-CAR COLLISION HITBOXES (player↔AI and AI↔AI, capsule closest-point push-out + bounce impulse)
+  // + v10 KNOCKDOWN (boosting side-slam / pinning a rival against the wall)
+  resolveCarCollisions(race, dt);
+  syncAILodPack(race);
+}
+
+// ============================================================================
+// v25 (#24302) — COLLISION HITBOXES: every car is a 2D CAPSULE (centre-line segment inflated by the real car half-width
+// ≈ 1.0 m → 2.0 m wide, full car length ≈ 4.5–4.9 m). Each physics tick player↔AI and AI↔AI pairs get crisp positional
+// push-out + glancing bounce impulse + bump SFX/sparks, so cars can never clip inside one another.
+// ============================================================================
+const CAR_HALF_W = 1.0;          // capsule radius (tube around the centre-line) → 2.0 m wide body
+const CAR_AXIS_LEN = 4.6;        // default capsule full length (overridden by the player's model length)
+const _capA = { x1: 0, z1: 0, x2: 0, z2: 0 }, _capB = { x1: 0, z1: 0, x2: 0, z2: 0 }, _segOut = { s: 0, t: 0, ax: 0, az: 0, bx: 0, bz: 0 };
+function carCapsule(x, z, yaw, halfLen, r, out) {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), hl = Math.max(0, halfLen - r);
+  out.x1 = x - fx * hl; out.z1 = z - fz * hl; out.x2 = x + fx * hl; out.z2 = z + fz * hl;
+  return out;
+}
+function closestSegSeg(p1x, p1z, q1x, q1z, p2x, p2z, q2x, q2z, out) {
+  const d1x = q1x - p1x, d1z = q1z - p1z, d2x = q2x - p2x, d2z = q2z - p2z;
+  const rx = p1x - p2x, rz = p1z - p2z;
+  const a = d1x * d1x + d1z * d1z, e = d2x * d2x + d2z * d2z, f = d2x * rx + d2z * rz;
+  const EPS = 1e-7; let s = 0, t = 0;
+  if (a <= EPS && e <= EPS) { s = 0; t = 0; }
+  else if (a <= EPS) { s = 0; t = clamp(f / e, 0, 1); }
+  else {
+    const c = d1x * rx + d1z * rz;
+    if (e <= EPS) { t = 0; s = clamp(-c / a, 0, 1); }
+    else {
+      const b = d1x * d2x + d1z * d2z, denom = a * e - b * b;
+      s = denom > EPS ? clamp((b * f - c * e) / denom, 0, 1) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); }
+      else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+    }
+  }
+  out.s = s; out.t = t;
+  out.ax = p1x + d1x * s; out.az = p1z + d1z * s;
+  out.bx = p2x + d2x * t; out.bz = p2z + d2z * t;
+  return out;
+}
+function resolveCarCollisions(race, dt) {
+  if (race.phase !== 'race' || !race.ai) return;
+  const tr = race.track, p = race.player;
+  const pHalfLen = (() => { const k = race.carDef && race.carDef.modelKey; const d = (k && MODEL_DB[k]) || null; return Math.max(3.6, Math.min(5.2, (d && d.len ? d.len : CAR_AXIS_LEN))) * 0.5; })();
+  const pR = CAR_HALF_W, aiR = CAR_HALF_W, aiHalf = CAR_AXIS_LEN * 0.5;
+  const pActive = !(p.wreckedT > 0) && !(p.invulnT > 0) && !p.inAir && (p.y || 0) < 0.6;
+  if (pActive) carCapsule(p.x, p.z, p.yaw, pHalfLen, pR, _capA);
+  // ---- player ↔ AI ----
+  if (pActive) {
     for (const ai of race.ai) {
-      if (ai.eliminated || ai.knockT > 0) continue;
-      const dx = p.x - ai.x, dz = p.z - ai.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 2.15) {
-        const nx = dx / (d || 1), nz = dz / (d || 1);
-        const push = 2.15 - d;
-        p.x += nx * push * 0.85; p.z += nz * push * 0.85;
+      if (ai.eliminated || ai.knockT > 0 || ai.inAir) continue;
+      if (Math.abs(p.x - ai.x) > 8 || Math.abs(p.z - ai.z) > 8) continue;
+      carCapsule(ai.x, ai.z, ai.yaw, aiHalf, aiR, _capB);
+      closestSegSeg(_capA.x1, _capA.z1, _capA.x2, _capA.z2, _capB.x1, _capB.z1, _capB.x2, _capB.z2, _segOut);
+      let nx = _segOut.ax - _segOut.bx, nz = _segOut.az - _segOut.bz;
+      const d = Math.hypot(nx, nz), minD = pR + aiR;
+      if (d < minD - 0.002) {
+        if (d < 1e-4) { nx = -Math.cos(ai.yaw); nz = Math.sin(ai.yaw); } else { nx /= d; nz /= d; }
+        const pen = minD - d;
+        // crisp positional push-out: player is pushed out 60%, the rival slides laterally away 40%
+        p.x += nx * pen * 0.60; p.z += nz * pen * 0.60;
+        const rX = tr.rightX[ai.idx], rZ = tr.rightZ[ai.idx];
+        const dLat = -(nx * rX + nz * rZ) * pen * 0.48;
+        const maxLat = Math.max(0.3, tr.halfWidth - 1.05);
+        const nl = clamp((ai.lat || 0) + dLat, -maxLat, maxLat);
+        if (nl !== ai.lat) { ai.lat = nl; const aq = tr.pointAt(ai.s, ai.lat, tmpP2); ai.x = aq.x; ai.z = aq.z; ai.yaw = aq.yaw; }
         const avx = ai.speed * Math.sin(ai.yaw), avz = ai.speed * Math.cos(ai.yaw);
-        const rel = (p.vx - avx) * nx + (p.vz - avz) * nz;
+        const rel = (p.vx - avx) * nx + (p.vz - avz) * nz;        // < 0 → approaching
         const latClose = Math.abs((p.vx - avx) * Math.cos(ai.yaw) - (p.vz - avz) * Math.sin(ai.yaw));
         const nearWall = Math.abs(ai.lat) > tr.halfWidth - 1.75;
         if (p.boosting && rel < -1.2 && (nearWall || latClose > 5.2) && !ai.finished) {
@@ -4092,9 +4180,21 @@ function updateAI(race, dt) {
           continue;
         }
         if (rel < 0) {
-          p.vx -= nx * rel * 0.9; p.vz -= nz * rel * 0.9;
+          // glancing bounce impulse: separate the velocities along the contact normal (restitution 0.55) + rival scrubs a little speed
+          p.vx -= nx * rel * 0.70; p.vz -= nz * rel * 0.70;
           ai.speed *= 0.985;
-          race.shake = Math.min(1, race.shake + 0.22);
+          const hit = -rel;
+          race.shake = Math.min(1, race.shake + Math.min(0.32, 0.05 * hit));
+          if (hit > 1.4 && race.raceTime - (race._bumpAt == null ? -9 : race._bumpAt) > 0.10) {
+            race._bumpAt = race.raceTime;
+            if (audio && audio.crash) audio.crash(Math.min(0.75, 0.09 * hit + 0.08));
+            const hx = (_segOut.ax + _segOut.bx) * 0.5, hz = (_segOut.az + _segOut.bz) * 0.5;
+            const nSp = Math.min(10, 3 + Math.round(hit * 0.7));
+            for (let k = 0; k < nSp; k++) {
+              const a = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 4.5;
+              spawnSpark(hx, 0.45 + Math.random() * 0.35, hz, Math.cos(a) * sp + nx * 2, 1.2 + Math.random() * 2.6, Math.sin(a) * sp + nz * 2, k % 2 ? 0xffc060 : 0xfff1c8, 0.16 + Math.random() * 0.18, 0.28 + Math.random() * 0.3);
+            }
+          }
         }
         const nr = tr.nearest(p.x, p.z, p.idx, 12, tmpN);
         p.idx = nr.idx; p.s = nr.s; p.lat = nr.lat;
@@ -4104,7 +4204,28 @@ function updateAI(race, dt) {
       }
     }
   }
-  syncAILodPack(race);
+  // ---- AI ↔ AI (lateral capsule separation along the racing line + gentle trailing-car lift) ----
+  const aiList = race.ai, maxLatAI = Math.max(0.3, tr.halfWidth - 1.05), SEP = CAR_HALF_W * 2, LEN = CAR_AXIS_LEN;
+  for (let i = 0; i < aiList.length; i++) {
+    const a = aiList[i];
+    if (a.eliminated || a.knockT > 0 || a.inAir) continue;
+    for (let j = i + 1; j < aiList.length; j++) {
+      const b = aiList[j];
+      if (b.eliminated || b.knockT > 0 || b.inAir) continue;
+      const dS = a.totalDist - b.totalDist;
+      if (dS > LEN || dS < -LEN) continue;
+      const dLat = (a.lat || 0) - (b.lat || 0);
+      const ad = Math.abs(dLat);
+      if (ad >= SEP) continue;
+      const pen = SEP - ad, dir = dLat >= 0 ? 1 : -1;
+      const push = pen * 0.55;
+      a.lat = clamp((a.lat || 0) + dir * push, -maxLatAI, maxLatAI);
+      b.lat = clamp((b.lat || 0) - dir * push, -maxLatAI, maxLatAI);
+      // the car tucked behind lifts off the throttle a touch so packs never interpenetrate nose-to-tail
+      const behind = dS > 0 ? b : a;
+      behind.speed *= 0.975;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -4905,10 +5026,12 @@ function renderResultsStandings(race) {
 }
 
 // ---- v9 results: 3-step flow (1 cinematic badge -> 2 standings -> 3 rewards) ----
+let badgeFadeT = 0;
 function setResultsStep(n) {
   const el = $('results'); if (!el) return;
   const step = clamp(Number(n) || 1, 1, 3);
   el.dataset.step = String(step);
+  if (step !== 1) { clearTimeout(badgeFadeT); const bw = $('resBadgeWrap'); if (bw) bw.classList.add('fade'); }
   el.querySelectorAll('.res-step').forEach((s) => s.classList.toggle('active', Number(s.dataset.step) === step));
   if (R && R.result) {
     if (step === 2) renderResultsStandings(R);
@@ -5048,6 +5171,9 @@ function showResults(race) {
   rEl.classList.remove('hidden');
   rEl.classList.add('res-v9');
   setResultsStep(1);
+  // v25 (#24649) — placement text pops CENTRED for ~2.0 s right after crossing the line, then smoothly fades out so the finish
+  // cinematic plays clean & unobstructed full-screen with ONLY the [계속하기] button left on screen.
+  { const bw = $('resBadgeWrap'); if (bw) { bw.classList.remove('fade'); clearTimeout(badgeFadeT); badgeFadeT = setTimeout(() => { try { if (bw.isConnected) bw.classList.add('fade'); } catch (e) {} }, 2000); } }
   $('touch').classList.add('hidden');
   window.__resultsShownAt = performance.now();
   // v18 — highlight reel button (F1 / every mode): builds 3–4 dramatic replay clips from the ~10 Hz pose buffer
@@ -6511,8 +6637,27 @@ function updateHighlightReplay(race, dt) {
 //   finish line crossed → 0.3 s sweep/fade → glossy podium stage (animated LED festival wall + diagonal checkered strip)
 //   → player car glides into a crisp front-3/4 hero pose → "{name} 완료!" bursts to "{rank}위!" → Victory / Rewards.
 // ============================================================================
-const AB_STAGE = { dur: 3.6, burstAt: 1.55 };
+// ============================================================================
+// v25 (#24283) — A→B SPRINT FINISH STAGE — SMOOTH CONTINUOUS A→B CROSSING
+//   · PRE-WARMED at ~90% race progress (`prewarmAbStage`) → 0 ms canvas/shader hitch when the finish line is crossed
+//   · 0.24 s WHIP-ZOOM CUT: the car keeps its momentum + spinning wheels straight into the bright glossy stage
+//   · the car actively DRIVES FORWARD and physically crosses the diagonal white checkered finish line (front-3/4 tracking
+//     glide, animated wheels, moving contact shadow), LED equalizer wall pulsing behind → "{name} 완료!" → "{rank}위!"
+//     → seamless straight into Victory / Rewards.
+// ============================================================================
+const AB_STAGE = { dur: 3.5, cut: 0.24, cross: 0.70, wordAt: 0.80, burstAt: 1.55, v0: 9.5, tstop: 2.0, z0: -5.0 };
 let abStageRes = null;
+function abStageCarZ(T) {
+  const t = clamp(T, 0, AB_STAGE.tstop);
+  const z = AB_STAGE.z0 + AB_STAGE.v0 * (t - (t * t) / (2 * AB_STAGE.tstop));
+  // tiny grace roll after the stop so the pose never looks frozen
+  const over = Math.max(0, T - AB_STAGE.tstop);
+  return z + Math.min(0.35, over * 0.22);
+}
+function abStageCarV(T) {
+  if (T >= AB_STAGE.tstop) return T < AB_STAGE.tstop + 0.8 ? 0.22 : 0;
+  return AB_STAGE.v0 * (1 - T / AB_STAGE.tstop);
+}
 function disposeAbStage() {
   if (!abStageRes) return;
   try {
@@ -6532,8 +6677,8 @@ function ensureAbStage() {
   const key = new THREE.DirectionalLight(0xffffff, 2.3); key.position.set(4.5, 7.5, 7.5); s.add(key);
   const fill = new THREE.DirectionalLight(0xbfe8ff, 1.0); fill.position.set(-6, 3.5, 5); s.add(fill);
   const rimL = new THREE.DirectionalLight(0x9ff6ff, 0.9); rimL.position.set(-2, 4.5, -6); s.add(rimL);
-  // glossy light-silver/gray reflective stage floor: flat surround + high-res hero floor (sheen, diagonal white checkered
-  // strip, contact shadow baked into ONE static texture = rock-solid on every GPU, crisp texel density near the car)
+  // glossy light-silver/gray reflective stage floor: flat surround + high-res hero floor (sheen + diagonal white checkered
+  // finish strip baked into ONE static texture = rock-solid on every GPU, crisp texel density near the crossing point)
   const baseFloorMat = new THREE.MeshBasicMaterial({ color: 0xb7c0cc, toneMapped: false });
   const baseFloor = new THREE.Mesh(new THREE.PlaneGeometry(180, 100), baseFloorMat);
   baseFloor.rotation.x = -Math.PI / 2; baseFloor.position.set(0, -0.004, 14); s.add(baseFloor);
@@ -6552,22 +6697,13 @@ function ensureAbStage() {
     g3.addColorStop(0, 'rgba(255,255,255,0.30)'); g3.addColorStop(1, 'rgba(255,255,255,0)');
     fg.fillStyle = g3; fg.fillRect(0, 0, FCW, FCH);
   }
-  const hx2c = (x) => ((x + HW / 2) / HW) * FCW, hz2c = (z) => ((z + HD / 2 - HCZ + HCZ) / HD) * FCH;   // z ∈ [-6.5, 9.5] → [(-6.5+6.5)=0 .. 16]
-  { // crisp diagonal white checkered finish strip (left of the hero car)
+  const hx2c = (x) => ((x + HW / 2) / HW) * FCW, hz2c = (z) => ((z + HD / 2 - HCZ + HCZ) / HD) * FCH;
+  { // crisp diagonal white checkered finish strip — the car physically drives across it (z ≈ 0.55, diagonal across the lane)
     fg.save();
-    fg.translate(hx2c(-3.05), hz2c(3.5)); fg.rotate(-0.80);
-    const cw = 21, rows = 2, cols = 12;
-    fg.fillStyle = 'rgba(255,255,255,0.92)';
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (((r + c) & 1) === 0) fg.fillRect(c * cw - (cols * cw) / 2, (r - rows / 2) * cw, cw - 1.5, cw - 1.5);
-    fg.restore();
-  }
-  { // soft contact shadow under the hero car
-    fg.save();
-    fg.translate(hx2c(-1.45), hz2c(0.42)); fg.rotate(0.46);
-    fg.scale(1, 1.85);
-    const sg = fg.createRadialGradient(0, 0, 4, 0, 0, 74);
-    sg.addColorStop(0, 'rgba(18,24,34,0.56)'); sg.addColorStop(0.55, 'rgba(18,24,34,0.30)'); sg.addColorStop(1, 'rgba(18,24,34,0)');
-    fg.fillStyle = sg; fg.beginPath(); fg.arc(0, 0, 74, 0, Math.PI * 2); fg.fill();
+    fg.translate(hx2c(-0.55), hz2c(0.55)); fg.rotate(-0.66);
+    const cw = 24, rows = 3, cols = 16;
+    fg.fillStyle = 'rgba(255,255,255,0.95)';
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (((r + c) & 1) === 0) fg.fillRect(c * cw - (cols * cw) / 2, (r - rows / 2) * cw, cw - 2, cw - 2);
     fg.restore();
   }
   { // feather the hero floor edges into the flat surround
@@ -6581,6 +6717,23 @@ function ensureAbStage() {
   const floorTex = new THREE.CanvasTexture(fCan); floorTex.colorSpace = THREE.SRGBColorSpace; floorTex.anisotropy = 4;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(HW, HD), new THREE.MeshBasicMaterial({ map: floorTex, transparent: true, depthWrite: false, toneMapped: false }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, HCZ); floor.renderOrder = 1; s.add(floor);
+  // soft floor reflection streak (bright glossy sheen under/behind the car) + moving contact shadow
+  const shCan = document.createElement('canvas'); shCan.width = 128; shCan.height = 192;
+  { const c = shCan.getContext('2d'); c.clearRect(0, 0, 128, 192);
+    const rg = c.createRadialGradient(64, 96, 4, 64, 96, 94);
+    rg.addColorStop(0, 'rgba(2,10,20,0.72)'); rg.addColorStop(0.5, 'rgba(2,10,20,0.40)'); rg.addColorStop(1, 'rgba(2,10,20,0)');
+    c.save(); c.translate(64, 96); c.scale(0.72, 1); c.translate(-64, -96); c.fillStyle = rg; c.fillRect(0, 0, 128, 192); c.restore(); }
+  const shTex = new THREE.CanvasTexture(shCan); shTex.colorSpace = THREE.SRGBColorSpace;
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2), new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, toneMapped: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.set(-1.5, 0.012, 0); shadow.renderOrder = 2; s.add(shadow);
+  // crisp glossy reflection streak of the LED wall on the floor (additive, cheap)
+  const glwCan = document.createElement('canvas'); glwCan.width = 64; glwCan.height = 128;
+  { const c = glwCan.getContext('2d'); const lg = c.createLinearGradient(0, 0, 0, 128);
+    lg.addColorStop(0, 'rgba(150,240,250,0.55)'); lg.addColorStop(0.5, 'rgba(120,220,240,0.18)'); lg.addColorStop(1, 'rgba(120,220,240,0)');
+    c.fillStyle = lg; c.fillRect(0, 0, 64, 128); }
+  const glwTex = new THREE.CanvasTexture(glwCan); glwTex.colorSpace = THREE.SRGBColorSpace;
+  const gloss = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 9.5), new THREE.MeshBasicMaterial({ map: glwTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  gloss.rotation.x = -Math.PI / 2; gloss.position.set(-1.3, 0.008, -2.4); gloss.renderOrder = 2; s.add(gloss);
   // animated LED festival backdrop wall
   const wallCan = document.createElement('canvas'); wallCan.width = 512; wallCan.height = 150;
   const wallCtx = wallCan.getContext('2d');
@@ -6589,7 +6742,8 @@ function ensureAbStage() {
   wall.position.set(0, 8.8, -6.4); s.add(wall);
   const trussMat = new THREE.MeshStandardMaterial({ color: 0x1a2430, roughness: 0.5, metalness: 0.5 });
   for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(1.0, 20, 1.4), trussMat); p.position.set(sx * 19.2, 9.2, -6.1); s.add(p); }
-  abStageRes = { scene: s, cam, wallCan, wallCtx, wallTex, floor, wall };
+  abStageRes = { scene: s, cam, wallCan, wallCtx, wallTex, floor, wall, shadow, gloss };
+  drawAbWall(abStageRes, 0, false);
   return abStageRes;
 }
 function drawAbWall(S, t, burst) {
@@ -6634,9 +6788,20 @@ function drawAbWall(S, t, burst) {
   }
   S.wallTex.needsUpdate = true;
 }
+// v25 (#24283) — PRE-WARM: called once when race progress reaches ~90% so the stage canvases/textures/shader are ready BEFORE
+// the finish line (0 ms hitch on crossing). Safe to call repeatedly.
+function prewarmAbStage() {
+  if (abStageRes || !renderer) return;
+  try {
+    const S = ensureAbStage();
+    const c = S.cam; c.aspect = camera.aspect; c.updateProjectionMatrix();
+    if (renderer.compile) { try { renderer.compile(S.scene, c); } catch (e) {} }
+  } catch (e) {}
+}
 function startAbStage(race) {
   const S = ensureAbStage();
   race.sprintStage.on = true;
+  race.sprintStage.t = 0;
   if (playerCar) { playerCar.group.visible = true; if (playerCar.group.parent !== S.scene) S.scene.add(playerCar.group); }
   const ov = document.getElementById('abStage');
   if (ov) {
@@ -6654,41 +6819,52 @@ function updateSprintStage(race, dt) {
   if (!S.on) startAbStage(race);
   S.t += dt;
   if (window.__apexAbHoldT != null) S.t = Number(window.__apexAbHoldT);   // QA: pin the stage clock for deterministic beat screenshots
-  if (S.done) { const R3s = abStageRes; if (R3s) { S.wallAcc = (S.wallAcc || 0) + dt; if (S.wallAcc >= 0.05) { S.wallAcc = 0; drawAbWall(R3s, S.t, true); } } return; }
   const T = S.t, R3 = abStageRes; if (!R3) return;
+  if (S.done) { S.wallAcc = (S.wallAcc || 0) + dt; if (S.wallAcc >= 0.06) { S.wallAcc = 0; drawAbWall(R3, T, true); } return; }
   const ov = document.getElementById('abStage');
   const fd = document.getElementById('abFade');
-  if (T < 0.32) { if (fd) fd.style.opacity = Math.max(0, 1 - T / 0.30).toFixed(3); }
+  // WHIP-ZOOM CUT: a snappy 0.24 s fade (not a long dip) while the camera whips in and the car keeps its momentum
+  if (T < AB_STAGE.cut) { if (fd) fd.style.opacity = Math.max(0, 1 - T / AB_STAGE.cut).toFixed(3); }
   else if (fd && fd.style.opacity !== '0') fd.style.opacity = '0';
   const burst = T >= AB_STAGE.burstAt;
-  // car glides into the crisp front-3/4 hero pose
-  const gl = clamp(T / 0.95, 0, 1), ge = 1 - Math.pow(1 - gl, 3);
-  const heroX = -1.45, heroZ = 0.35, heroYaw = 0.46;
+  // --- the car actively DRIVES FORWARD across the stage and physically crosses the diagonal checkered finish line ---
+  const cz = abStageCarZ(T), cv = abStageCarV(T);
+  const u = clamp(T / AB_STAGE.tstop, 0, 1);
+  const ee = 1 - Math.pow(1 - u, 1.8);                  // eased sideways drift into the hero lane
+  const cx = -2.05 + 1.35 * ee, cyaw = 0.16 + 0.26 * ee;
   if (playerCar) {
     const g = playerCar.group;
-    g.position.set(heroX + (1 - ge) * 3.4, 0, heroZ + (1 - ge) * -2.6);
-    g.rotation.set(0, heroYaw + (1 - ge) * -0.34, 0);
-    playerCar.setSteer(0); playerCar.setBrake(false); playerCar.setBoost(false);
-    if (gl < 1) playerCar.updateWheels(dt, 9);
+    g.position.set(cx, 0, cz);
+    g.rotation.set(0, cyaw, 0);
+    playerCar.setSteer(-clamp(0.32 * (1 - ee) * (T < 1.3 ? 1 : 0), 0, 1));
+    playerCar.setBrake(T > AB_STAGE.tstop - 0.55);
+    playerCar.setBoost(T < 0.42);
+    playerCar.updateWheels(dt, cv);
   }
-  // camera: gentle push-in + subtle sway
+  if (R3.shadow) { R3.shadow.position.set(cx, 0.012, cz + 0.12); R3.shadow.rotation.z = -cyaw; }
+  if (R3.gloss) { R3.gloss.position.set(cx + 0.1, 0.008, cz - 2.2); }
+  // --- camera: WHIP-ZOOM IN (0.24 s) from a wide high frame to a tight front-3/4 tracking glide ahead of the car ---
+  const ck = clamp(T / AB_STAGE.cut, 0, 1), ce = 1 - Math.pow(1 - ck, 3);
+  const settle = clamp((T - 2.0) / 1.5, 0, 1);            // slow hero push-in after the car has crossed & settled
+  const tx = cx + 2.65, tz = cz + 6.55 - settle * 0.55, ty = 1.20;
+  const wx = cx + 5.2, wz = cz + 14.8, wy = 4.4;
   const cam = R3.cam;
-  cam.aspect = camera.aspect; cam.fov = 31; cam.updateProjectionMatrix();
-  const push = 1 - Math.min(1, T / 3.6);
-  cam.position.set(0.55 + 0.06 * Math.sin(T * 0.7), 1.30 + 0.02 * Math.sin(T * 1.1), 9.4 - push * 0.6);
-  cam.lookAt(-0.45, 1.14, 0.3);
-  // typography beats: "완료!" pops at 0.32 s → bursts to "{rank}위!" at 1.55 s
-  if (!S.wordIn && T >= 0.32) { S.wordIn = true; const wd = document.getElementById('abWord'); if (wd) wd.classList.add('in'); }
+  cam.aspect = camera.aspect; cam.fov = 46 - 15.5 * ce; cam.updateProjectionMatrix();
+  cam.position.set(wx + (tx - wx) * ce + 0.04 * Math.sin(T * 0.8), wy + (ty - wy) * ce, wz + (tz - wz) * ce);
+  cam.lookAt(cx + 0.1, 0.80, cz + 0.62);
+  // typography beats: "{name} 완료!" pops right after the line is crossed (0.80 s) → bursts to "{rank}위!" at 1.55 s
+  if (!S.wordIn && T >= AB_STAGE.wordAt) { S.wordIn = true; const wd = document.getElementById('abWord'); if (wd) wd.classList.add('in'); }
   if (!S.burst && burst) {
     S.burst = true;
     const wd = document.getElementById('abWord'); const rank = (race.result && race.result.rank) || 1;
     if (wd) { wd.textContent = `${rank}위!`; wd.classList.remove('in', 'pop'); void wd.offsetWidth; wd.classList.add('in', 'pop'); }
     if (ov) ov.classList.add('burst');
     if (audio && audio.vz) { try { audio.vz('prestige', 0.9); } catch (e) {} }
-    if (race.cineLights) {} // no-op
   }
+  // LED wall refresh: fast equalizer during the whip-in, steady 12 Hz afterwards (cheap canvas upload)
   S.wallAcc = (S.wallAcc || 0) + dt;
-  if (S.wallAcc >= 0.12) { S.wallAcc = 0; drawAbWall(R3, T, burst); }   // v22: 8 Hz LED refresh (cheap texture upload, still lively)
+  const wallStep = T < 0.5 ? 0.045 : 0.085;
+  if (S.wallAcc >= wallStep) { S.wallAcc = 0; drawAbWall(R3, T, burst); }
   if (T >= AB_STAGE.dur) finishAbStage(race);
 }
 function finishAbStage(race) {
@@ -7650,7 +7826,7 @@ function renderStyleModal() {
     const curT = (showroom && showroom.getTheme) ? showroom.getTheme() : 'studio_v1';
     const list = [
       ['studio_v1', '스튜디오 V1', '블랙 타일 터널 · LED 리브', '기본'],
-      // v22 (#24008) — blue_turntable removed from the picker (stale embedded coupe shell)
+      // v25 (#24337) — blue_turntable re-bake still left torn room fragments → kept out of the picker (never ship a broken showroom)
       ['cinematic_garage', '시네마틱 가라지', '기둥 제거 · 앰버 조명', ''],
       ['vr_showroom', 'VR 쇼룸', '실사 GLB 갤러리', ''],
       ['white_gallery', '슬레이트 갤러리', '화이트 스튜디오', ''],
@@ -8718,6 +8894,7 @@ function boot() {
     mpLobbyCarDef: () => { const r = mp.getRoom(); const d = r ? mp.myCarDef(r.mode) : null; return d ? d.id : null; },
     showroomCar: () => (showroom && showroom.getCar ? showroom.getCar() : null),
     showroomScene: () => (showroom ? showroom.scene : null),
+    showroomCamera: () => (showroom ? showroom.camera : null),
     qa: {
       freeze(on) { qaFreezeRender = !!on; return qaFreezeRender; },
       slowmo(k) { qaSlowmo = Math.max(0.01, Number(k) || 1); return qaSlowmo; },

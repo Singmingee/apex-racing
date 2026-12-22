@@ -6,22 +6,7 @@
 const D2R = Math.PI / 180;
 
 export const MODEL_DB = {
-  // ---------------- TARMAC (MIT runtime changes; models CC0 / CC BY 4.0 / CC BY-NC-SA 4.0) ----------------
-  tr_lmdh: {
-    file: 'tr_lmdh.glb', len: 5.10, tris: 90300, yaw: 0, eng: 'v8cross',
-    paint: ['paint_primary'], accent: ['paint_accent'], rim: ['rim_alloy'], head: ['light_003'], tail: ['light_002'],
-    credit: { title: 'LC-LMDH Endurance Prototype', author: 'kilianhoffmann13', source: 'sketchfab.com', license: 'CC BY 4.0' },
-  },
-  tr_vxr12: {
-    file: 'tr_vxr12.glb', len: 4.60, tris: 159952, yaw: 0, eng: 'v12',
-    paint: ['paint'], accent: ['caliper'], rim: ['rim_paint'], head: [], tail: [],
-    credit: { title: 'VXR-12 Mid-Engine Supercar', author: 'tevy.dev', source: 'tevy.dev/models/supercar', license: 'CC0 1.0' },
-  },
-  tr_egt: {
-    file: 'tr_egt.glb', len: 4.68, tris: 125676, yaw: 0, eng: 'ev',
-    paint: ['paint_body', 'paint'], accent: ['caliper'], rim: ['rim_paint'], head: ['light_front'], tail: ['light_rear'],
-    credit: { title: 'E-GT Electric Grand Tourer', author: 'tevy.dev', source: 'tevy.dev/models/electric-gt', license: 'CC0 1.0' },
-  },
+  // v25 (#24520/#24612) — tr_lmdh / tr_vxr12 / tr_egt retired: low-detail placeholder models removed from the roster & registry.
   // ---------------- v11 additions: real-world GT3 / JDM / US / KR-friendly roster ----------------
   tr_bmw_gt3: {
     file: 'tr_bmw_gt3.glb', len: 4.78, tris: 107980, yaw: 0, eng: 'tti6',
@@ -161,7 +146,12 @@ export const MODEL_DB = {
   },
   aston_vantage_gt3: {
     file: 'aston_vantage_gt3.glb', len: 4.46, tris: 413759, yaw: 0, eng: 'v12',
-    paint: [], accent: ['mat_211'], rim: [], head: ['AR3DMat_PBR_Light_Cool_White'], tail: ['Glowing_red'],
+    paint: [], accent: ['mat_211'], rim: ['mat_72', 'mat_73'], head: ['AR3DMat_PBR_Light_Cool_White'], tail: ['Glowing_red'],
+    // v25 (#24314) — the flat textureless rim discs (mat_72/73) rendered as tan cardboard under the warm garage light because they had
+    // no metallic rim role. Force crisp gunmetal alloy rims + dark brake discs, matte-black tyres.
+    matFix: { 'mat_72': { color: 0x33383f, metallic: 0.86, roughness: 0.30, envMapIntensity: 1.05 }, 'mat_73': { color: 0x33383f, metallic: 0.86, roughness: 0.30, envMapIntensity: 1.05 },
+      'mat_9': { color: 0x24272c, metallic: 0.78, roughness: 0.46 }, 'mat_10': { color: 0x24272c, metallic: 0.78, roughness: 0.46 },
+      'mat_221': { color: 0x16181b, metallic: 0.03, roughness: 0.9, envMapIntensity: 0.25 }, 'mat_222': { color: 0x16181b, metallic: 0.03, roughness: 0.9, envMapIntensity: 0.25 } },
     credit: { title: 'Aston Martin V12 Vantage GT3', author: 'MattDoesBlender', source: 'sketchfab.com', license: 'CC BY 4.0' },
   },
   mclaren_720s_gt3: {

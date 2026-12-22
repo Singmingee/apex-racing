@@ -1,7 +1,7 @@
 // SPRINT — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
-import { clamp } from './util.js?v=25';
-import { MODEL_DB } from './modeldb.js?v=25';
+import { clamp } from './util.js?v=26';
+import { MODEL_DB } from './modeldb.js?v=26';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 5;
@@ -252,11 +252,8 @@ export const CARS = [
     tagline: '섀도우 그레이 · 6.2L V8 아메리칸 머슬', stats: { topSpeed: 66, accel: 64, grip: 66, boost: 64 }, accent: 0x111318, decal: null,
     defaults: { body: 'black', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
-  {
-    id: 'tr_egt', cat: 'street', cls: 'C', modelKey: 'tr_egt', name: 'SPRINT E-GT ELECTRIC', brand: 'SPRINT', model: 'E-GT ELECTRIC', price: 78000, tier: 2, bodyKit: 'stock',
-    tagline: '딥 틸 · 일렉트릭 그랜드 투어러', stats: { topSpeed: 67, accel: 66, grip: 72, boost: 67 }, accent: 0x2ad8ff, decal: null,
-    defaults: { body: 'teal', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
-  },
+  // v25 (#24612) — tr_egt (SPRINT E-GT ELECTRIC) RETIRED: crude low-poly placeholder (bumper hole, toy turbine wheels).
+  // Saved owners are migrated to the starter / best owned car in sanitize().
   {
     id: 'bmw_m4', cat: 'street', cls: 'B', modelKey: 'bmw_m4', name: 'BMW M4 COMPETITION', brand: 'BMW', model: 'M4 COMPETITION', price: 280000, tier: 2, bodyKit: 'stock',
     tagline: '알파인 화이트 · M 트윈터보 6기통 쿠페', stats: { topSpeed: 79, accel: 78, grip: 82, boost: 79 }, accent: 0x111318, decal: null,
@@ -273,21 +270,13 @@ export const CARS = [
     tagline: '건메탈 실버 · 4도어 그랜드 투어러', stats: { topSpeed: 79, accel: 77, grip: 84, boost: 79 }, accent: 0x111318, decal: null,
     defaults: { body: 'silver', wheelColor: 'silver', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
-  {
-    id: 'tr_lmdh', cat: 'f1', cls: 'B', modelKey: 'tr_lmdh', name: 'SPRINT LMDH ENDURANCE', brand: 'SPRINT', model: 'LMDH ENDURANCE', price: 320000, tier: 2, bodyKit: 'stock',
-    tagline: '펄 화이트 · 르망 스타일 LMDh 프로토타입', stats: { topSpeed: 82, accel: 80, grip: 87, boost: 82 }, accent: 0x0095a6, decal: null,
-    defaults: { body: 'white', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'single', neon: 'none' },
-  },
+  // v25 (#24612) — tr_lmdh (SPRINT LMDH ENDURANCE) RETIRED: last remaining old fake SPRINT-branded placeholder car.
   {
     id: 'fr_458', cat: 'street', cls: 'A', modelKey: 'fr_458', name: 'FERRARI 458 ITALIA', brand: 'FERRARI', model: '458 ITALIA', price: 680000, tier: 3, bodyKit: 'stock',
     tagline: '로쏘 코르사 · 미드십 V8 스포츠카', stats: { topSpeed: 93, accel: 92, grip: 97, boost: 92 }, accent: 0x111318, decal: null,
     defaults: { body: 'red', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
   },
-  {
-    id: 'tr_vxr12', cat: 'street', cls: 'S', modelKey: 'tr_vxr12', name: 'SPRINT VXR-12 SUPERCAR', brand: 'SPRINT', model: 'VXR-12 SUPERCAR', price: 1700000, tier: 3, bodyKit: 'stock',
-    tagline: '선셋 오렌지 · 미드엔진 V12 슈퍼카', stats: { topSpeed: 106, accel: 104, grip: 110, boost: 106 }, accent: 0x14161b, decal: null,
-    defaults: { body: 'orange', wheelColor: 'black', spoiler: 'none', wheelStyle: 'stock', exhaust: 'quad', neon: 'none' },
-  },
+  // v25 (#24520) — tr_vxr12 (SPRINT VXR-12 SUPERCAR) RETIRED: crude low-poly faceted placeholder model.
   {
     id: 'fr_laf', cat: 'street', cls: 'S', modelKey: 'ferrari_laferrari', name: 'FERRARI LAFERRARI', brand: 'FERRARI', model: 'LAFERRARI', price: 1650000, tier: 3, bodyKit: 'stock',
     tagline: '로쏘 코르사 · V12 하이브리드 하이퍼카 아이콘', stats: { topSpeed: 100, accel: 99, grip: 97, boost: 99 }, accent: 0x16181f, decal: null,
@@ -661,6 +650,13 @@ function sanitize(raw) {
   }
   // v11: tr_gt / v15: rh_duck (broken 2CV geometry) retired — any saved/equipped reference is dropped
   for (const dead of ['bmw_m4_launch', 'dg_mazda3', 'dg_mx5', 'tr_v8_69', 'rm_f1', 'tr_f1_2025', 'tr_f1_2026', 'tr_gt', 'rh_duck', 'tr_911gt3', 'zz_quickstep', 'zz_windshift', 'zz_bluehour', 'zz_skipjack', 'cc_wedge', 'cc_rally', 'cc_hypercar', 'cc_endurance', 'tr_296gt3', 'rh_bulldog', 'rh_coupe', 'rh_pony', 'rh_beetle', 'rh_dmc', 'rh_estate', 'rh_mini', 'rh_xke', 'rh_tourer', 'rh_boxer', 'rh_chiron', 'rh_p1', 'av_911']) if (out.owned && out.owned[dead]) delete out.owned[dead];
+  // v25 (#24520/#24612) — the 3 old fake SPRINT-branded placeholder cars (VXR-12 · E-GT · LMDh) retired from the roster.
+  // Any save that bought/equipped one is migrated safely: drop it, keep every real owned car, and fall back to the starter if nothing is left.
+  for (const dead of ['tr_vxr12', 'tr_egt', 'tr_lmdh']) {
+    if (out.owned && out.owned[dead]) delete out.owned[dead];
+    if (out.equipped) for (const cat of Object.keys(out.equipped)) if (out.equipped[cat] === dead) delete out.equipped[cat];
+    if (out.showcase === dead) out.showcase = null;
+  }
   // v18 — retired duplicate SF90 Spider → surviving crisp SF90 Stradale (keeps tune / look / unlocked cosmetics)
   if (out.owned && out.owned.fr_sf90) { if (!out.owned.ferrari_sf90_stradale) out.owned.ferrari_sf90_stradale = out.owned.fr_sf90; delete out.owned.fr_sf90; }
   if (raw.equipped && raw.equipped.street === 'fr_sf90') raw.equipped.street = 'ferrari_sf90_stradale';

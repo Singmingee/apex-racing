@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=25';
-import { getLoadProgress, preloadModel } from './models.js?v=25';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=25';
-import { clamp, IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=25';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=26';
+import { getLoadProgress, preloadModel } from './models.js?v=26';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=26';
+import { clamp, IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=26';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 
@@ -82,7 +82,8 @@ function softGlowTex() {
   });
 }
 // v16 — clean architectural wall panels (user: "차고 옆에 게임 이름 있는 게 좀 짜쳐") — NO logo, NO wordmark, pure studio concrete + light trim
-// v22 (#24008) — blue_turntable hidden: its baked-in coupe shell kept blocking the player's car on live iPad (saved users safely fall back to cinematic_garage)
+// v25 (#24337) — blue_turntable re-bake left torn room fragments around the demo-car removal volumes → still not shippable;
+// hidden from the picker again (saved users keep falling back to cinematic_garage).
 export const SHOWROOM_THEMES = ['studio_v1', 'cinematic_garage', 'neon_gallery', 'vr_showroom', 'white_gallery', 'warm_garage', 'neon_bunker'];
 function brandWallTex(theme = 'neon_bunker') {
   const C = {
@@ -546,7 +547,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_neon_gallery'; G.visible = false; scene.add(G);
     themeGroups.neon_gallery = G;
     const ngLoader = new GLTFLoader();
-    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=25', (gltf) => {
+    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=26', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -608,7 +609,7 @@ export function createShowroom(renderer) {
     themeGroups.cinematic_garage = G;
     const cgLoader = new GLTFLoader();
     const cgDraco = new DRACOLoader(); cgDraco.setDecoderPath('vendor/libs/draco/gltf/'); cgLoader.setDRACOLoader(cgDraco);
-    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=25', (gltf) => {
+    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=26', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -643,7 +644,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_vr_showroom'; G.visible = false; scene.add(G);
     themeGroups.vr_showroom = G;
     const vrLoader = new GLTFLoader();
-    vrLoader.load('assets/models/showroom_vr.glb?v=25', (gltf) => {
+    vrLoader.load('assets/models/showroom_vr.glb?v=26', (gltf) => {
       const root = gltf.scene;
       root.position.set(0, 0, VR_Z_SHIFT);
       root.traverse((o) => {
@@ -721,7 +722,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_studio_v1'; G.visible = false; scene.add(G);
     themeGroups.studio_v1 = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_studio_v1.glb?v=25', (gltf) => {
+    ld.load('assets/models/showroom_studio_v1.glb?v=26', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -759,15 +760,15 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_blue_turntable'; G.visible = false; scene.add(G);
     themeGroups.blue_turntable = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_blue_turntable.glb?v=25', (gltf) => {
+    ld.load('assets/models/showroom_blue_turntable_v2.glb?v=26', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
         const ms = Array.isArray(o.material) ? o.material : [o.material];
         const matNames = ms.map((m) => String((m && m.name) || ''));
-        // v21 (#23709) — strip the baked-in giant coupe shell + wheels that sat on the turntable in this CC scene;
+        // v25 (#24337) — the embedded coupe + wheels were physically deleted in the re-bake (no runtime hiding needed);
         // keep the room walls, slats, turntable disc/ring, glass top and studio floor.
-        const CAR_MATS = ['blinn15.002', 'blinn19.002', 'blinn18.002', 'blinn21.002', 'blinn10.002', 'blinn17', 'blinn21', 'material_1', 'lambert6.002', 'lambert3.002', 'blinn11.002', 'blinn12.002', 'lambert4.002', 'lambert2.002'];
+        const CAR_MATS = [];
         if (matNames.some((n) => CAR_MATS.includes(n))) { o.visible = false; return; }
         const conv = ms.map((m) => {
           if (!m) return m;
@@ -1268,7 +1269,7 @@ export function createShowroom(renderer) {
   function applyCamera() {
     const zoomOut = 1 + (Math.abs(shiftXPx) / Math.max(1, viewW)) * 0.75;
     const widePhone = (viewW / Math.max(1, viewH)) > 1.9;
-    const R = camR * (themeName === 'vr_showroom' ? (viewW / Math.max(1, viewH) > 1.8 ? 0.82 : 0.96) : themeName === 'cinematic_garage' ? (widePhone ? 0.88 : 1.03) : 1) * zoomOut;   // v22 (#23591) wide phones: pull the garage cam in so the bay pillar never blocks the hero car
+    const R = camR * (themeName === 'vr_showroom' ? (viewW / Math.max(1, viewH) > 1.8 ? 0.82 : 0.96) : themeName === 'cinematic_garage' ? (widePhone ? 0.88 : 1.03) : themeName === 'blue_turntable' ? 1.12 : 1) * zoomOut;   // v22 (#23591) wide phones: pull the garage cam in; v25 (#24337): blue_turntable pulled back
     let px = Math.sin(theta) * R, pz = Math.cos(theta) * R;
     let py = camH;
     if (themeName === 'vr_showroom') { px = clamp(px, -7.9, 7.9); pz = clamp(pz, -9.6, 11.2); }  // never clip the real room walls

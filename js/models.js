@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=25';
-import { IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=25';
+import { MODEL_DB } from './modeldb.js?v=26';
+import { IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=26';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -24,7 +24,7 @@ export function prefetchModelBytes(modelKey) {
   const def = MODEL_DB[modelKey];
   if (!def || cache.has(modelKey) || byteCache.has(modelKey)) return;
   try {
-    const url = 'assets/models/' + def.file + '?v=25';
+    const url = 'assets/models/' + def.file + '?v=26';
     fetch(url, { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b || cache.has(modelKey)) return;
       byteCache.set(modelKey, b);
@@ -87,7 +87,7 @@ function loadGLTF(modelKey) {
       if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
       progressMap.set(modelKey, cur);
     };
-    const src = 'assets/models/' + def.file + '?v=25';
+    const src = 'assets/models/' + def.file + '?v=26';
     const onLoad = (gltf) => { stats.loaded++; progressMap.set(modelKey, { frac: 1, done: true, failed: false }); resolve(gltf); };
     const onErr = (err) => {
       stats.failed++; cache.delete(modelKey);
@@ -703,6 +703,36 @@ function snapToGround(norm, group, wheels) {
 }
 
 export const RIG_REPORT = {};
+// v25 (#24314) — FERRARI LAFERRARI tire sidewalls: the source GLB's tire is an open-ended tread band (no rubber sidewall), so the
+// bright rim barrel + thin dark band read as a gold drum with a floating crescent. Add matte-black rubber sidewall rings (#16181c).
+function addLaFTireSidewalls(car) {
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.93, metalness: 0.02, side: THREE.DoubleSide });
+  rubber.name = 'tire_rubber_sidewall';
+  rubber.__tireSide = true;
+  for (const w of car.wheels) {
+    if (!w.spin) continue;
+    let tread = null;
+    w.pivot.traverse((o) => { if (!tread && o.isMesh && /tread/i.test((o.material && o.material.name) || o.name || '')) tread = o; });
+    if (!tread) continue;
+    const tb = new THREE.Box3().setFromObject(tread);
+    const tc = tb.getCenter(new THREE.Vector3()); const ts = tb.getSize(new THREE.Vector3());
+    const R = Math.max(0.2, Math.min(ts.y, ts.z) * 0.5);
+    const halfW = Math.max(0.08, ts.x * 0.5);
+    const inner = R * 0.76;
+    const geo = new THREE.RingGeometry(inner, R * 1.005, 48, 1);
+    geo.__wheelInst = true;
+    const cl = w.spin.worldToLocal(tc.clone());
+    const sx = Math.sign(w.pivot.position.x || 1) || 1;
+    for (const off of [halfW + 0.004, -halfW - 0.004]) {
+      const ring = new THREE.Mesh(geo, rubber);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(cl.x + off, cl.y, cl.z);
+      ring.frustumCulled = false;
+      w.spin.add(ring);
+    }
+  }
+}
+
 export function createGLBCar(modelKey, appearance = {}, opts = {}) {
   const def = MODEL_DB[modelKey] || null;
   if (!def) { const bad = new THREE.Group(); return { kind: 'coupe', isGLB: false, modelKey, group: bad, wheels: [], ready: true, failed: true, cap: {}, dispose() {} }; }
@@ -997,6 +1027,7 @@ export function createGLBCar(modelKey, appearance = {}, opts = {}) {
     // wheel rigging (group-local box; rigging preserves every wheel mesh's exact world position)
     try { car.splitWheels = splitMergedWheels(inst, group, box); } catch (e) { car.splitWheels = -1; window.__splitErr = String(e && e.stack || e); }
     try { car.wheels = setupWheels(inst, group, box); } catch (e) { car.wheels = []; }
+    try { if (modelKey === 'ferrari_laferrari') addLaFTireSidewalls(car); } catch (e) {}
     // v11: mount the selected real OEM wheel pack (if any) once the pivots exist
     // v20: NEVER force a generic aftermarket wheel pack onto a car — every car keeps its real factory wheels from its source GLB.
     if (wheelStyleCur && wheelStyleCur !== 'stock') mountWheelStyle(wheelStyleCur);

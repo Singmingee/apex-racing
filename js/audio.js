@@ -44,6 +44,24 @@ const ENGINE_PARAMS = {
   },
 };
 
+// v25 (#24378) — DISTINCT ENGINE ARCHITECTURE PROFILES: every family gets its own recorded-stem weight, synth blend,
+// pitch character, exhaust extras and shift-pop strength so each category sounds unmistakably different — at full restored
+// race volume (finish cinematic/stage still mute the engine: keep `finishMix` at 0 there so the victory BGM shines).
+const ENG_PROFILE = {
+  f1:      { name: 'F1 SCREAMER',         stemType: null,     stemMul: 0,    synthMul: 1.60, noiseMul: 1.20, pitch: 1.00, popMul: 1.35, flutter: false },
+  v12:     { name: 'V12 HOWL',            stemType: 'v12',    stemMul: 1.15, synthMul: 0.60, noiseMul: 1.00, pitch: 1.03, popMul: 1.15, flutter: false, crackle: true },
+  v10:     { name: 'V10 HOWL',            stemType: 'v10',    stemMul: 1.12, synthMul: 0.60, noiseMul: 1.00, pitch: 1.06, popMul: 1.15, flutter: false, crackle: true },
+  scv8:    { name: 'V8 SUPERCAR',         stemType: 'scv8',   stemMul: 1.10, synthMul: 0.70, noiseMul: 1.05, pitch: 1.04, popMul: 1.10, flutter: false, crackle: true },
+  v8cross: { name: 'V8 GT3 RUMBLE',       stemType: 'v8cross', stemMul: 1.00, synthMul: 1.00, noiseMul: 1.15, pitch: 0.95, popMul: 1.00, flutter: false },
+  v8flat:  { name: 'V8 FLAT-PLANE',       stemType: 'v8flat', stemMul: 1.08, synthMul: 0.85, noiseMul: 1.05, pitch: 1.07, popMul: 1.10, flutter: false },
+  flat6:   { name: 'FLAT-6 GT',           stemType: 'flat6',  stemMul: 1.02, synthMul: 0.95, noiseMul: 1.00, pitch: 1.00, popMul: 1.00, flutter: false },
+  tti6:    { name: 'TURBO I4 RALLY BARK', stemType: 'tti6',   stemMul: 1.02, synthMul: 1.00, noiseMul: 1.28, pitch: 1.02, popMul: 1.25, flutter: true },
+  v6tt:    { name: 'TWIN-TURBO V6',       stemType: 'v6tt',   stemMul: 1.00, synthMul: 0.95, noiseMul: 1.15, pitch: 1.00, popMul: 1.05, flutter: true },
+  rotary:  { name: 'ROTARY BRAP',         stemType: 'rotary', stemMul: 1.06, synthMul: 0.90, noiseMul: 1.20, pitch: 1.08, popMul: 1.15, flutter: true },
+  ev:      { name: 'EV MOTOR WHINE',      stemType: null,     stemMul: 0,    synthMul: 0,    noiseMul: 0,    pitch: 1.00, popMul: 0,    flutter: false, evMul: 1.0 },
+  synth:   { name: 'SYNTH',               stemType: null,     stemMul: 0,    synthMul: 1.00, noiseMul: 1.00, pitch: 1.00, popMul: 1.00, flutter: false },
+};
+
 // v11 — REAL recorded supercar engine stems (Open-Grid, CC BY 3.0 via Wikimedia Commons — see CREDITS.md)
 // Each family holds 4 looped layers recorded at idle → mid → high RPM; the engine crossfades between them by RPM.
 export const ENGINE_TYPES = {
@@ -450,6 +468,10 @@ export class RaceAudio {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 1.0, this.ctx.currentTime, 0.03);
   }
 
+  _engProf() {
+    const k = this.engType === 'ev' ? 'ev' : (ENG_PROFILE[this.engType] ? this.engType : 'synth');
+    return ENG_PROFILE[k];
+  }
   _params(mode) {
     const base = ENGINE_PARAMS[mode] || ENGINE_PARAMS.drift;
     const cp = CLASS_PARAMS[this.carClass] || CLASS_PARAMS.D;
@@ -475,7 +497,7 @@ export class RaceAudio {
     this._lastGear = 0;
     // v11: select the real recorded stem family for this engine — lazily decoded only for the active car
     if (this.stem) {
-      const want = (!this._evMode && this.engType !== 'synth' && this.engType !== 'f1') ? this.engType : null;
+      const want = this._engProf().stemType || null;
       const hasBufs = !!(want && this._stemBufs[want]);
       if (!hasBufs && want) this._ensureStem(want);
       if (this.stem.type !== (hasBufs ? want : null)) {
@@ -778,6 +800,7 @@ export class RaceAudio {
     if (this._disconnected) this._reconnect();
     try {
       const p = this._params(this.mode);
+      const prof = this._engProf();
       const t = this.ctx.currentTime;
       const rpm = Math.max(0, Math.min(1, v.rpm || 0));
       const thr = Math.max(0, Math.min(1, v.throttle || 0));
@@ -798,7 +821,7 @@ export class RaceAudio {
       if (gear !== this._lastGear && this._lastGear >= 1 && thr > 0.1 && v.active !== false) {
         this._shiftCuts++;
         this._cutUntil = t + (gear > this._lastGear ? 0.085 : 0.055);
-        this.pop(gear > this._lastGear ? p.pop : (p.pop === 'sharp' ? 'sharp' : 'crisp'), gear > this._lastGear ? 0.9 : 0.55);
+        this.pop(gear > this._lastGear ? p.pop : (p.pop === 'sharp' ? 'sharp' : 'crisp'), (gear > this._lastGear ? 0.9 : 0.55) * (prof.popMul || 1));
       }
       this._lastGear = gear;
       const active = v.active === false ? 0.45 : 1;
@@ -814,7 +837,7 @@ export class RaceAudio {
         ev.o3.frequency.setTargetAtTime(ef * 2.02 + bst * 420, t, 0.04);
         ev.bp.frequency.setTargetAtTime(700 + rpm * 2600 + bst * 1400, t, 0.05);
         ev.nbp.frequency.setTargetAtTime(1800 + rpm * 2600 + bst * 1600, t, 0.06);
-        const evVol = (0.17 * (0.42 + 0.58 * thr) * (0.5 + 0.5 * rpm) * active + (bst ? 0.05 : 0)) * mix;   // v17: -42% car audio vs BGM
+        const evVol = (0.34 * (0.5 + 0.5 * thr) * (0.55 + 0.45 * rpm) * active + (bst ? 0.11 : 0)) * mix * (prof.evMul || 1);   // v25 (#24378): EV motor whine restored & present
         ev.out.gain.setTargetAtTime(evVol * (cutting ? 0.35 : 1), t, 0.04);
         e.out.gain.setTargetAtTime(0, t, 0.02);
         e.noiseGain.gain.setTargetAtTime(0, t, 0.02);
@@ -826,7 +849,7 @@ export class RaceAudio {
       }
       const stemActive = !!(st && st.bufs && this._stemNodes && !this._evMode);
       if (stemActive) {
-        const rate = 0.86 + rpm * 0.30 + (boost ? 0.03 : 0);
+        const rate = (0.86 + rpm * 0.30 + (boost ? 0.03 : 0)) * (prof.pitch || 1);
         const wsum = [0, 0, 0, 0];
         let tw = 0;
         for (let i = 0; i < 4; i++) { const w = Math.max(0, 1 - Math.abs(rpm - STEM_CENTERS[i]) / 0.40); wsum[i] = w; tw += w; }
@@ -836,15 +859,15 @@ export class RaceAudio {
           n.src.playbackRate.setTargetAtTime(rate, t, 0.05);
           n.g.gain.setTargetAtTime(wsum[i] / tw, t, 0.05);
         }
-        const sVol = (0.50 * (0.5 + 0.5 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.06 : 0)) * mix;   // v17: -42% car audio vs BGM
+        const sVol = (0.98 * (prof.stemMul || 1) * (0.5 + 0.5 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.10 : 0)) * mix;   // v25 (#24378): restored punchy engine presence
         st.out.gain.setTargetAtTime(sVol * (cutting ? 0.22 : 1), t, cutting ? 0.01 : 0.045);
       } else if (st && !this._evMode) st.out.gain.setTargetAtTime(0, t, 0.05);
-      let vol = (p.vol * 0.56 * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.02 : 0)) * mix;   // v17: -44% car audio vs BGM
+      let vol = (p.vol * 0.98 * (prof.synthMul || 1) * (0.46 + 0.54 * thr) * (0.55 + 0.45 * rpm) * active + (boost ? 0.04 : 0)) * mix;   // v25 (#24378): restored volume
       if (cutting) vol *= 0.24;
-      if (stemActive) vol *= 0.20;      // recorded stems carry the engine; the synth only adds low-end cohesion
+      if (stemActive) vol *= 0.22;      // recorded stems carry the engine; the synth only adds low-end cohesion
       if (!this._evMode) {
         e.out.gain.setTargetAtTime(vol, t, cutting ? 0.008 : 0.045);
-        e.noiseGain.gain.setTargetAtTime(p.noise * 0.52 * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1) * mix * (stemActive ? 0.25 : 1), t, 0.045);
+        e.noiseGain.gain.setTargetAtTime(p.noise * 0.62 * (prof.noiseMul || 1) * (0.35 + 0.65 * thr) * (0.5 + 0.5 * rpm) * active * (cutting ? 0.3 : 1) * mix * (stemActive ? 0.28 : 1), t, 0.045);
       }
       e.noiseLp.frequency.setTargetAtTime(180 + rpm * 420 + thr * 140, t, 0.06);
 
@@ -881,6 +904,8 @@ export class RaceAudio {
         this.turbo.gain.gain.setTargetAtTime(0, t, 0.07);
       }
       if (this._wasBoost && boost < 0.2 && !this.finishMix && !this._evMode) {
+        // v25 (#24378): turbo blow-off flutter — rally/turbo profiles bark a recorded BOV flutter on throttle lift
+        if (prof.flutter && this._bovBuf) { try { this._playBuf(this._bovBuf, 0.55, 1.0); this._blowoffs++; } catch (e) {} }
         // turbo blow-off "psshh"
         try {
           const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
@@ -1076,7 +1101,7 @@ export class RaceAudio {
       rivalGain: this.rival ? +this.rival.out.gain.value.toFixed(3) : 0, rivalUpdates: this._rivalUpdates, rivalDist: this._rivalDist,
       blowoffs: this._blowoffs, uiSfx: this._uiSfx,
       // v11 audio diagnostics
-      engType: this.engType, evMode: !!this._evMode,
+      engType: this.engType, evMode: !!this._evMode, engProfile: this._engProf().name,
       stemReady: !!this._stemAssetReady, stemType: this.stem ? this.stem.type : null, stemLayers: this._stemNodes ? this._stemNodes.length : 0,
       stemGain: this.stem ? +this.stem.out.gain.value.toFixed(3) : 0,
       stemLayerGains: this._stemNodes ? this._stemNodes.map((n) => +n.g.gain.value.toFixed(2)) : [],

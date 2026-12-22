@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=25" />
+<link rel="stylesheet" href="css/style.css?v=26" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -587,9 +587,10 @@
         <b class="rb-big" id="resBadge">1ST</b>
         <em class="rb-sub" id="resBadgeSub">RACE COMPLETE</em>
       </div>
-      <button class="res-hl" id="resHighlight" type="button"><i>▶</i><span>하이라이트 보기</span><em>HIGHLIGHT REEL</em></button>
       <button class="res-next" id="resNext1" type="button"><span>계속하기</span><b>▶</b></button>
     </div>
+    <!-- v25 (#24649) — highlight reel button lives at #results level: hidden during the clean cinematic (step 1), shown with the standings step -->
+    <button class="res-hl hidden" id="resHighlight" type="button"><i>▶</i><span>하이라이트 보기</span><em>HIGHLIGHT REEL</em></button>
     <!-- STEP 2: standings card -->
     <div class="res-step res-s2" data-step="2">
       <div class="res-card res-card-table">
@@ -1190,15 +1191,18 @@
   <div id="whatsNewModal" class="overlay whats-new hidden" role="dialog" aria-label="새 소식">
     <div class="wn-panel">
       <header class="wn-head">
-        <div><p class="panel-kicker">/// SPRINT v24 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
+        <div><p class="panel-kicker">/// SPRINT v25 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
         <button class="drawer-close" id="whatsNewClose" type="button" aria-label="닫기">✕</button>
       </header>
       <ul class="wn-list">
-        <li><b>TRACK HEIGHT FIX</b><em>그랑프리·도심 도로면 정렬</em><span>GRAND PRIX RACEWAY에서 차가 아스팔트 아래로 파묻히던 높이 오차를 실제 도로면(0.97 m)에 맞춰 모든 바퀴가 도로 위에 서도록 고쳤고, CITY OVERPASS는 주행선을 중앙분리대에서 우측 차선으로 옮겨 가로등·분리대와 겹치지 않게 했습니다. CHERRY MOUNTAIN도 전 구간 재검수하고 맵 카드를 새로 찍었습니다.</span></li>
-        <li><b>ROUTE GUIDE</b><em>코너 화살표 홀로그램 · 진행 방향 표시</em><span>실사 도로 맵(도심 고가·사막 서킷·그랑프리·벚꽃 산악·TOUGE PASS)의 코너마다 청록/호박색 화살표 홀로그램 벽이 서고, 도로 위에는 진행 방향 화살표가 이어집니다. 갈림길에서도 어느 쪽으로 가야 할지 바로 보입니다.</span></li>
-        <li><b>OFF TRACK RECOVERY</b><em>코스 이탈 · 역주행 자동 복귀</em><span>1.5초 넘게 차선을 벗어나거나 반대 방향으로 달리면 "OFF TRACK · 복귀 중…" 안내가 뜨고, 가장 가까운 정방향 주행선으로 부드럽게 돌아와 안전한 속도로 다시 달립니다.</span></li>
-        <li><b>GARAGE FLOOR</b><em>차고 바닥 접지 보정</em><span>CINEMATIC GARAGE에서 차가 바닥에 파묻히던 높이를 바로잡고, 차종별 휠 접지·차축 기울기를 측정해 타이어가 바닥에 정확히 닿도록 했습니다(LaFerrari 같은 로우 슈퍼카 포함).</span></li>
-        <li><b>WHEEL REBUILD</b><em>휠 재굽기 · 흐릿한 디스크 제거</em><span>레부엘토 등 20여 대의 타이어가 조각나 보이거나 회전이 어긋나던 문제를 원본 모델에서 다시 구워 고쳤고, 아스톤 마틴 V12 밴티지 GT3의 흐린 휠 텍스처도 정리했습니다.</span></li>
+        <li><b>SMOOTH FINISH</b><em>A→B 피니시 스테이지 완전 개편</em><span>결승선 10% 전에 스테이지를 미리 준비해 끊김 없이 진입하고, 짧은 휩줌 컷과 함께 차가 바퀴를 굴리며 대각선 체커 결승선을 직접 통과합니다. 「완료!」→「N위!」→ 보상으로 바로 이어집니다. 결승선 뒤에는 100 m 런오프 도로가 계속 이어지고, 오픈 A→B 코스는 항상 1랩 스프린트로 100% 도달 즉시 완주됩니다.</span></li>
+        <li><b>SOLID COLLISIONS</b><em>차량끼리 절대 끼지 않음</em><span>플레이어↔AI, AI↔AI 모두 캡슐 충돌 히트박스로 매 틱 밀어내 분리하고, 스침 충돌에는 튕김과 충격음·스파크가 붙습니다.</span></li>
+        <li><b>GRID &amp; LANES</b><em>출발 그리드 겹침 · CITY 차선 정리</em><span>그리드 최소 간격 2.7 m(폭이 좁으면 단일열)로 자동 배치하고 카운트다운 동안 그리드에 고정합니다. CITY OVERPASS는 우측 차선까지 도로를 넓혀 8대가 나란히 달려도 겹치지 않습니다.</span></li>
+        <li><b>DRIVING FEEL</b><em>직진 안정화 · 벽 크랩워크 제거</em><span>직진에서 핸들을 놓으면 차체가 0.25초 안에 반듯하게 정렬되고, 벽에 스칠 때 비스듬히 붙어 미끄러지던 문제를 고쳤습니다.</span></li>
+        <li><b>TRACKS</b><em>터널 조명 · 하늘 오류 · 안내 화살표</em><span>APEX GRAND PRIX 하늘을 덮던 초록색 지형을 제거하고, 터널 내부 천장 LED·입출구 발광 프레임을 추가해 터널 안이 선명하게 보입니다. 프로시저럴 트랙 전체에 청록 화살표 홀로그램 벽이 들어갑니다.</span></li>
+        <li><b>ENGINE SOUND</b><em>5계열 엔진 프로파일 · 레이스 볼륨 복원</em><span>F1 · V12/V10 · V8 GT3 · 랠리 터보 I4 · EV 모터로 계열별 음색·음량·터보 플러터를 구분하고 레이스 중 엔진 볼륨을 되살렸습니다(피니시 시네마틱에서는 자동으로 덕).</span></li>
+        <li><b>FINISH CINEMATIC</b><em>등수 배지 정리 · 계속하기 고정</em><span>완주 직후 가운데에 등수가 약 2초 표시된 뒤 부드럽게 사라지고, 하이라이트 버튼은 보상 화면에서만 보입니다. 계속하기 버튼은 흔들림을 없앴습니다.</span></li>
+        <li><b>GARAGE &amp; CARS</b><em>차고 바닥 프롭 제거 · 휠 정비</em><span>CINEMATIC GARAGE 바닥에 떠 있던 어두운 접시 모양 프롭을 제거하고, Aston Martin V12 Vantage GT3의 갈색 휠 디스크를 건메탈 휠로, LaFerrari 타이어에는 검은 사이드월을 적용했습니다. 베네노·아이오닉 6·코롤라도 원본에서 다시 구웠습니다.</span></li>
       </ul>
       <footer class="wn-foot"><button class="wn-ok" id="whatsNewOk" type="button">확인</button></footer>
     </div>
@@ -1217,6 +1221,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=25"></script>
+<script type="module" src="js/game.js?v=26"></script>
 </body>
 </html>

@@ -3,9 +3,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, paintRadialGlow, parseRGBA, mulberry32, mod } from './util.js?v=25';
-import { getCarEnvMap } from './car.js?v=25';
-import { setModelEnvMap } from './models.js?v=25';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, paintRadialGlow, parseRGBA, mulberry32, mod } from './util.js?v=26';
+import { getCarEnvMap } from './car.js?v=26';
+import { setModelEnvMap } from './models.js?v=26';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 
 const DS = 2.0;
@@ -1757,7 +1757,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
     map: trackD(roadTexture(theme)),
     roughnessMap: trackD(roadRoughnessTex(theme)),
     normalMap: trackD(roadNormalTex(theme)),
-    normalScale: new THREE.Vector2(isMetro || roadStyle.wet > 0 ? 0.95 : 0.65, isMetro || roadStyle.wet > 0 ? 0.95 : 0.65),
+    normalScale: new THREE.Vector2(isMetro || roadStyle.wet > 0 ? 0.26 : 0.30, isMetro || roadStyle.wet > 0 ? 0.26 : 0.30),
     roughness: isMetro ? 0.24 : roadStyle.wet > 0 ? 0.28 : 0.62,
     metalness: isMetro ? 0.38 : roadStyle.wet > 0 ? 0.32 : 0.05,
     envMap: biomeEnv || getCarEnvMap() || null,
@@ -3782,6 +3782,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
     const biome = rawTheme;
     const r2 = mulberry32(7741 + biome.length * 97);
     const yAt = (s) => (track.hasElev && track.elevAt ? track.elevAt(s) : 0);
+    const rimM = trackD(new THREE.MeshBasicMaterial({ color: 0x9fe8ff, toneMapped: false }));
     const dummy = new THREE.Object3D(); const col = new THREE.Color();
     const clearAt = (px_, pz_, minLat) => { const rr = track.nearest(px_, pz_, null); return Math.abs(rr.lat) >= minLat; };
     const addTunnel = (sStart, len, opt = {}) => {
@@ -3789,12 +3790,17 @@ export function buildWorld(scene, track, mode, opts = {}) {
       const wallG = trackD(new THREE.BoxGeometry(0.9, h, step + 0.3));
       const roofG = trackD(new THREE.BoxGeometry((half + 2.9) * 2 + 1.2, 0.8, step + 0.3));
       const stripG = trackD(new THREE.BoxGeometry(0.14, 0.18, step * 0.76));
-      const wallM = trackD(new THREE.MeshLambertMaterial({ color: opt.dark || 0x1b1e26 }));
-      const roofM = trackD(new THREE.MeshLambertMaterial({ color: opt.roof || 0x14171e }));
+      const ledG = trackD(new THREE.BoxGeometry(1.5, 0.12, step * 0.78));
+      // v25 (#24403) — bright, see-through tunnels: self-lit interior walls/roof + glowing LED ceiling strips + portal rims, so a
+      // tunnel never reads as a solid pitch-black wall when entering or exiting.
+      const wallM = trackD(new THREE.MeshLambertMaterial({ color: opt.dark || 0x1b1e26, emissive: opt.dark || 0x1b1e26, emissiveIntensity: 0.42 }));
+      const roofM = trackD(new THREE.MeshLambertMaterial({ color: opt.roof || 0x14171e, emissive: opt.roof || 0x14171e, emissiveIntensity: 0.38 }));
       const stripM = trackD(new THREE.MeshBasicMaterial({ color: opt.accent || 0xffb020 }));
+      const ledM = trackD(new THREE.MeshBasicMaterial({ color: 0xeef6ff }));
       const wallI = new THREE.InstancedMesh(wallG, wallM, N * 2);
       const roofI = new THREE.InstancedMesh(roofG, roofM, N);
       const stripI = new THREE.InstancedMesh(stripG, stripM, N * 2);
+      const ledI = new THREE.InstancedMesh(ledG, ledM, N);
       for (let k = 0; k < N; k++) {
         const s = sStart + k * step;
         const p = track.pointAt(s, 0, {});
@@ -3805,10 +3811,22 @@ export function buildWorld(scene, track, mode, opts = {}) {
           dummy.position.set(p.x + cy * side * (half + 2.9), y + h - 0.3, p.z + sy * side * (half + 2.9)); dummy.updateMatrix(); stripI.setMatrixAt(k * 2 + si, dummy.matrix);
         }
         dummy.position.set(p.x, y + h + 0.35, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); roofI.setMatrixAt(k, dummy.matrix);
+        dummy.position.set(p.x, y + h - 0.32, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); ledI.setMatrixAt(k, dummy.matrix);
       }
-      wallI.instanceMatrix.needsUpdate = true; roofI.instanceMatrix.needsUpdate = true; stripI.instanceMatrix.needsUpdate = true;
-      wallI.frustumCulled = false; roofI.frustumCulled = false; stripI.frustumCulled = false;
-      add(wallI); add(roofI); add(stripI);
+      wallI.instanceMatrix.needsUpdate = true; roofI.instanceMatrix.needsUpdate = true; stripI.instanceMatrix.needsUpdate = true; ledI.instanceMatrix.needsUpdate = true;
+      wallI.frustumCulled = false; roofI.frustumCulled = false; stripI.frustumCulled = false; ledI.frustumCulled = false;
+      add(wallI); add(roofI); add(stripI); add(ledI);
+      // glowing portal rims on BOTH ends of the tunnel (bright frame around the opening → entry/exit is clearly marked)
+      for (const se of [sStart - 0.4, sStart + len + 0.4]) {
+        const p = track.pointAt(se, 0, {}); const y = yAt(se);
+        const rx_ = Math.cos(p.yaw), rz_ = -Math.sin(p.yaw);
+        for (const side of [-1, 1]) {
+          const bar = new THREE.Mesh(trackD(new THREE.BoxGeometry(0.32, h, 0.32)), rimM);
+          bar.position.set(p.x + rx_ * side * (half + 2.85), y + h / 2, p.z + rz_ * side * (half + 2.85)); bar.rotation.y = p.yaw; add(bar);
+        }
+        const top = new THREE.Mesh(trackD(new THREE.BoxGeometry((half + 2.85) * 2 + 0.5, 0.34, 0.34)), rimM);
+        top.position.set(p.x, y + h - 0.05, p.z); top.rotation.y = p.yaw; add(top);
+      }
     };
     const addBridge = (sStart, len, opt = {}) => {
       const colr = opt.color || 0xd8462e; const h = opt.h || 22;
@@ -3968,27 +3986,28 @@ export function buildWorld(scene, track, mode, opts = {}) {
       touge: [
         // v18.5 — the tall mountain diorama fought the night-touge chase sightline (dark overhang above the road), so it moved to
         // CANYON; touge keeps only low night-city blocks tucked outside the corridor ring.
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=25', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=26', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
       ],
       canyon: [
-        { url: 'assets/models/env/bd_touge_mountain.glb?v=25', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=26', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
       ],
       rain: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=25', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=25', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=25', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=26', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=26', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=26', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
       ],
       apexgp: [
-        { url: 'assets/models/env/bd_overpass.glb?v=25', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
-        { url: 'assets/models/env/bd_city_seoul.glb?v=25', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
+        // v25 (#24403) — the old bd_overpass diorama (green highway-island scan, 76 m tall) hovered above the skyline like a
+        // glitched dark-green striped ceiling sheet (IMG_1059). Removed — the procedural skyline ring + landmarks carry the horizon.
+        { url: 'assets/models/env/bd_city_seoul.glb?v=26', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
       ],
       monaco: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=25', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=25', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=26', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=26', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
       ],
       // v19 — A→B COAST SPRINTS: the full drone photogrammetry diorama wraps the whole sprint (gentle Draco bake, zero crushed cliffs)
-      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=25', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
-      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=25', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
+      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=26', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
+      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=26', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
     };
     const list = cfgAll[theme] || (isMetro ? cfgAll.rain : null);
     if (!list) return;

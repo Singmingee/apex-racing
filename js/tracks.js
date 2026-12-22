@@ -4,9 +4,9 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=25';
-import { NORD_DATA } from './norddata.js?v=25';
-import { ROADMAP_DATA } from './roadmaps.js?v=25';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=26';
+import { NORD_DATA } from './norddata.js?v=26';
+import { ROADMAP_DATA } from './roadmaps.js?v=26';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -197,7 +197,10 @@ export const TRACK_DEFS = {
   city: {
     id: 'city', name: 'CITY OVERPASS', theme: 'city',
     roadmap: 'city', route: 'full',
-    width: 5.8, laps: 2, drs: false, wallMargin: 0.35, closed: true, ramps: [],
+    // v25 (#24484) — measured the paved right carriageway (Two_Lane 6.0 m) + paved side strip (Asphalt_Side ≈3 m):
+    // 7.6 m lane centred 1.0 m left of the old v24 line (roadmaps.js route shifted) → genuinely 2-abreast, clamped inside
+    // the concrete median (-4.0) and the outer shoulder edge (+4.5).
+    width: 7.6, laps: 2, drs: false, wallMargin: 0.15, closed: true, ramps: [],
   },
   cherry: {
     id: 'cherry', name: 'CHERRY MOUNTAIN', theme: 'cherry',
@@ -232,6 +235,7 @@ export function buildTrack(def) {
   if (def && def.roadmap) return buildRoadTrack(def);
   const STEP = 0.5;
   const sprint = !!def.sprint;
+  const RUNOFF_M = 100;   // v25 (#25016) — A→B run-off: real drivable road appended past the 100 % finish line
   // ---- dense sampling of turtle path ----
   let pts = [];
   let h = 0, px = 0, pz = 0;
@@ -268,6 +272,10 @@ export function buildTrack(def) {
     const hr = (h * Math.PI) / 180;
     const n = Math.max(1, Math.round(DS / STEP));
     for (let k = 0; k <= n; k++) pts.push([px + Math.cos(hr) * (k * DS / n), pz + Math.sin(hr) * (k * DS / n)]);
+    // v25 (#25016) — extend the open course ~100 m straight past the finish line (road / barriers / lamps keep going)
+    // so crossing 100 % never faces a black void or an end-wall; the race still ends at finishS = L - RUNOFF_M.
+    const nr = Math.round(RUNOFF_M / STEP);
+    for (let k = 1; k <= nr; k++) pts.push([px + Math.cos(hr) * (DS + (k * RUNOFF_M) / nr), pz + Math.sin(hr) * (DS + (k * RUNOFF_M) / nr)]);
   }
   // ---- resample to uniform DS ----
   const m = pts.length;
@@ -294,6 +302,8 @@ export function buildTrack(def) {
   // open sprint: append the final point so the full length is drivable
   if (sprint) { const last = pts[m - 1]; rx[n - 1] = last[0]; rz[n - 1] = last[1]; }
   const L = n * DS;
+  const sprFinishS = sprint ? Math.max(DS * 4, L - RUNOFF_M) : null;   // race finish line = 100 % of the real course (before the run-off)
+  const Lc = sprFinishS || L;   // course length used for gameplay placement (ramps etc.)
 
   // ---- yaw (game convention) and curvature ----
   let yaw = new Float32Array(n);
@@ -376,7 +386,7 @@ export function buildTrack(def) {
       const len = w.len || (springMode ? 10 : 9);
       const width = w.width || (springMode ? 3.1 : 3.0);
       const height = w.height || (springMode ? 1.32 : 1.2);
-      const lo = RAMP_MIN_S, hi = L - RAMP_END_MARGIN - len;
+      const lo = RAMP_MIN_S, hi = Lc - RAMP_END_MARGIN - len;
       if (hi < lo) continue;
       let best = null, bd = 1e9;
       for (let s = lo; s <= hi; s += 4) {
@@ -387,7 +397,7 @@ export function buildTrack(def) {
         }
         if (!ok) continue;
         if (out.some((r) => s < r.s1 + 55 && s + len + 55 > r.s0)) continue;
-        const d = Math.abs(s - (targets[k] || L * 0.5));
+        const d = Math.abs(s - (targets[k] || Lc * 0.5));
         if (d < bd) { bd = d; best = s; }
       }
       if (best == null) continue;   // no valid straight → no physics trigger (never an invisible ghost ramp)
@@ -405,7 +415,7 @@ export function buildTrack(def) {
     wallMargin: def.wallMargin ?? 0.6,
     straightLen: runLen * DS, straightAheadM, drsZone, ramps,
     bounds: { minX, maxX, minZ, maxZ }, radius,
-    sprint, vertical: !!def.vertical,
+    sprint, vertical: !!def.vertical, finishS: sprFinishS || undefined,
     rightX: new Float32Array(n), rightZ: new Float32Array(n),
     tanX: new Float32Array(n), tanZ: new Float32Array(n),
   };
@@ -431,7 +441,7 @@ export function buildTrack(def) {
   // v11/v13 sprint: jump ramps on long straights only — never in the first 220 m or last 80 m
   if (sprint) {
     const want = def.ramps || [];
-    const targets = want.map((w) => mod((w.at == null ? 0.5 : w.at) * L, L));
+    const targets = want.map((w) => mod((w.at == null ? 0.5 : w.at) * Lc, Lc));
     for (const r of buildRampList(want, targets, true)) track.ramps.push(r);
   }
   return track;

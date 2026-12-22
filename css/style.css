@@ -2247,11 +2247,13 @@ body.pad-mode #app > #padUI:not(.hidden) { display: flex !important; }
 #results.res-v9 .res-step { position: absolute; inset: 0; display: none; pointer-events: none; }
 #results.res-v9 .res-step.active { display: block; }
 
-/* step 1 — cinematic badge + single continue button */
+/* step 1 — cinematic badge (v25 #24649: centred placement text that fades out after ~2s, leaving only 계속하기) + single continue button */
+#results.res-v9 .res-s1.active { display: flex !important; align-items: center; justify-content: center; pointer-events: none; }
 .res-s1 .res-badge-wrap {
-  position: absolute; top: calc(18px + env(safe-area-inset-top)); left: calc(26px + env(safe-area-inset-left));
-  display: flex; flex-direction: column; line-height: 0.95; animation: resBadgeIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 0.95; pointer-events: none;
+  animation: resBadgeIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
 }
+#results.res-v9 .res-s1 .res-badge-wrap.fade { animation: none !important; opacity: 0; transition: opacity 0.7s ease; }
 .rb-kicker { font-family: var(--font-d); font-weight: 700; font-size: 13px; letter-spacing: 0.24em; color: #bfe9ff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75); }
 .rb-big { font-family: var(--font-d); font-weight: 900; font-style: italic; font-size: clamp(64px, 11vw, 130px); color: #fff; text-shadow: 0 6px 34px rgba(0, 0, 0, 0.65), 0 0 46px rgba(42, 216, 255, 0.35); }
 .rb-big.win { background: linear-gradient(180deg, #fff6d0, #ffb020 65%, #ff7a1a); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 6px 26px rgba(255, 150, 20, 0.45)); }
@@ -2263,7 +2265,7 @@ body.pad-mode #app > #padUI:not(.hidden) { display: flex !important; }
   pointer-events: auto !important; display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 16px; border: none;
   cursor: pointer; background: linear-gradient(135deg, #ffb020, #ff6a1a); color: #1a0c00; font-family: var(--font-k); font-weight: 900; font-size: 17px;
   box-shadow: 0 10px 30px rgba(255, 130, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  animation: resNextPulse 1.5s ease-in-out infinite;
+  animation: none;   /* v25 (#24649) — no up/down bounce on 계속하기: rock-steady button */
 }
 .res-next b { font-family: var(--font-d); font-size: 15px; }
 .res-next:hover { filter: brightness(1.08); }
@@ -2314,8 +2316,7 @@ body.pad-mode #app > #padUI:not(.hidden) { display: flex !important; }
 
 /* ---- compact layout for short landscape (844×390 etc.) ---- */
 @media (max-height: 480px) {
-  .res-s1 .res-badge-wrap { top: 10px; left: 16px; }
-  .rb-big { font-size: 62px; } .rb-kicker { font-size: 10px; } .rb-sub { font-size: 11px; margin-top: 4px; }
+  .res-s1 .res-badge-wrap { top: 10px; left: 16px; }  .rb-big { font-size: 62px; } .rb-kicker { font-size: 10px; } .rb-sub { font-size: 11px; margin-top: 4px; }
   .res-next { right: 12px; bottom: 10px; padding: 9px 16px; font-size: 14px; border-radius: 12px; }
   .res-s2 .res-card { left: 10px; width: min(430px, 66vw); max-height: calc(100% - 62px); padding: 10px 12px 8px; }
   .res-s3 .res-card { right: 10px; width: min(390px, 60vw); max-height: calc(100% - 14px); padding: 10px 12px 8px; }
@@ -2618,8 +2619,11 @@ body.cine .cine-bar { height: clamp(26px, 7vh, 62px); }
 #results.res-v9 .res-next {
   border-radius: 0; clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
   background: linear-gradient(100deg, #ffc23a, #ff7a1a); box-shadow: none; filter: drop-shadow(0 10px 24px rgba(255, 130, 20, 0.4));
-  animation: resNextPulse 1.6s ease-in-out infinite;
+  animation: none;
 }
+/* v25 (#24649) — highlight-reel button only appears with the standings step (never over the clean finish cinematic) */
+#results.res-v9 .res-hl { display: none !important; }
+#results.res-v9[data-step="2"] .res-hl:not(.hidden) { display: inline-flex !important; }
 body.cine .cine-bar.top ~ #results .res-badge-wrap { top: calc(clamp(26px, 7vh, 62px) + 14px); }
 
 /* ---------------- FULL-SCREEN STAGE SELECT ---------------- */
@@ -4196,7 +4200,7 @@ body.infect-active .hud-tc .timer { color: #9bffb4; text-shadow: 0 0 18px rgba(6
 .cloud-dot[data-state="syncing"] { animation: vzDot 3.4s ease-in-out infinite !important; }
 .pad-wait i, .pad-status.waiting i { animation: vzDot 3.6s ease-in-out infinite !important; }
 .t-boost.empty { animation: vzDim 3.6s ease-in-out infinite !important; }
-.res-next, .res-next span, .sc-go.res-next { animation-duration: 3.4s !important; }
+.res-next, .res-next span, .sc-go.res-next { animation: none !important; }
 .ft-cta, .ft-tap { animation-duration: 4.4s !important; }
 @keyframes vzDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.74; } }
 @keyframes vzDim { 0%, 100% { opacity: 0.56; } 50% { opacity: 0.46; } }
