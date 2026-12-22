@@ -5,8 +5,8 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../vendor/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { MODEL_DB } from './modeldb.js?v=24';
-import { IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=24';
+import { MODEL_DB } from './modeldb.js?v=25';
+import { IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=25';
 
 let loader = null, ktx2 = null, draco = null;
 let envMap = null;
@@ -24,7 +24,7 @@ export function prefetchModelBytes(modelKey) {
   const def = MODEL_DB[modelKey];
   if (!def || cache.has(modelKey) || byteCache.has(modelKey)) return;
   try {
-    const url = 'assets/models/' + def.file + '?v=24';
+    const url = 'assets/models/' + def.file + '?v=25';
     fetch(url, { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b || cache.has(modelKey)) return;
       byteCache.set(modelKey, b);
@@ -87,7 +87,7 @@ function loadGLTF(modelKey) {
       if (ev && ev.total > 0) cur.frac = Math.max(cur.frac, Math.min(1, ev.loaded / ev.total));
       progressMap.set(modelKey, cur);
     };
-    const src = 'assets/models/' + def.file + '?v=24';
+    const src = 'assets/models/' + def.file + '?v=25';
     const onLoad = (gltf) => { stats.loaded++; progressMap.set(modelKey, { frac: 1, done: true, failed: false }); resolve(gltf); };
     const onErr = (err) => {
       stats.failed++; cache.delete(modelKey);

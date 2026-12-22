@@ -3,9 +3,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, paintRadialGlow, parseRGBA, mulberry32, mod } from './util.js?v=24';
-import { getCarEnvMap } from './car.js?v=24';
-import { setModelEnvMap } from './models.js?v=24';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, paintRadialGlow, parseRGBA, mulberry32, mod } from './util.js?v=25';
+import { getCarEnvMap } from './car.js?v=25';
+import { setModelEnvMap } from './models.js?v=25';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 
 const DS = 2.0;
@@ -318,6 +318,158 @@ function chevronTexture(dir) {
     }
     ctx.restore();
   }, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
+}
+
+// ============================================================================
+// v24 — ROUTE GUIDANCE for the real-road maps (CITY OVERPASS · DESERT CIRCUIT · GRAND PRIX RACEWAY · CHERRY MOUNTAIN · TOUGE PASS)
+//  1) hologram turn-chevron walls (>>> / <<<) along the OUTSIDE of every corner — cyan for sweeping turns, amber for sharp junctions
+//  2) subtle glowing route arrows painted on the asphalt along the active path (every ~26 m) so forks always point the right way
+// ============================================================================
+function routeChevronTexture(amber) {
+  const core = amber ? [255, 176, 32] : [42, 216, 255];
+  const soft = amber ? 'rgba(255,176,32,0.30)' : 'rgba(42,216,255,0.30)';
+  const mid = amber ? 'rgba(255,206,110,0.88)' : 'rgba(110,236,255,0.85)';
+  const hot = amber ? 'rgba(255,244,220,1)' : 'rgba(230,252,255,1)';
+  return canvasTex(512, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+    const layers = [[soft, 28, 36], [mid, 14, 17], [hot, 5, 5]];
+    for (const [col, blur, lw] of layers) {
+      ctx.strokeStyle = col; ctx.shadowColor = `rgb(${core[0]},${core[1]},${core[2]})`; ctx.shadowBlur = blur; ctx.lineWidth = lw;
+      for (let k = 0; k < 4; k++) {
+        const cx = 64 + k * 128;
+        ctx.beginPath(); ctx.moveTo(cx - 34, 20); ctx.lineTo(cx + 36, h / 2); ctx.lineTo(cx - 34, h - 20); ctx.stroke();
+      }
+    }
+    ctx.shadowBlur = 0;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.22, 'rgba(0,0,0,0.06)'); g.addColorStop(0.78, 'rgba(0,0,0,0.06)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, aniso: 4 });
+}
+function routeArrowTexture(amber) {
+  const core = amber ? '#ffb020' : '#2ad8ff';
+  const glow = amber ? 'rgba(255,176,32,' : 'rgba(42,216,255,';
+  return canvasTex(256, 320, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineJoin = 'miter'; ctx.lineCap = 'round';
+    const layers = [[glow + '0.28)', 34, 46], [glow + '0.9)', 16, 24], ['rgba(240,252,255,0.98)', 4, 8]];
+    for (const [col, blur, lw] of layers) {
+      ctx.strokeStyle = col; ctx.shadowColor = core; ctx.shadowBlur = blur; ctx.lineWidth = lw;
+      for (let k = 0; k < 2; k++) {
+        const cy = 92 + k * 108;
+        ctx.beginPath(); ctx.moveTo(34, cy + 58); ctx.lineTo(w / 2, cy - 44); ctx.lineTo(w - 34, cy + 58); ctx.stroke();
+      }
+    }
+    ctx.shadowBlur = 0;
+  }, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
+}
+function addRouteGuidance(track, group, own, anims = [], opts = {}) {
+  try {
+    const n = track.n, ds = track.ds || 2.0, half = track.halfWidth || 8;
+    const sprint = !!track.sprint;
+    const L = track.L || (sprint ? (n - 1) * ds : n * ds);
+    const eAt = (i) => (track.hasElev && track.elevY ? track.elevY[sprint ? clamp(i, 0, n - 1) : (((i % n) + n) % n)] : 0);
+    const iAt = (i) => (sprint ? clamp(i, 0, n - 1) : (((i % n) + n) % n));
+    // ---- (1) corner chevron walls ----
+    const cvCyan = own(routeChevronTexture(false));
+    const cvAmber = own(routeChevronTexture(true));
+    anims.push(cvCyan, cvAmber);
+    const mkMat = (tex, op) => own(new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    const thr = opts.kappaThr != null ? opts.kappaThr : 0.011;
+    const runs = []; let cur = null;
+    for (let i = 0; i < n; i++) {
+      const k = track.kappa[i], ak = Math.abs(k);
+      if (ak >= thr) {
+        if (cur && Math.sign(cur.k) === Math.sign(k)) { cur.end = i; cur.kMax = Math.max(cur.kMax, ak); }
+        else { if (cur) runs.push(cur); cur = { start: i, end: i, k, kMax: ak }; }
+      } else if (cur && i - cur.end > 6) { runs.push(cur); cur = null; }
+    }
+    if (cur) runs.push(cur);
+    const y0o = opts.wallY0 != null ? opts.wallY0 : 0.34, y1o = opts.wallY1 != null ? opts.wallY1 : 1.98;
+    const outLat = opts.wallOut != null ? opts.wallOut : 1.05;
+    const UVL = 4.6;
+    const build = (amber) => {
+      const pos = [], uv = [], idx = []; let v = 0, corners = 0;
+      for (const run of runs) {
+        const len = run.end - run.start;
+        if (len < 4) continue;
+        const isAmber = run.kMax >= (opts.amberK || 0.02);
+        if (isAmber !== amber) continue;
+        corners++;
+        const side = run.k > 0 ? -1 : 1;          // outside of the corner
+        const lat = side * (half + outLat);
+        const a = run.start - 12, b = run.end + 3;
+        for (let i = a; i < b; i++) {
+          const i1 = iAt(i), i2 = iAt(i + 1);
+          const p1 = track.at(i1, lat, {}), p2 = track.at(i2, lat, {});
+          const e0 = eAt(i1), e1 = eAt(i2);
+          pos.push(p1.x, y0o + e0, p1.z, p1.x, y1o + e0, p1.z, p2.x, y0o + e1, p2.z, p2.x, y1o + e1, p2.z);
+          const u0 = (i * ds) / UVL, u1 = ((i + 1) * ds) / UVL;
+          uv.push(u0, 0, u0, 1, u1, 0, u1, 1);
+          idx.push(v, v + 2, v + 3, v, v + 3, v + 1);
+          v += 4;
+        }
+      }
+      return { pos, uv, idx, corners };
+    };
+    let cornerTotal = 0;
+    for (const amber of [false, true]) {
+      const g = build(amber);
+      cornerTotal += g.corners;
+      if (!g.idx.length) continue;
+      const geo = own(new THREE.BufferGeometry());
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
+      geo.setIndex(g.idx); geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mkMat(amber ? cvAmber : cvCyan, 0.92));
+      mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = amber ? 'routeChevronsAmber' : 'routeChevronsCyan';
+      group.add(mesh);
+    }
+    // ---- (2) on-road route arrows along the active path ----
+    const arrCyan = own(routeArrowTexture(false));
+    const arrAmber = own(routeArrowTexture(true));
+    const arrMatC = mkMat(arrCyan, 0.62);
+    const arrMatA = mkMat(arrAmber, 0.78);
+    const ARROW_GAP = opts.arrowGap || 26, AW = 2.35, AL = 3.4;
+    const posC = [], uvC = [], idxC = []; const posA = [], uvA = [], idxA = [];
+    let nC = 0, nA = 0;
+    const tmpQ = {};
+    const pushQuad = (pos, uv, idx, vCount, pt, yOff) => {
+      const fx = Math.sin(pt.yaw), fz = Math.cos(pt.yaw), rx = Math.cos(pt.yaw), rz = -Math.sin(pt.yaw);
+      const y = (pt.y || 0) + yOff;
+      const cx = pt.x, cz = pt.z;
+      const hw = AW / 2, hl = AL / 2;
+      pos.push(cx - fx * hl - rx * hw, y, cz - fz * hl - rz * hw, cx - fx * hl + rx * hw, y, cz - fz * hl + rz * hw,
+               cx + fx * hl - rx * hw, y, cz + fz * hl - rz * hw, cx + fx * hl + rx * hw, y, cz + fz * hl + rz * hw);
+      uv.push(0, 0, 1, 0, 0, 1, 1, 1);
+      idx.push(vCount, vCount + 2, vCount + 1, vCount + 1, vCount + 2, vCount + 3);
+    };
+    // amber arrow just before sharp corners, cyan arrows along the rest of the path
+    const sharpS = [];
+    for (const run of runs) { if (run.end - run.start >= 4 && run.kMax >= (opts.amberK || 0.02)) sharpS.push((run.start * ds)); }
+    const nearSharp = (s) => { for (const ss of sharpS) { let d = Math.abs(s - ss); if (!sprint) d = Math.min(d, L - d); if (d < 20) return true; } return false; };
+    for (let s = 12; s < L - 6; s += ARROW_GAP) {
+      const pt = track.pointAt(s, 0, tmpQ);
+      if (nearSharp(s)) { pushQuad(posA, uvA, idxA, nA * 4, pt, 0.07); nA++; }
+      else { pushQuad(posC, uvC, idxC, nC * 4, pt, 0.07); nC++; }
+    }
+    const mkArrows = (pos, uv, idx, cnt, mat, name) => {
+      if (!cnt) return;
+      const geo = own(new THREE.BufferGeometry());
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.name = name;
+      group.add(mesh);
+    };
+    mkArrows(posC, uvC, idxC, nC, arrMatC, 'routeArrowsCyan');
+    mkArrows(posA, uvA, idxA, nA, arrMatA, 'routeArrowsAmber');
+    window.__routeGuideDbg = { corners: cornerTotal, arrowsCyan: nC, arrowsAmber: nA, threshold: thr };
+    return { scrollTex: [cvCyan, cvAmber], arrowMats: [arrMatC, arrMatA] };
+  } catch (e) { window.__routeGuideDbg = { error: String(e && e.stack || e) }; return { scrollTex: [], arrowMats: [] }; }
 }
 
 function hairpinTexture() {
@@ -872,6 +1024,8 @@ function buildRoadWorld(scene, track, mode) {
     group.add(skin);
   }
 
+  const routeGuide = addRouteGuidance(track, group, own, [], { wallOut: 0.65 });
+
   scene.add(group);
   return {
     mode, theme: track.theme, group, hero: true,
@@ -881,6 +1035,12 @@ function buildRoadWorld(scene, track, mode) {
     setQuality(q) {},
     update(dt, elapsed, camPos) {
       if (camPos) skyRoot.position.set(camPos.x, camPos.y - 2.0, camPos.z);
+      if (routeGuide) {
+        for (const t of routeGuide.scrollTex) t.offset.x = (-elapsed * 0.9) % 1;
+        const pulse = 0.58 + 0.14 * Math.sin(elapsed * 3.1);
+        if (routeGuide.arrowMats[0]) routeGuide.arrowMats[0].opacity = pulse;
+        if (routeGuide.arrowMats[1]) routeGuide.arrowMats[1].opacity = pulse + 0.16;
+      }
     },
     dispose() {
       scene.remove(group);
@@ -1317,6 +1477,7 @@ function buildGlbTrackWorld(scene, track, mode, opts = {}) {
   }
 
   // ---- the real GLB track (own PBR materials, lit) ----
+  const routeGuide = addRouteGuidance(track, group, own, [], { wallOut: 0.65 });
   const glb = track.glb;
   let loaded = null;
   loadBackdropGlb(glb.url).then((gltf) => {
@@ -1357,6 +1518,12 @@ function buildGlbTrackWorld(scene, track, mode, opts = {}) {
     setQuality(q) {},
     update(dt, elapsed, camPos) {
       if (camPos) skyRoot.position.set(camPos.x, camPos.y - 2.0, camPos.z);
+      if (routeGuide) {
+        for (const t of routeGuide.scrollTex) t.offset.x = (-elapsed * 0.9) % 1;
+        const pulse = 0.58 + 0.14 * Math.sin(elapsed * 3.1);
+        if (routeGuide.arrowMats[0]) routeGuide.arrowMats[0].opacity = pulse;
+        if (routeGuide.arrowMats[1]) routeGuide.arrowMats[1].opacity = pulse + 0.16;
+      }
       for (let i = 0; i < clouds.length; i++) {
         const c = clouds[i];
         c.position.x += dt * (1.1 + (i % 3) * 0.5);
@@ -3801,27 +3968,27 @@ export function buildWorld(scene, track, mode, opts = {}) {
       touge: [
         // v18.5 — the tall mountain diorama fought the night-touge chase sightline (dark overhang above the road), so it moved to
         // CANYON; touge keeps only low night-city blocks tucked outside the corridor ring.
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=24', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=25', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
       ],
       canyon: [
-        { url: 'assets/models/env/bd_touge_mountain.glb?v=24', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=25', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
       ],
       rain: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=24', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=24', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=24', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=25', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=25', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=25', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
       ],
       apexgp: [
-        { url: 'assets/models/env/bd_overpass.glb?v=24', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
-        { url: 'assets/models/env/bd_city_seoul.glb?v=24', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=25', diam: 380, y: -2, tint: 0.9, spots: [{ angle: 1.5, dist: 1.7, scale: 1.0, rot: 0.3 }, { angle: 4.6, dist: 1.7, scale: 1.0, rot: 2.7 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=25', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
       ],
       monaco: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=24', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=24', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=25', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=25', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
       ],
       // v19 — A→B COAST SPRINTS: the full drone photogrammetry diorama wraps the whole sprint (gentle Draco bake, zero crushed cliffs)
-      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=24', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
-      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=24', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
+      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=25', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
+      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=25', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
     };
     const list = cfgAll[theme] || (isMetro ? cfgAll.rain : null);
     if (!list) return;

@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=24" />
+<link rel="stylesheet" href="css/style.css?v=25" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -1190,14 +1190,15 @@
   <div id="whatsNewModal" class="overlay whats-new hidden" role="dialog" aria-label="새 소식">
     <div class="wn-panel">
       <header class="wn-head">
-        <div><p class="panel-kicker">/// SPRINT v23 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
+        <div><p class="panel-kicker">/// SPRINT v24 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
         <button class="drawer-close" id="whatsNewClose" type="button" aria-label="닫기">✕</button>
       </header>
       <ul class="wn-list">
-        <li><b>4 NEW REAL TRACKS</b><em>다운로드 게임 트랙 4종</em><span>사막 서킷(DESERT CIRCUIT · 946 m 3랩), 그랑프리 레이스웨이(922 m 3랩), 도심 고가도로(CITY OVERPASS · 1.89 km 2랩), 벚꽃 산악 스프린트(CHERRY MOUNTAIN · 1.99 km A→B) — 다운로드한 모델의 실제 도로면을 그대로 달립니다!</span></li>
-        <li><b>MAP QUALITY UPGRADE</b><em>기존 맵 퀄리티 업</em><span>모든 기존 맵에 PBR 아스팔트 노멀·러프니스, 코너 적/백 커브, 스트리트 캐치 펜스, 레이어드 수목, 안개 헤이즈 스카이돔과 원경 능선을 적용했습니다.</span></li>
-        <li><b>SPECKLE FIX</b><em>iPad 광점 노이즈 제거</em><span>시작등·테일램프·구름 주변에 보이던 보라/주황 점 노이즈를 해석적 글로우 텍스처로 바꿔 없앴습니다.</span></li>
-        <li><b>NEW CAREER STAGES</b><em>신규 스테이지 8종 · 맵 풀 확장</em><span>STREET · RALLY · F1 커리어에 새 트랙 스테이지 8개가 추가되고, 퀵 레이스와 멀티 맵 룰렛에도 4개 트랙이 들어갑니다.</span></li>
+        <li><b>TRACK HEIGHT FIX</b><em>그랑프리·도심 도로면 정렬</em><span>GRAND PRIX RACEWAY에서 차가 아스팔트 아래로 파묻히던 높이 오차를 실제 도로면(0.97 m)에 맞춰 모든 바퀴가 도로 위에 서도록 고쳤고, CITY OVERPASS는 주행선을 중앙분리대에서 우측 차선으로 옮겨 가로등·분리대와 겹치지 않게 했습니다. CHERRY MOUNTAIN도 전 구간 재검수하고 맵 카드를 새로 찍었습니다.</span></li>
+        <li><b>ROUTE GUIDE</b><em>코너 화살표 홀로그램 · 진행 방향 표시</em><span>실사 도로 맵(도심 고가·사막 서킷·그랑프리·벚꽃 산악·TOUGE PASS)의 코너마다 청록/호박색 화살표 홀로그램 벽이 서고, 도로 위에는 진행 방향 화살표가 이어집니다. 갈림길에서도 어느 쪽으로 가야 할지 바로 보입니다.</span></li>
+        <li><b>OFF TRACK RECOVERY</b><em>코스 이탈 · 역주행 자동 복귀</em><span>1.5초 넘게 차선을 벗어나거나 반대 방향으로 달리면 "OFF TRACK · 복귀 중…" 안내가 뜨고, 가장 가까운 정방향 주행선으로 부드럽게 돌아와 안전한 속도로 다시 달립니다.</span></li>
+        <li><b>GARAGE FLOOR</b><em>차고 바닥 접지 보정</em><span>CINEMATIC GARAGE에서 차가 바닥에 파묻히던 높이를 바로잡고, 차종별 휠 접지·차축 기울기를 측정해 타이어가 바닥에 정확히 닿도록 했습니다(LaFerrari 같은 로우 슈퍼카 포함).</span></li>
+        <li><b>WHEEL REBUILD</b><em>휠 재굽기 · 흐릿한 디스크 제거</em><span>레부엘토 등 20여 대의 타이어가 조각나 보이거나 회전이 어긋나던 문제를 원본 모델에서 다시 구워 고쳤고, 아스톤 마틴 V12 밴티지 GT3의 흐린 휠 텍스처도 정리했습니다.</span></li>
       </ul>
       <footer class="wn-foot"><button class="wn-ok" id="whatsNewOk" type="button">확인</button></footer>
     </div>
@@ -1216,6 +1217,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=24"></script>
+<script type="module" src="js/game.js?v=25"></script>
 </body>
 </html>

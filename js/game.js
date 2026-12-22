@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=24';
-import { buildWorld } from './world.js?v=24';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=24';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=24';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=24';
-import { RaceAudio } from './audio.js?v=24';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=24';
-import * as garage from './garage.js?v=24';
-import { createShowroom } from './showroom.js?v=24';
-import { BgmPlayer } from './bgm.js?v=24';
-import * as cloud from './cloud.js?v=24';
-import * as mp from './multiplayer.js?v=24';
-import * as admin from './admin.js?v=24';
-import * as mail from './mail.js?v=24';
-import * as career from './career.js?v=24';
-import * as pad from './pad.js?v=24';
-import * as presence from './presence.js?v=24';
-import { buildProps } from './props.js?v=24';
-import { initIconSweep } from './icons.js?v=24';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=25';
+import { buildWorld } from './world.js?v=25';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=25';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=25';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=25';
+import { RaceAudio } from './audio.js?v=25';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=25';
+import * as garage from './garage.js?v=25';
+import { createShowroom } from './showroom.js?v=25';
+import { BgmPlayer } from './bgm.js?v=25';
+import * as cloud from './cloud.js?v=25';
+import * as mp from './multiplayer.js?v=25';
+import * as admin from './admin.js?v=25';
+import * as mail from './mail.js?v=25';
+import * as career from './career.js?v=25';
+import * as pad from './pad.js?v=25';
+import * as presence from './presence.js?v=25';
+import { buildProps } from './props.js?v=25';
+import { initIconSweep } from './icons.js?v=25';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 24; // v23 SPRINT — 4 downloaded game-track GLBs (desert/racetrack/city/cherry), procedural map PBR overhaul, iPad glow speckle fix
+const APP_VERSION = 25; // v24 SPRINT — 4 downloaded game-track GLBs (desert/racetrack/city/cherry), procedural map PBR overhaul, iPad glow speckle fix
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -1533,6 +1533,7 @@ function makePlayer(r) {
     y: 0, vy: 0, pitch: 0, inAir: false, onRamp: false, airTime: 0, airTotal: 0, airJumps: 0,
     suspY: 0, suspV: 0, sparkAcc: 0,
     finished: false, finishTime: 0, topKmh: 0, smokeAcc: 0, wallCooldown: 0,
+    offT: 0, recT: 0, recDur: 0, recFrom: null, recTo: null,
   };
 }
 
@@ -3748,6 +3749,65 @@ function respawnAfterWreck(race) {
   p.idx = nr.idx; p.s = nr.s; p.lat = nr.lat;
   race.wreck = null;
   showCallout('RESPAWN', '', 1.0);
+}
+
+// v24 — OFF-COURSE / WRONG-WAY AUTO-RECOVERY (real-road GLB maps: CITY OVERPASS · DESERT CIRCUIT · GRAND PRIX RACEWAY · CHERRY MOUNTAIN · TOUGE PASS)
+// Drifting off the driving lane (median / wrong carriageway / verge) or turning back against the route for ~1.5 s
+// flashes "OFF TRACK · 복귀 중" and glides the car back onto the nearest centre-line point, facing forward, at a safe speed.
+const RECOVER_OFF_T = 1.55;   // seconds off-lane / wrong-way before recovery fires
+const RECOVER_DUR = 0.42;     // glide back to the centre line
+const RECOVER_SPEED = 16;     // m/s ≈ 58 km/h safe re-entry speed
+function startRouteRecovery(race) {
+  const p = race.player, tr = race.track;
+  const sT = tr.sprint ? clamp(p.s, 0, tr.L) : mod(p.s, tr.L);
+  const pt = tr.pointAt(sT, 0, tmpP);
+  p.recT = RECOVER_DUR; p.recDur = RECOVER_DUR;
+  p.recFrom = { x: p.x, z: p.z, yaw: p.yaw };
+  p.recTo = { x: pt.x, z: pt.z, yaw: pt.yaw, s: sT };
+  p.offT = 0; p.vx = 0; p.vz = 0; p.vLong = 0; p.vLat = 0; p.speed = 0; p.steer = 0;
+  p.drifting = false; p.slip = 0; p.slipAngle = 0;
+  showToast('OFF TRACK', '복귀 중…', '', 1.6);
+  if (audio && audio.ui) { try { audio.ui('back'); } catch (e) {} }
+}
+function updateRouteRecovery(race, dt) {
+  const p = race.player, tr = race.track;
+  p.recT -= dt;
+  const k = clamp(1 - Math.max(0, p.recT) / Math.max(0.001, p.recDur), 0, 1);
+  const e = k * k * (3 - 2 * k);
+  const f = p.recFrom, t = p.recTo;
+  if (f && t) {
+    p.x = f.x + (t.x - f.x) * e; p.z = f.z + (t.z - f.z) * e;
+    p.yaw = f.yaw + wrapAngle(t.yaw - f.yaw) * e;
+  }
+  p.vx = 0; p.vz = 0; p.vLong = 0; p.vLat = 0; p.speed = 0;
+  if (p.recT <= 0) {
+    if (t) {
+      const v = RECOVER_SPEED;
+      p.x = t.x; p.z = t.z; p.yaw = t.yaw;
+      p.vx = Math.sin(t.yaw) * v; p.vz = Math.cos(t.yaw) * v; p.vLong = v; p.vLat = 0; p.speed = v; p.kmh = v * 3.6;
+      p.steer = 0;
+      const nr = tr.nearest(p.x, p.z, null, 0, tmpN);
+      p.idx = nr.idx; p.s = nr.s; p.lat = nr.lat;
+    }
+    p.recT = 0; p.recFrom = null; p.recTo = null;
+    p.invulnT = Math.max(p.invulnT || 0, 0.9); p.wallCooldown = 0.5;
+  }
+}
+function checkOffCourse(race, dt) {
+  const p = race.player, tr = race.track;
+  if (!tr.glbRoad) return;
+  if (race.phase !== 'race' || p.finished || p.wreckedT > 0 || p.recT > 0) { p.offT = 0; return; }
+  const hw = tr.halfWidth || 8;
+  const wm = tr.wallMargin != null ? tr.wallMargin : 0.35;
+  const latA = Math.abs(p.lat || 0);
+  const ix = p.idx || 0;
+  const along = (p.vx || 0) * tr.tanX[ix] + (p.vz || 0) * tr.tanZ[ix];
+  const spd = p.speed || 0;
+  const offLane = latA > hw + wm - 0.4;                   // pinned against the course edge / off the driving lane
+  const wrongWay = along < -6 && spd > 6;                 // turned around and driving back against the route
+  if (offLane || wrongWay) p.offT = (p.offT || 0) + dt;
+  else p.offT = Math.max(0, (p.offT || 0) - dt * 2.2);
+  if ((p.offT || 0) >= RECOVER_OFF_T) startRouteRecovery(race);
 }
 
 function resetToTrack() {
@@ -6695,10 +6755,17 @@ function updateRace(dt) {
   if (cine) {
     updateCinematic(race, dtSim);
   } else if (race.phase === 'race' && !wreckedElim) {
-    const steps = dtSim > 0.02 ? 2 : 1;
-    const h = dtSim / steps;
-    for (let i = 0; i < steps; i++) stepPlayer(race, h, inpEff);
-    postPlayer(race, dtSim, inpEff);
+    const pR = race.player;
+    if (pR.recT > 0) {
+      // v24 — off-course / wrong-way auto-recovery glide (no player input during the 0.42 s glide)
+      updateRouteRecovery(race, dtSim);
+    } else {
+      const steps = dtSim > 0.02 ? 2 : 1;
+      const h = dtSim / steps;
+      for (let i = 0; i < steps; i++) stepPlayer(race, h, inpEff);
+      postPlayer(race, dtSim, inpEff);
+      checkOffCourse(race, dtSim);
+    }
   }
   updateAI(race, dtSim);
   if (race.multi) updateMulti(race, dtSim);
@@ -8556,6 +8623,7 @@ function boot() {
           knockdowns: R.knockdowns || 0, wreckedT: Math.round((R.player.wreckedT || 0) * 100) / 100, invulnT: Math.round((R.player.invulnT || 0) * 100) / 100,
           props: propSys ? { total: propSys.total, broken: propSys.brokenCount } : null, propSmashes: R.propSmashes || 0,
           sprint: !!R.track.sprint, elev: R.track.elevAt ? Math.round(R.track.elevAt(R.player.s) * 10) / 10 : 0,
+          offT: Math.round((p.offT || 0) * 100) / 100, recT: Math.round((p.recT || 0) * 100) / 100,
           lightsSeen: R.lightsSeen || 0,
           multi: R.multi ? {
             code: R.multi.code, pid: R.multi.pid, startAt: R.multi.startAt, raceId: R.multi.raceId, myIdx: R.multi.myIdx, pubCount: R.multi.pubCount,

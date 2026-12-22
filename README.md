@@ -5,6 +5,31 @@ Three.js WebGL 기반의 3모드 3D 아케이드 레이싱 **SPRINT**입니다. 
 - **라이브**: https://singmingee.github.io/apex-racing/
 - **저장소**: https://github.com/Singmingee/apex-racing
 
+## v24 — 트랙 높이 정렬 · CITY 우측 차선 · 경로 안내 & 이탈 복귀 · 바퀴 재굽기
+
+### 트랙 높이 · 주행선
+- **GRAND PRIX RACEWAY**: 아스팔트 상판이 모델 y≈-0.20(월드 0.97 m)인데 경로 높이는 0~0.09 m로 추출돼 차가 도로 아래로 파묻히던 문제 수정 — `roadmaps.js` racetrack `elev` 461개를 0.97 m로 통일.
+- **CITY OVERPASS**: 경로 중심선이 중앙분리대(가로등) 위를 지나던 것을 우측 차선 중심으로 이동(분리대 기준 +3.5 m, 곡률 유지 위해 smoothing), 차선 높이로 `elev` 재추출, 도로 폭 15.2 → 5.8 m. 지도 카드 `assets/maps/city.jpg` 은 그대로.
+- **CHERRY MOUNTAIN**: 전 구간 도로면 레이캐스트 재검증(평균 오차 0.06 m) 후 스타트/미드레이스 재촬영, `assets/maps/cherry.jpg` 갱신.
+- 맵 카드 갱신: `assets/maps/racetrack.jpg`, `assets/maps/cherry.jpg`.
+
+### 경로 안내 & 코스 이탈 복귀 (GLB 도로 맵 5종)
+- **코너 화살표 홀로그램 벽**: `world.js` `addRouteGuidance()` — 곡률(|kappa|≥0.011) 구간 바깥쪽에 청록(완만한 코너)·호박(날카로운 교차로) 화살표 벽을 병합 메쉬 1 draw call로 세움(스크롤 애니메이션).
+- **도로 위 진행 방향 화살표**: 26 m 간격으로 도로면 +0.07 m에 청록/호박 화살표 쿼드(병합, 은은한 펄스).
+- **OFF TRACK 복귀**: `game.js` `checkOffCourse()` · `startRouteRecovery()` · `updateRouteRecovery()` — 코스 가장자리에 1.55 s 이상 붙어 있거나(이탈) 6 m/s 이상 역방향이면 "OFF TRACK · 복귀 중…" 토스트 후 0.42 s 글라이드로 가장 가까운 중심선 정방향(속도 16 m/s ≈ 58 km/h, 0.9 s 무적)으로 복귀. `?q` 상태에 `offT/recT` 추가.
+- 대상: `tr.glbRoad` 트랙 전체(CITY OVERPASS · DESERT CIRCUIT · GRAND PRIX RACEWAY · CHERRY MOUNTAIN · TOUGE PASS · COAST CLIFF).
+
+### CINEMATIC GARAGE 바닥 접지
+- `showroom.js`: `CAR_GROUND.cinematic_garage` -0.062 → **0**(실측 콘크리트 바닥 y=0.000).
+- 차종별 정밀 접지(`measureCarContact`): 휠 메쉬 `Box3.setFromObject(o, true)`로 차축 기울기(pitch, ±0.03 rad)와 최저점 lift를 측정해 타이어가 바닥에 정확히 닿게 배치(LaFerrari pitch -0.0108 rad 등). `carSeatY()`를 배치·스왑·미러에 일관 적용.
+
+### 휠 재굽기 (원본 GLB에서 재베이크)
+- `wheel_sane` 필터가 휠 노드의 상단(0.46·H 초과) 삼각형을 body로 떼어내 타이어가 조각나 보이던 버그 — `wheel_sane=False`로 재구움: Lamborghini Revuelto, Porsche 911 GT3 RS, Lamborghini Huracán STO, Pagani Huayra R Evo, Bugatti Bolide, McLaren 720S GT3, Audi R8, Mazda RX-7 FD, Kia Stinger, Hyundai Elantra N, F1 SF-23/RB19/McLaren MCL60, Koenigsegg Jesko, Pagani Huayra, Audi Sport Quattro, Nissan GT-R R35.
+- **Aston Martin V12 Vantage GT3**: 이름 기반 휠 분리(`mat_72/73 rim · mat_221/222 tire · mat_9/10 brake · mat_220 caliper`), 흐릿한 휠 디스크(`mat_46`) 제거, 휠 머티리얼 PBR 정리(텍스처 제거).
+
+### 캐시/버전
+- `?v=25`, `APP_VERSION 25`, `version.json {"v":25,"label":"v24"}`, `sw.js` 캐시 `sprint-v25`.
+
 ## v23 — 실제 게임 트랙 GLB 4종 · 프로시저럴 맵 대개편 · iPad 광점 노이즈 제거
 
 ### 다운로드 게임 트랙 4종 (실제 모델링 도로면 그대로 주행)

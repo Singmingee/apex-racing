@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=24';
-import { getLoadProgress, preloadModel } from './models.js?v=24';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=24';
-import { clamp, IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=24';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=25';
+import { getLoadProgress, preloadModel } from './models.js?v=25';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=25';
+import { clamp, IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=25';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 
@@ -546,7 +546,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_neon_gallery'; G.visible = false; scene.add(G);
     themeGroups.neon_gallery = G;
     const ngLoader = new GLTFLoader();
-    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=24', (gltf) => {
+    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=25', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -608,7 +608,7 @@ export function createShowroom(renderer) {
     themeGroups.cinematic_garage = G;
     const cgLoader = new GLTFLoader();
     const cgDraco = new DRACOLoader(); cgDraco.setDecoderPath('vendor/libs/draco/gltf/'); cgLoader.setDRACOLoader(cgDraco);
-    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=24', (gltf) => {
+    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=25', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -643,7 +643,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_vr_showroom'; G.visible = false; scene.add(G);
     themeGroups.vr_showroom = G;
     const vrLoader = new GLTFLoader();
-    vrLoader.load('assets/models/showroom_vr.glb?v=24', (gltf) => {
+    vrLoader.load('assets/models/showroom_vr.glb?v=25', (gltf) => {
       const root = gltf.scene;
       root.position.set(0, 0, VR_Z_SHIFT);
       root.traverse((o) => {
@@ -721,7 +721,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_studio_v1'; G.visible = false; scene.add(G);
     themeGroups.studio_v1 = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_studio_v1.glb?v=24', (gltf) => {
+    ld.load('assets/models/showroom_studio_v1.glb?v=25', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -759,7 +759,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_blue_turntable'; G.visible = false; scene.add(G);
     themeGroups.blue_turntable = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_blue_turntable.glb?v=24', (gltf) => {
+    ld.load('assets/models/showroom_blue_turntable.glb?v=25', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -830,16 +830,56 @@ export function createShowroom(renderer) {
 
   // ---------------- car instance + mirror reflection + LOADING TRANSITION ----------------
   // v21 — per-theme car ground height: each showroom room has its own floor elevation
-  // (cinematic garage scan floor sits at y ≈ -0.062; studio_v1 floor pad stays at +0.03)
+  // v24 — CINEMATIC GARAGE floor measured again: the concrete bay floor is flat at y = 0.000 (the old -0.062 value
+  //       came from the room's lowest prop and buried every tyre 6 cm under the floor); studio_v1 floor pad stays at +0.03
   const CAR_Y = 0.03;
-  const CAR_GROUND = { cinematic_garage: -0.062, studio_v1: 0.03 };
+  const CAR_GROUND = { cinematic_garage: 0, studio_v1: 0.03 };
   const carGroundY = () => (CAR_GROUND[themeName] != null ? CAR_GROUND[themeName] : CAR_Y);
+  // v24 — per-car tyre contact: some source GLBs ship one axle a few cm higher (LaFerrari rear +3 cm, Jesko front +5 cm).
+  // Measure the real lowest tread vertex of each wheel (precise, in the car's own frame), level the two axles with a tiny
+  // pitch and lift the car so its lowest tread sits exactly on the room floor (carContact.pitch / .lift).
+  let carContact = { pitch: 0, lift: 0 };
+  const carSeatY = () => carGroundY() + (carContact.lift || 0);
+  function measureCarContact(c) {
+    carContact = { pitch: 0, lift: 0 };
+    if (!c || !c.group || !c.isGLB) return;
+    try {
+      const g = c.group;
+      g.updateWorldMatrix(true, true);
+      const invG = new THREE.Matrix4().copy(g.matrixWorld).invert();
+      const F = [], R = [];
+      for (const w of (c.wheels || [])) {
+        if (!w || !w.pivot) continue;
+        const wb = new THREE.Box3(); const tw = new THREE.Box3();
+        w.pivot.traverse((o) => { if (o.isMesh && o.visible) { tw.setFromObject(o, true); if (!tw.isEmpty() && isFinite(tw.min.x)) wb.union(tw); } });
+        if (wb.isEmpty()) continue;
+        wb.applyMatrix4(invG);
+        (w.isFront ? F : R).push({ y: wb.min.y, z: w.pivot.position.z });
+      }
+      const pts = F.concat(R);
+      if (!pts.length) return;
+      let pitch = 0;
+      if (F.length && R.length) {
+        const zf = F.reduce((a, b) => a + b.z, 0) / F.length, zr = R.reduce((a, b) => a + b.z, 0) / R.length;
+        const mf = Math.min(...F.map((a) => a.y)), mr = Math.min(...R.map((a) => a.y));
+        const base = zf - zr;
+        if (Math.abs(base) > 1.5 && Math.abs(mf - mr) > 0.008 && Math.abs(mf - mr) < 0.14) pitch = (mf - mr) / base;
+      }
+      if (Math.abs(pitch) > 0.03) pitch = 0;   // safety: never tilt more than ~1.7°
+      let minY = Infinity;
+      for (const p of pts) { const y = p.y * Math.cos(pitch) - p.z * Math.sin(pitch); if (y < minY) minY = y; }
+      if (!isFinite(minY)) return;
+      carContact = { pitch, lift: -minY };
+    } catch (e) { carContact = { pitch: 0, lift: 0 }; }
+  }
   const placeCarOnFloor = () => {
-    const gy = carGroundY();
-    if (carShadow) carShadow.position.y = gy + 0.012;
-    if (mirrorWrap) mirrorWrap.position.y = gy * 2;
+    const fy = carGroundY();
+    const gy = carSeatY();
+    if (carShadow) carShadow.position.y = fy + 0.012;
+    if (mirrorWrap) mirrorWrap.position.y = fy * 2;
     if (car && car.group) {
       car.group.position.y = gy;
+      car.group.rotation.x = carContact.pitch || 0;
       if (car.group.userData.basePos) car.group.userData.basePos.y = gy;
     }
     if (mirrorClone) mirrorClone.position.y = gy;
@@ -985,6 +1025,7 @@ export function createShowroom(renderer) {
       }
     }
     car = null; swap = null; leaving = null;
+    carContact = { pitch: 0, lift: 0 };
   }
 
   function buildAndPlace(appearance, enter, dir = 1, dur = SLIDE_IN_DUR) {
@@ -998,20 +1039,22 @@ export function createShowroom(renderer) {
       onReady: () => {
         if (built !== car || built.disposed) return;   // stale / replaced → ignore
         hideLoaderIfIdle();
+        measureCarContact(car);              // v24: seat the tyres exactly on the room floor (level axles + lift)
+        placeCarOnFloor();
         buildMirror(car); syncMirror();
         pulse = 1;
       },
     });
     if (appearance.modelKey) built.tris = (MODEL_TRIS[appearance.modelKey] || 0);
     built.wheelStyleAllowed = !!(appearance.caps && appearance.caps.wheelStyle);
-    built.group.position.set(0, carGroundY(), 0);
+    built.group.position.set(0, carSeatY(), 0);
     if (built.shadow) built.shadow.visible = false;
     if (built.headPool) built.headPool.visible = false;
     built.group.userData.basePos = built.group.position.clone();
     built.group.userData.baseScale = built.group.scale.clone();
     carRefs.set(built.group, built);
     if (enter) {
-      built.group.position.set(dir * 0.5, carGroundY(), -dir * 6.8);
+      built.group.position.set(dir * 0.5, carSeatY(), -dir * 6.8);
       built.group.scale.copy(built.group.userData.baseScale).multiplyScalar(0.95);
     }
     carSlot.add(built.group);
@@ -1395,7 +1438,7 @@ export function createShowroom(renderer) {
       }
       if (k >= 1) {
         const bp = car.group.userData.basePos;
-        car.group.position.set(bp ? bp.x : 0, carGroundY(), bp ? bp.z : 0);
+        car.group.position.set(bp ? bp.x : 0, carSeatY(), bp ? bp.z : 0);
         if (car.group.userData.baseScale) car.group.scale.copy(car.group.userData.baseScale);
         swap = null;
       }

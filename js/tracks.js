@@ -4,9 +4,9 @@
 // kappa > 0 means the track turns RIGHT as you drive forward.
 // v11: Nürburgring Nordschleife (real OSM centreline + elevation), vertical city Expressway A→B SPRINT map,
 //      and generic elevation profile support (track.elevY / track.elevAt(s)).
-import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=24';
-import { NORD_DATA } from './norddata.js?v=24';
-import { ROADMAP_DATA } from './roadmaps.js?v=24';
+import { clamp, lerp, wrapAngle, wrapDelta, mod } from './util.js?v=25';
+import { NORD_DATA } from './norddata.js?v=25';
+import { ROADMAP_DATA } from './roadmaps.js?v=25';
 
 export const DS = 2.0;
 const K_CURV = 3; // +-samples used for curvature (6 m baseline)
@@ -197,7 +197,7 @@ export const TRACK_DEFS = {
   city: {
     id: 'city', name: 'CITY OVERPASS', theme: 'city',
     roadmap: 'city', route: 'full',
-    width: 15.2, laps: 2, drs: false, wallMargin: 0.45, closed: true, ramps: [],
+    width: 5.8, laps: 2, drs: false, wallMargin: 0.35, closed: true, ramps: [],
   },
   cherry: {
     id: 'cherry', name: 'CHERRY MOUNTAIN', theme: 'cherry',
