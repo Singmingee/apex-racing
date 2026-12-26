@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:ital,wght@0,500;0,600;0,700;1,700;1,900&family=Teko:wght@600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=27" />
+<link rel="stylesheet" href="css/style.css?v=28" />
 <script>
   window.__errors = [];
   addEventListener('error', function (e) {
@@ -1214,15 +1214,14 @@
   <div id="whatsNewModal" class="overlay whats-new hidden" role="dialog" aria-label="새 소식">
     <div class="wn-panel">
       <header class="wn-head">
-        <div><p class="panel-kicker">/// SPRINT v26 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
+        <div><p class="panel-kicker">/// SPRINT v26.1 UPDATE</p><h2 class="panel-title"><b>WHAT'S NEW</b><em>새 소식</em></h2></div>
         <button class="drawer-close" id="whatsNewClose" type="button" aria-label="닫기">✕</button>
       </header>
       <ul class="wn-list">
-        <li><b>FINISH BEAT LOOP</b><em>결승 시네마틱 인스트루멘털 비트 10종 · 무한 돌림노래</em><span>레이싱 BGM과 1:1로 매칭되는 인스트루멘털 비트가 결승 시네마틱에 진입하는 순간 크로스페이드로 올라와 끊김 없이 무한 루프됩니다. 앞뒤 무음을 잘라내고 비트 길이에 맞춘 이퀄파워 꼬리→머리 크로스페이드를 적용해 다른 곡으로 넘어가지 않고 「계속하기」를 누를 때까지 그 비트 하나만 이어집니다.</span></li>
-        <li><b>MATCHED PAIRS</b><em>짝꿍 비트가 있는 곡만 전환 · 없는 곡은 자연 이어달리기</em><span>레이싱 20곡 중 STAMINA(RACE 04) · ROCKSTEADY(07) · WINDWAKER(08) · ETUDE(10) · SILVER SURFER(11) · PLAY FOR REAL(18)이 결승에서 각자의 짝꿍 비트로 전환됩니다. 짝꿍 비트가 없는 곡은 억지로 다른 비트를 틀지 않고 평소처럼 플레이리스트가 자연스럽게 이어집니다.</span></li>
-        <li><b>BGM BAR</b><em>지금 재생 중인 곡 표시 · 다음 곡 · 음소거</em><span>홈 화면 왼쪽 위에 현재 재생 중인 곡 이름과 번호가 표시되는 BGM 바가 생겼습니다. 다음 곡 버튼과 음소거 버튼이 바로 붙어 있고, 설정에서는 BGM 볼륨·다음 곡과 함께 비트 10곡을 골라 미리듣기(무한 루프)할 수 있습니다.</span></li>
-        <li><b>SMOOTH FADE</b><em>홈 ⇄ 레이싱 · 레이싱 ↔ 시네마틱 이퀄파워 크로스페이드</em><span>홈/차고에서 레이싱으로 넘어갈 때와 레이싱 BGM에서 결승 비트로 넘어갈 때 모두 이퀄파워 크로스페이드로 자연스럽게 섞입니다. 비트 볼륨은 Web Audio GainNode로 제어해 BGM 볼륨·음소거와 연동되고, 백그라운드 전환 시 정지·복귀합니다.</span></li>
-        <li><b>AUDIO BALANCE</b><em>비트 10곡 음량 정규화 · 클리핑 0</em><span>음량 편차가 크던 비트 10곡을 통합 라우드니스 -15 LUFS 기준으로 정리해 엔진음·레이싱 BGM과 자연스럽게 붙도록 맞췄습니다(피크 -5.2 dBFS 이하, 클리핑 0).</span></li>
+        <li><b>SEAMLESS BEAT LOOP</b><em>결승 시네마틱 비트 10곡 무한 루프 이음새 개선</em><span>결승 비트 루프가 “다시 재생되는” 느낌 없이 자연스럽게 이어지도록 루프 구간과 이음새를 새로 만들었습니다. 인트로·아웃트로를 빼고 곡의 본문 그루브만 마디 경계에 맞춰 반복하며, 루프가 끝나기 1~2마디 전부터 다음 반복이 이퀄파워 크로스페이드로 미리 섞여 들어와 끊김 없이 이어집니다.</span></li>
+        <li><b>BAR-ALIGNED LOOPS</b><em>10곡 전곡 루프 구간·BPM 정밀 측정</em><span>비트 10곡 각각의 박자와 마디를 정밀 측정해 루프 시작·끝 지점을 마디 경계에 고정했습니다. 박자 위상이 어긋나지 않아 반복될수록 비트가 절뚝이지 않고, 곡마다 5~15초의 자연스러운 루프 주기로 이어집니다.</span></li>
+        <li><b>CONSTANT-POWER SEAM</b><em>이음새 에너지 점프 0에 가깝게</em><span>이음새 앞뒤 파형의 상관도까지 계산해 크로스페이드 커브를 보정했습니다. 루프가 넘어갈 때 소리가 갑자기 커지거나 작아지지 않고, 겹치는 구간이 끝나면 이전 소리는 즉시 정리되어 중복 재생이 남지 않습니다.</span></li>
+        <li><b>FINISH &amp; PREVIEW</b><em>결승 시네마틱 · 설정 미리듣기 공통 적용</em><span>레이싱에서 결승으로 넘어갈 때 짝꿍 비트가 보컬 BGM과 이퀄파워 크로스페이드로 올라오는 흐름은 그대로이고, 설정의 비트 미리듣기(무한 루프)도 같은 방식으로 이어집니다. 「계속하기」를 누르면 비트가 페이드아웃하고 레이싱 플레이리스트로 돌아갑니다.</span></li>
       </ul>
       <footer class="wn-foot"><button class="wn-ok" id="whatsNewOk" type="button">확인</button></footer>
     </div>
@@ -1241,6 +1240,6 @@
     <p>화면을 가로로 돌리면 바로 달릴 수 있어요</p>
   </div>
 </div>
-<script type="module" src="js/game.js?v=27"></script>
+<script type="module" src="js/game.js?v=28"></script>
 </body>
 </html>

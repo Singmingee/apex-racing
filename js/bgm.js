@@ -1,5 +1,5 @@
 // SPRINT v26 — BGM controller: home showroom 7 tracks · racing 20 tracks (HTMLAudioElement, iOS-safe)
-//                  + 10 seamless instrumental beat loops (Web Audio AudioBufferSourceNode + GainNode)
+//                  + 10 seamless instrumental beat loops (Web Audio dual AudioBufferSourceNode + GainNode)
 // * Racing BGM streams with HTMLAudioElement preload="none" (never stored in localStorage / RTDB; only the user volume pref is kept).
 // * Shuffle bag per playlist, fade-in / fade-out, equal-power crossfade between tracks and on playlist changes (home ⇄ race).
 // * iOS Safari: the racing BGM is NEVER routed through createMediaElementSource() — every track plays directly through the
@@ -7,10 +7,23 @@
 // * v26 (#24747/#24868/#24960/#24971) — PAIRED FINISH BEAT LOOPS:
 //     - Every racing track has an optional 1:1 paired instrumental beat (RACE_BEAT_PAIR, matched by audio fingerprint).
 //     - Race → finish cinematic: the vocal racing track fades OUT (equal-power) while its exact paired beat fades IN and loops
-//       endlessly (decoded via shared AudioContext, silence-trimmed, baked equal-power tail→head loop crossfade, beat-aligned length).
+//       endlessly (decoded via shared AudioContext).
 //     - If the racing track has NO paired beat: the normal racing playlist keeps playing / cycling (never forces an unrelated beat).
 //     - The beat loops until the user taps 계속하기 / leaves the cinematic. Single active source tracking; no overlapping duplicates.
 //     - Beat volume is controlled with a Web Audio GainNode (user volume · mute toggle · engine balance respected).
+// * v26.1 (#42305) — SEAMLESS BEAT LOOP v2 (no more "restart" feeling at the loop point):
+//     - v26 baked the loop from the WHOLE file (silence trim → whole-track loop length → 4-beat tail→head crossfade inside one
+//       buffer), so every loop restarted the track's intro/fade-in, ended on the outro and blended an unrelated tail into the
+//       head; the detected BPM was also slightly off, so the seam drifted against the beat grid.
+//     - v26.1 pins a measured, bar-aligned loop region for each beat (BEATS: loopStart / loopEnd / bar / corr). The region is
+//       the steady groove body only — intro, outro, fade-in/out and breakdowns are excluded — and its length is an exact number
+//       of bars of the measured beat period; loopEnd is micro-aligned to loopStart by cross-correlating the two onset envelopes.
+//     - The loop itself is performed at runtime with two BufferSourceNodes: a pass plays [loopStart, loopEnd); when it reaches
+//       loopEnd - xfade (1–2 bars ≈ 2.1–3.9 s) the next pass starts at loopStart, the old pass fading out while the new one fades
+//       in with cos/sin equal-power gain curves (each normalised by the measured head/tail waveform correlation so the seam
+//       keeps constant power instead of swelling). Audible loop period = (loopEnd - loopStart - xfade).
+//     - The faded-out pass is stopped + disconnected as soon as its fade ends (and whenever the loop stops), only one pass is
+//       scheduled ahead (1.2 s look-ahead), so overlapping duplicates stay 0; 계속하기 / mute / pagehide / stop cancel everything.
 const TRACK_COUNT = { home: 7, race: 20 };
 const TRACK_TITLES = {
   home: ['THROUGH THE GATES', 'THE COMMISSION', 'CHEMISTRY', 'MOBY GLITCH', 'WENKROIST BLEACH', 'VODKA ASPIRIN', 'PULSAR'],
@@ -23,29 +36,60 @@ const FADE_IN = 1.8;
 const FADE_OUT = 1.4;
 const XFADE = 2.0;
 const BEAT_BASE_VOL = 1.0;
-const BEAT_FALLBACK_XFADE = 1.7;
+const BEAT_FALLBACK_XFADE = 1.7;      // vocal → beat crossfade when the entry carries no xfade (seconds)
 const BEAT_OUT_FADE = 0.9;
+const BEAT_LOOKAHEAD = 1.2;           // v26.1: seconds of loop passes kept scheduled ahead
+const BEAT_CURVE_STEPS = 128;         // v26.1: equal-power gain curve resolution
 const BEAT_DIR = 'assets/audio/beats/';
-const BEAT_URL_V = '?v=27';
+const BEAT_URL_V = '?v=28';
 const VOL_KEY = 'apex.bgm.volume';
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 const wallNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
 
-// v26 — 10 uploaded instrumental beat loops (trimmed & loudness-normalised, clean neutral filenames, no metadata).
-// bpm = detected tactus (onset-flux autocorrelation) → loop length is snapped to whole beats and the tail→head
-// equal-power crossfade spans exactly 4 beats, so the endless loop stays locked to the beat grid.
+// v26.1 — 10 uploaded instrumental beat loops (trimmed & loudness-normalised, clean neutral filenames, no metadata).
+// Loop table measured offline (44.1 kHz decode of the shipped mp3): onset-flux beat grid fit → bars = 4 beats of
+// bar = 240 / bpm seconds → steady-groove loop region [loopStart, loopEnd) on bar boundaries (intro / outro / breakdown
+// bars excluded; head/tail windows chosen for the closest harmony + energy match) → loopEnd micro-aligned to loopStart by
+// onset-envelope cross-correlation. xfade = seam crossfade length in bars; corr = measured head/tail waveform correlation
+// (0 when negative) used to keep the equal-power seam at constant power.
+// Effective loop period = (loopEnd - loopStart) - xfade * bar.
+//   n  bpm      bar      loopStart  loopEnd  bars  xfade  period   region
+//   1  128.023  1.87466   3.870     15.118    6     2 bars  7.50 s   WINDWAKER      bars 2–7  (skip fade-in bar 0)
+//   2  122.738  1.95539   2.065     13.781    6     2 bars  7.81 s   ETUDE          bars 1–6  (skip fade-in bar 0, outro bar 7)
+//   3  132.001  1.81817  36.474     54.655   10     2 bars 14.55 s   BLUEBIRD       bars 20–29 (skip 14.5 s intro + outro)
+//   4  159.874  1.50118  18.107     33.109   10     2 bars 12.00 s   PHOENIX        bars 12–21 (skip intro + outro)
+//   5  113.953  2.10612  19.076     29.603    5     1 bar   8.42 s   VULTURE        bars 9–13  (skip fade-in + ending)
+//   6   89.988  2.66702  21.453     29.456    3     1 bar   5.34 s   INTRO          bars 8–10  (skip 11 s intro + build)
+//   7  132.995  1.80459   3.727     14.554    6     2 bars  7.22 s   STAMINA        bars 2–7  (skip fade-in + ending)
+//   8  140.002  1.71427  15.618     25.903    6     2 bars  6.86 s   ROCKSTEADY     bars 9–14 (skip breakdown bar 7 + ending)
+//   9  158.775  1.51158  15.225     24.305    6     2 bars  6.06 s   SILVER SURFER  bars 10–15 (skip fade-in bar 0)
+//  10  174.998  1.37145   1.460     15.175   10     2 bars 10.97 s   PLAY FOR REAL  bars 1–10 (skip fade-in bar 0, ending bar 15)
 export const BEATS = [
-  { n: 1, id: 'beat_01', file: 'beat_01_windwaker.mp3', title: 'WINDWAKER', bpm: 127.1 },
-  { n: 2, id: 'beat_02', file: 'beat_02_etude.mp3', title: 'ETUDE', bpm: 123.0 },
-  { n: 3, id: 'beat_03', file: 'beat_03_bluebird.mp3', title: 'BLUEBIRD', bpm: 131.6 },
-  { n: 4, id: 'beat_04', file: 'beat_04_phoenix.mp3', title: 'PHOENIX', bpm: 159.6 },
-  { n: 5, id: 'beat_05', file: 'beat_05_vulture.mp3', title: 'VULTURE', bpm: 113.6 },
-  { n: 6, id: 'beat_06', file: 'beat_06_intro.mp3', title: 'INTRO', bpm: 89.3 },
-  { n: 7, id: 'beat_07', file: 'beat_07_stamina.mp3', title: 'STAMINA', bpm: 133.9 },
-  { n: 8, id: 'beat_08', file: 'beat_08_rocksteady.mp3', title: 'ROCKSTEADY', bpm: 137.9 },
-  { n: 9, id: 'beat_09', file: 'beat_09_silver_surfer.mp3', title: 'SILVER SURFER', bpm: 159.6 },
-  { n: 10, id: 'beat_10', file: 'beat_10_play_for_real.mp3', title: 'PLAY FOR REAL', bpm: 174.4 },
+  { n: 1, id: 'beat_01', file: 'beat_01_windwaker.mp3', title: 'WINDWAKER', bpm: 128.023, bar: 1.87466, loopStart: 3.870, loopEnd: 15.118, xfade: 2, corr: 0.762 },
+  { n: 2, id: 'beat_02', file: 'beat_02_etude.mp3', title: 'ETUDE', bpm: 122.738, bar: 1.95539, loopStart: 2.065, loopEnd: 13.781, xfade: 2, corr: 0.796 },
+  { n: 3, id: 'beat_03', file: 'beat_03_bluebird.mp3', title: 'BLUEBIRD', bpm: 132.001, bar: 1.81817, loopStart: 36.474, loopEnd: 54.655, xfade: 2, corr: 0.672 },
+  { n: 4, id: 'beat_04', file: 'beat_04_phoenix.mp3', title: 'PHOENIX', bpm: 159.874, bar: 1.50118, loopStart: 18.107, loopEnd: 33.109, xfade: 2, corr: 0.525 },
+  { n: 5, id: 'beat_05', file: 'beat_05_vulture.mp3', title: 'VULTURE', bpm: 113.953, bar: 2.10612, loopStart: 19.076, loopEnd: 29.603, xfade: 1, corr: 0 },
+  { n: 6, id: 'beat_06', file: 'beat_06_intro.mp3', title: 'INTRO', bpm: 89.988, bar: 2.66702, loopStart: 21.453, loopEnd: 29.456, xfade: 1, corr: 0.021 },
+  { n: 7, id: 'beat_07', file: 'beat_07_stamina.mp3', title: 'STAMINA', bpm: 132.995, bar: 1.80459, loopStart: 3.727, loopEnd: 14.554, xfade: 2, corr: 0.892 },
+  { n: 8, id: 'beat_08', file: 'beat_08_rocksteady.mp3', title: 'ROCKSTEADY', bpm: 140.002, bar: 1.71427, loopStart: 15.618, loopEnd: 25.903, xfade: 2, corr: 0.828 },
+  { n: 9, id: 'beat_09', file: 'beat_09_silver_surfer.mp3', title: 'SILVER SURFER', bpm: 158.775, bar: 1.51158, loopStart: 15.225, loopEnd: 24.305, xfade: 2, corr: 0.460 },
+  { n: 10, id: 'beat_10', file: 'beat_10_play_for_real.mp3', title: 'PLAY FOR REAL', bpm: 174.998, bar: 1.37145, loopStart: 1.460, loopEnd: 15.175, xfade: 2, corr: 0.878 },
 ];
+// v26.1 — equal-power seam gain curves (cos out / sin in), normalised by the measured head/tail correlation c so a
+// coherent seam keeps constant power:  g_out(u)² + g_in(u)² + 2c·g_out·g_in = 1.
+function beatSeamCurves(corr) {
+  const c = Math.max(0, Math.min(0.95, Number(corr) || 0));
+  const n = BEAT_CURVE_STEPS;
+  const up = new Float32Array(n + 1), down = new Float32Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, th = (u * Math.PI) / 2;
+    const norm = Math.sqrt(1 + c * Math.sin(u * Math.PI));
+    up[i] = Math.sin(th) / norm;
+    down[i] = Math.cos(th) / norm;
+  }
+  return { up, down };
+}
 // 1:1 pairing — race track number → beat number (verified by chroma-fingerprint match of each beat against the 20 racing BGMs)
 export const RACE_BEAT_PAIR = { 4: 7, 7: 8, 8: 1, 10: 2, 11: 9, 18: 10 };
 export const BEAT_RACE_PAIR = Object.fromEntries(Object.entries(RACE_BEAT_PAIR).map(([r, b]) => [b, Number(r)]));
@@ -93,7 +137,7 @@ export class BgmPlayer {
     this._hostAudio = null;     // shared RaceAudio (its AudioContext is reused for beat loops)
     this._ownCtx = null;
     this.onChange = null;
-    // v26 beat loop engine state
+    // v26 beat loop engine state (v26.1: runtime dual-source seamed loop)
     this.beat = {
       active: false, idx: null, title: null, src: null, gain: null,
       fadeDir: 0, fadeT: 0, fadeDur: 0, level: 0,
@@ -101,6 +145,9 @@ export class BgmPlayer {
       startCount: 0, stopCount: 0,
       cache: new Map(), loading: new Map(),
       preview: false, previewIdx: null,
+      // v26.1 loop session: entry (decoded buffer + loop table), scheduled passes, seam bookkeeping
+      entry: null, live: [], nextPassAt: 0, passCount: 0, gen: 0,
+      loopStart: 0, loopEnd: 0, loopLen: 0, seamCount: 0,
     };
     this._beatSrcCount = 0;
     this._vocalFade = null;       // equal-power vocal fade-out during racing → finish-beat crossfade
@@ -419,23 +466,27 @@ export class BgmPlayer {
       const res = await fetch(BEAT_DIR + meta.file + BEAT_URL_V, { cache: 'force-cache' });
       if (!res.ok) throw new Error('http ' + res.status);
       const ab = await res.arrayBuffer();
+      const byteLen = ab.byteLength;   // decodeAudioData detaches the ArrayBuffer — remember the size first
       const decoded = await new Promise((resolve, reject) => {
         try { ctx.decodeAudioData(ab, (buf) => resolve(buf), (err) => reject(err || new Error('decode failed'))); }
         catch (e) { reject(e); }
       });
-      const built = this._buildLoopBuffer(ctx, decoded, meta);
+      const built = this._makeLoopEntry(ctx, decoded, meta);
       const entry = {
         idx, n: meta.n, id: meta.id, title: meta.title, bpm: built.bpm,
-        loopBuf: built.loopBuf, loopDur: built.loopDur, xfadeDur: built.xfadeDur, trimmedDur: built.trimmedDur,
-        srcDur: decoded.duration, channels: built.loopBuf.numberOfChannels, sampleRate: built.loopBuf.sampleRate,
-        bytes: ab.byteLength, loops: built.loops, trimStart: built.trimStart, trimEnd: built.trimEnd, cachedAt: wallNow(),
+        buf: decoded, loopStart: built.loopStart, loopEnd: built.loopEnd, loopLen: built.loopLen, period: built.period,
+        xfade: built.xfade, xfadeBars: built.xfadeBars, bar: built.bar, curveUp: built.curveUp, curveDown: built.curveDown,
+        loopDur: built.period, xfadeDur: Math.max(1.2, Math.min(2.2, built.xfade)), trimmedDur: decoded.duration,
+        srcDur: decoded.duration, channels: Math.min(2, decoded.numberOfChannels), sampleRate: decoded.sampleRate,
+        bytes: byteLen, loops: built.bars, loopStartSample: built.loopStartSample, loopEndSample: built.loopEndSample,
+        exact: built.exact, corr: built.corr, cachedAt: wallNow(),
       };
       b.cache.set(idx, entry);
       while (b.cache.size > 2) {   // LRU max 2 decoded loops (iOS Safari memory guard)
         const oldKey = b.cache.keys().next().value;
         const old = b.cache.get(oldKey);
         b.cache.delete(oldKey);
-        if (old) old.loopBuf = null;
+        if (old && old !== b.entry && old !== entry) old.buf = null;   // never drop the buffer that is currently scheduled
       }
       return entry;
     })();
@@ -443,59 +494,33 @@ export class BgmPlayer {
     p.then(() => b.loading.delete(idx), () => b.loading.delete(idx));
     return p;
   }
-  // Trim leading/trailing silence, snap the loop to whole beats, and bake an equal-power tail→head crossfade
-  // into the loop buffer so `AudioBufferSourceNode.loop = true` repeats with zero gap and zero click.
-  _buildLoopBuffer(ctx, buf, meta) {
+  // v26.1 — build the runtime loop entry: the decoded buffer is kept as-is and only the verified loop region is used.
+  // No buffer re-bake: the seam is crossfaded live by _beatSchedule() / _beatStartPass() (dual BufferSourceNode).
+  _makeLoopEntry(ctx, buf, meta) {
     const sr = buf.sampleRate;
-    const nCh = Math.max(1, Math.min(2, buf.numberOfChannels));
-    const ch0 = buf.getChannelData(0);
-    const total = buf.length;
-    // --- silence trim (sample-accurate scan from both ends, threshold -30 dB of peak) ---
-    let peak = 0;
-    const step = Math.max(1, Math.floor(sr / 2000));
-    for (let i = 0; i < total; i += step) { const v = Math.abs(ch0[i]); if (v > peak) peak = v; }
-    const thr = Math.max(0.0008, peak * 0.032);
-    let s = 0; while (s < total && Math.abs(ch0[s]) < thr) s++;
-    let e = total - 1; while (e > s && Math.abs(ch0[e]) < thr) e--;
-    s = Math.max(0, s - Math.round(sr * 0.004));
-    e = Math.min(total, e + Math.round(sr * 0.006));
-    const N = Math.max(1, e - s);
-    // --- beat-aligned crossfade + loop length ---
-    const P = meta.bpm > 0 ? (60 / meta.bpm) * sr : 0;   // samples per beat
-    let xBeats = 4;
-    if (P > 0 && (P * xBeats) > N * 0.22) xBeats = Math.max(2, Math.floor((N * 0.22) / P));
-    let C = P > 0 ? Math.round(xBeats * P) : Math.round(BEAT_FALLBACK_XFADE * sr);
-    if (C > N * 0.4) C = Math.round(N * 0.25);
-    let M;
-    if (P > 0) {
-      M = Math.floor((N - C) / P) * P;
-      C = Math.round(Math.min(C, N - M - 1));
-    } else {
-      M = N - C;
+    const dur = buf.duration;
+    const bpm = Number(meta.bpm) || 0;
+    const bar = Number(meta.bar) || (bpm > 0 ? 240 / bpm : 2);
+    let loopStart = Number(meta.loopStart) || 0;
+    let loopEnd = Number(meta.loopEnd) || 0;
+    let xfadeBars = Math.max(1, Number(meta.xfade) || 2);
+    let exact = true;
+    if (!(loopEnd - loopStart > 1 && loopStart >= 0 && loopEnd <= dur + 1e-3 && bar > 0.2)) {
+      // safety fallback (never hit with the verified table): whole buffer, 2-bar crossfade
+      loopStart = 0; loopEnd = dur; xfadeBars = 2; exact = false;
     }
-    M = Math.max(Math.round(sr * 2), Math.round(M));
-    C = Math.max(1, Math.min(Math.round(C), M - 1));
-    if (s + M + C > total) M = Math.max(Math.round(sr), total - s - C);
-    const outBuf = ctx.createBuffer(nCh, M, sr);
-    const dst = new Float32Array(M);
-    const half = Math.PI / 2;
-    for (let ch = 0; ch < nCh; ch++) {
-      const src = buf.getChannelData(ch);
-      // body: straight copy of [C .. M)
-      for (let i = C; i < M; i++) dst[i] = src[s + i];
-      // head: equal-power crossfade of tail [M .. M+C) fading OUT into head [0 .. C) fading IN
-      for (let i = 0; i < C; i++) {
-        const k = i / Math.max(1, C - 1);
-        const a = Math.sin(k * half), b = Math.cos(k * half);
-        const tail = (s + M + i < e) ? src[s + M + i] : 0;
-        dst[i] = src[s + i] * a + tail * b;
-      }
-      try { outBuf.copyToChannel(dst, ch); } catch (err) { outBuf.getChannelData(ch).set(dst); }
-    }
-    const loops = P > 0 ? Math.round(M / P) : 0;
+    loopStart = Math.max(0, Math.min(loopStart, dur - 0.5));
+    loopEnd = Math.max(loopStart + 0.5, Math.min(loopEnd, dur));
+    const loopLen = loopEnd - loopStart;
+    let xfade = xfadeBars * bar;
+    if (xfade > loopLen * 0.4) { xfade = loopLen * 0.25; xfadeBars = xfade / bar; }
+    const period = Math.max(0.1, loopLen - xfade);
+    const curves = beatSeamCurves(meta.corr);
     return {
-      loopBuf: outBuf, loopDur: M / sr, xfadeDur: Math.max(1.2, Math.min(2.2, C / sr)), trimmedDur: N / sr,
-      trimStart: s / sr, trimEnd: e / sr, bpm: meta.bpm, loops,
+      bpm, bar, loopStart, loopEnd, loopLen, xfade, xfadeBars, period,
+      curveUp: curves.up, curveDown: curves.down, corr: Math.max(0, Math.min(0.95, Number(meta.corr) || 0)),
+      loopStartSample: Math.round(loopStart * sr), loopEndSample: Math.round(loopEnd * sr),
+      bars: Math.round(loopLen / bar), exact, sampleRate: sr,
     };
   }
   _startFinishBeat(idx) {
@@ -521,53 +546,137 @@ export class BgmPlayer {
     if (!ctx) return false;
     const g = this._ensureBeatGain(ctx);
     if (!g) return false;
-    if (this.beat.active) this._stopBeatSource();   // single active source guarantee
     this._finishPendingBeat = null;
-    const xf = Math.max(1.2, Math.min(2.2, entry.xfadeDur || BEAT_FALLBACK_XFADE));
-    // 1) vocal racing BGM fades OUT with an equal-power (cos) curve
+    const xf = Math.max(1.2, Math.min(2.2, entry.xfadeDur || entry.xfade || BEAT_FALLBACK_XFADE));
+    // 1) vocal racing BGM fades OUT with an equal-power (cos) curve (driven in _tick)
     const cur = this.active >= 0 ? this.ch[this.active] : null;
     if (cur) {
       this._vocalFade = { t: 0, dur: xf, from: Math.max(cur.vol, 0.0001) };
       this.nextQueued = true;   // block any playlist auto-advance while the cinematic beat owns the music
     }
-    // 2) paired beat loop fades IN with the matching equal-power (sin) curve, starting on its downbeat (offset 0)
-    const src = ctx.createBufferSource();
-    src.buffer = entry.loopBuf;
-    src.loop = true;
-    src.loopStart = 0;
-    src.loopEnd = entry.loopBuf.duration;
-    src.connect(g);
-    const t0 = ctx.currentTime + 0.03;
-    try { g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(0, t0); } catch (e) {}
-    let started = true;
-    try { src.start(t0, 0); } catch (e) { try { src.start(); } catch (e2) { started = false; } }
-    if (!started) { this._vocalFade = null; return false; }
-    this.beat.active = true; this.beat.idx = idx; this.beat.title = entry.title;
-    this.beat.src = src; this.beat.preview = false; this.beat.previewIdx = null;
-    this.beat.fadeDir = 1; this.beat.fadeT = 0; this.beat.fadeDur = xf; this.beat.level = 0;
-    this.beat.loopDur = entry.loopDur; this.beat.xfadeDur = xf; this.beat.bpm = entry.bpm;
-    this.beat.startCount++;
-    src.__counted = true;
-    this._beatSrcCount = (this._beatSrcCount || 0) + 1;
-    src.onended = () => {
-      if (src.__counted) { src.__counted = false; this._beatSrcCount = Math.max(0, (this._beatSrcCount || 1) - 1); }
-      if (this.beat.src === src) this.beat.src = null;
-    };
+    // 2) paired beat loop fades IN over the same xf (master beat GainNode) and loops seamlessly from its verified loopStart
+    if (!this._startBeatSession(idx, entry, { fadeDur: xf })) { this._vocalFade = null; return false; }
+    return true;
+  }
+
+  // v26.1 — start (or restart) a seamless beat-loop session.
+  _startBeatSession(idx, entry, opts = {}) {
+    const ctx = this._ensureCtx();
+    if (!ctx) return false;
+    const g = this._ensureBeatGain(ctx);
+    if (!g) return false;
+    const b = this.beat;
+    if (b.active || (b.live && b.live.length)) this._stopBeatSource();   // single session guarantee
+    b.entry = entry;
+    b.active = true; b.idx = idx; b.title = entry.title; b.src = null;
+    b.preview = !!opts.preview; b.previewIdx = opts.preview ? idx : null;
+    b.fadeDir = 1; b.fadeT = 0; b.fadeDur = Math.max(0.05, opts.fadeDur || 0.45); b.level = 0;
+    b.loopStart = entry.loopStart; b.loopEnd = entry.loopEnd;
+    b.loopLen = entry.loopLen; b.loopDur = entry.period; b.xfadeDur = entry.xfade; b.bpm = entry.bpm;
+    b.startCount++;
+    b.gen = (b.gen || 0) + 1;
+    b.passCount = 0; b.seamCount = 0; b.live = [];
+    b.nextPassAt = ctx.currentTime + 0.03;
+    try { g.gain.cancelScheduledValues(b.nextPassAt); g.gain.setValueAtTime(0, b.nextPassAt); } catch (e) {}
+    this._beatSchedule();
     this._ensureTimer();
     this._emit();
     return true;
   }
+
+  // v26.1 — look-ahead scheduler: keeps the current pass (and the next seam pass once it is within BEAT_LOOKAHEAD) scheduled.
+  // Pass k starts at S_k = t0 + k * period, plays [loopStart, loopEnd) and is stopped at S_k + loopLen.
+  _beatSchedule() {
+    const b = this.beat;
+    const ctx = this._getCtx();
+    if (!b.active || !b.entry || !ctx) return;
+    const entry = b.entry;
+    const running = ctx.state === 'running';
+    if (!running && b.passCount > 0) return;          // suspended context: currentTime is frozen, nothing to add
+    const now = ctx.currentTime;
+    let guard = 0;
+    while (b.passCount === 0 || (running && b.nextPassAt < now + BEAT_LOOKAHEAD)) {
+      if (guard++ >= 6) break;
+      const when = b.nextPassAt;
+      if (!this._beatStartPass(entry, when, b.passCount === 0)) break;
+      b.passCount++;
+      if (b.passCount > 1) b.seamCount++;
+      b.nextPassAt = when + entry.period;
+      if (!running) break;
+    }
+  }
+
+  // v26.1 — one loop pass: the source plays [loopStart, loopEnd); its own gain node runs
+  //   [seam fade-in over xfade unless it is the first pass] → 1 → [seam fade-out over xfade]
+  // (equal-power cos/sin curves normalised by the measured head/tail correlation) and the source is stopped exactly at
+  // when + loopLen (= next pass start + xfade), so nothing overlaps once the fade ends.
+  _beatStartPass(entry, when, first) {
+    const ctx = this._getCtx();
+    const b = this.beat;
+    if (!ctx || !b.gain) return false;
+    const X = entry.xfade, L = entry.loopLen;
+    let src = null, nodeGain = null;
+    try {
+      src = ctx.createBufferSource();
+      src.buffer = entry.buf;
+      nodeGain = ctx.createGain();
+      src.connect(nodeGain); nodeGain.connect(b.gain);
+    } catch (e) {
+      try { if (src) src.disconnect(); if (nodeGain) nodeGain.disconnect(); } catch (e2) {}
+      return false;
+    }
+    const outAt = when + L - X;   // == when + period (next pass start)
+    try {
+      const p = nodeGain.gain;
+      p.setValueAtTime(first ? 1 : 0, when);
+      if (!first) p.setValueCurveAtTime(entry.curveUp, when, X);
+      p.setValueCurveAtTime(entry.curveDown, outAt, X);
+    } catch (e) {
+      try { nodeGain.gain.value = first ? 1 : 0.5; } catch (e2) {}
+    }
+    const node = { src, g: nodeGain, when, end: when + L, done: false };
+    src.__counted = true;
+    this._beatSrcCount = (this._beatSrcCount || 0) + 1;
+    const gen = b.gen;
+    src.onended = () => {
+      if (node.done) return;
+      node.done = true;
+      if (src.__counted) { src.__counted = false; this._beatSrcCount = Math.max(0, (this._beatSrcCount || 1) - 1); }
+      try { src.disconnect(); } catch (e) {}
+      try { nodeGain.disconnect(); } catch (e) {}
+      if (gen === b.gen) { const i = b.live.indexOf(node); if (i >= 0) b.live.splice(i, 1); }
+    };
+    try {
+      src.start(when, entry.loopStartSample / entry.sampleRate);
+      src.stop(when + L);
+    } catch (e) {
+      node.done = true;
+      if (src.__counted) { src.__counted = false; this._beatSrcCount = Math.max(0, (this._beatSrcCount || 1) - 1); }
+      try { src.onended = null; src.stop(); } catch (e2) {}
+      try { src.disconnect(); } catch (e2) {}
+      try { nodeGain.disconnect(); } catch (e2) {}
+      return false;
+    }
+    b.live.push(node);
+    return true;
+  }
   _stopBeatSource() {
     const b = this.beat;
-    const src = b.src;
-    if (src) {
-      b.src = null;
+    const live = b.live || [];
+    b.live = [];
+    for (const node of live) {
+      if (!node || node.done) continue;
+      node.done = true;
+      const src = node.src;
       if (src.__counted) { src.__counted = false; this._beatSrcCount = Math.max(0, (this._beatSrcCount || 1) - 1); }
       try { src.onended = null; } catch (e) {}
       try { src.stop(); } catch (e) {}
       try { src.disconnect(); } catch (e) {}
-      b.stopCount++;
+      try { node.g.disconnect(); } catch (e) {}
     }
+    if (live.length) b.stopCount++;
+    b.src = null;
+    b.entry = null; b.nextPassAt = 0; b.passCount = 0;
     try {
       const ctx = this._getCtx();
       if (b.gain && ctx) b.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
@@ -629,26 +738,7 @@ export class BgmPlayer {
     b.preview = true; b.previewIdx = idx;
     const startPreview = (entry) => {
       if (!b.preview || b.previewIdx !== idx) return;
-      if (b.active) this._stopBeatSource();
-      const g = this._ensureBeatGain(ctx);
-      if (!g) return;
-      const src = ctx.createBufferSource();
-      src.buffer = entry.loopBuf; src.loop = true; src.loopStart = 0; src.loopEnd = entry.loopBuf.duration;
-      src.connect(g);
-      const t0 = ctx.currentTime + 0.02;
-      try { g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(0, t0); } catch (e) {}
-      try { src.start(t0, 0); } catch (e) { return; }
-      b.active = true; b.idx = idx; b.title = entry.title; b.src = src;
-      b.fadeDir = 1; b.fadeT = 0; b.fadeDur = 0.45; b.level = 0;
-      b.loopDur = entry.loopDur; b.xfadeDur = entry.xfadeDur; b.bpm = entry.bpm;
-      b.startCount++;
-      src.__counted = true;
-      this._beatSrcCount = (this._beatSrcCount || 0) + 1;
-      src.onended = () => {
-        if (src.__counted) { src.__counted = false; this._beatSrcCount = Math.max(0, (this._beatSrcCount || 1) - 1); }
-        if (b.src === src) b.src = null;
-      };
-      this._emit();
+      this._startBeatSession(idx, entry, { preview: true, fadeDur: 0.45 });
     };
     const hit = this._beatCacheGet(idx);
     if (hit) startPreview(hit);
@@ -700,10 +790,41 @@ export class BgmPlayer {
     this._playNext(kind, n, canXfade);
     return this.getDebug();
   }
+  // QA: sample the live output of the beat master gain for `ms` milliseconds (RMS dB every stepMs) — proves the seam has no
+  // silence dip or spike in the real Web Audio graph.
+  qaBeatTap(ms = 4000, stepMs = 50) {
+    const ctx = this._getCtx();
+    const g = this.beat.gain;
+    if (!ctx || !g) return Promise.resolve({ ok: false, error: 'no beat graph' });
+    let an;
+    try { an = ctx.createAnalyser(); an.fftSize = 2048; g.connect(an); }
+    catch (e) { return Promise.resolve({ ok: false, error: 'connect failed: ' + String((e && e.message) || e) }); }
+    const buf = new Float32Array(an.fftSize);
+    const out = [];
+    const t0 = ctx.currentTime;
+    return new Promise((resolve) => {
+      const id = setInterval(() => {
+        try { an.getFloatTimeDomainData(buf); } catch (e) {}
+        let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+        const p = s / buf.length;
+        out.push({ t: Math.round((ctx.currentTime - t0) * 100) / 100, db: Math.round(10 * Math.log10(p + 1e-12) * 100) / 100, pass: this.beat.passCount, src: this._beatSrcCount || 0 });
+        if (out.length * stepMs >= ms || !this.beat.active) {
+          clearInterval(id);
+          try { g.disconnect(an); } catch (e) {}
+          resolve({ ok: true, samples: out });
+        }
+      }, stepMs);
+    });
+  }
   qaBeatLoad(idx) {
     return this._prepareBeat(Number(idx)).then((e) => ({
-      ok: true, idx: e.idx, id: e.id, title: e.title, bpm: e.bpm, loopDur: Math.round(e.loopDur * 1000) / 1000,
-      xfadeDur: Math.round(e.xfadeDur * 1000) / 1000, srcDur: Math.round(e.srcDur * 1000) / 1000, trimmedDur: Math.round(e.trimmedDur * 1000) / 1000,
+      ok: true, idx: e.idx, id: e.id, title: e.title, bpm: e.bpm, bar: Math.round(e.bar * 100000) / 100000,
+      loopStart: Math.round(e.loopStart * 1000) / 1000, loopEnd: Math.round(e.loopEnd * 1000) / 1000,
+      loopLen: Math.round(e.loopLen * 1000) / 1000, period: Math.round(e.period * 1000) / 1000,
+      xfade: Math.round(e.xfade * 1000) / 1000, xfadeBars: e.xfadeBars,
+      loopDur: Math.round(e.loopDur * 1000) / 1000, xfadeDur: Math.round(e.xfadeDur * 1000) / 1000,
+      srcDur: Math.round(e.srcDur * 1000) / 1000, trimmedDur: Math.round(e.trimmedDur * 1000) / 1000,
+      exact: e.exact, corr: e.corr, loopStartSample: e.loopStartSample, loopEndSample: e.loopEndSample,
       channels: e.channels, sampleRate: e.sampleRate, bytes: e.bytes, loops: e.loops,
     })).catch((err) => ({ ok: false, idx: Number(idx), error: String((err && err.message) || err) }));
   }
@@ -869,6 +990,7 @@ export class BgmPlayer {
     const ctx = this._getCtx();
     const g = b.gain;
     if (!ctx || !g) return;
+    this._beatSchedule();   // v26.1: keep the next seam pass scheduled ahead (dual-source equal-power loop)
     if (b.fadeDir > 0) {
       b.fadeT += dt;
       const k = Math.min(1, b.fadeT / Math.max(0.01, b.fadeDur));
@@ -1007,6 +1129,15 @@ export class BgmPlayer {
       beatFadeDir: b.fadeDir,
       beatFadeDur: Math.round(b.fadeDur * 100) / 100,
       beatLoopDur: Math.round(b.loopDur * 100) / 100,
+      beatLoopStart: Math.round((b.loopStart || 0) * 1000) / 1000,
+      beatLoopEnd: Math.round((b.loopEnd || 0) * 1000) / 1000,
+      beatLoopLen: Math.round((b.loopLen || 0) * 1000) / 1000,
+      beatXfade: Math.round((b.xfadeDur || 0) * 1000) / 1000,
+      beatPassCount: b.passCount || 0,
+      beatSeamCount: b.seamCount || 0,
+      beatLive: (b.live || []).length,
+      beatEntry: b.entry ? { loopStart: b.entry.loopStart, loopEnd: b.entry.loopEnd, loopLen: Math.round(b.entry.loopLen * 1000) / 1000, xfade: Math.round(b.entry.xfade * 1000) / 1000, period: Math.round(b.entry.period * 1000) / 1000, bar: Math.round(b.entry.bar * 100000) / 100000, corr: b.entry.corr, exact: b.entry.exact, srcDur: Math.round(b.entry.srcDur * 1000) / 1000, nextPassAt: Math.round((b.nextPassAt || 0) * 1000) / 1000, live: (b.live || []).map((n) => ({ when: Math.round(n.when * 1000) / 1000, end: Math.round(n.end * 1000) / 1000 })) } : null,
+      beatCtxTime: ctx ? Math.round(ctx.currentTime * 1000) / 1000 : 0,
       beatBpm: b.bpm,
       beatStartCount: b.startCount,
       beatStopCount: b.stopCount,

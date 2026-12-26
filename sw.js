@@ -1,6 +1,6 @@
 // SPRINT — lightweight network-first service worker (offline fallback)
-const CACHE = 'sprint-v27';
-// NOTE: audio/BGM MP3 files and v26 finish beat loops are intentionally NOT precached (streamed with preload="none" / decoded on demand).
+const CACHE = 'sprint-v28';
+// NOTE: audio/BGM MP3 files and the v26.1 finish beat loops are intentionally NOT precached (streamed with preload="none" / decoded on demand).
 const CORE = [
   './', './index.html', './css/style.css', './manifest.json',
   './js/game.js', './js/tracks.js', './js/roadmaps.js', './js/world.js', './js/car.js', './js/audio.js', './js/util.js',

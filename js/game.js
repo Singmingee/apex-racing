@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=27';
-import { buildWorld } from './world.js?v=27';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=27';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=27';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=27';
-import { RaceAudio } from './audio.js?v=27';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=27';
-import * as garage from './garage.js?v=27';
-import { createShowroom } from './showroom.js?v=27';
-import { BgmPlayer } from './bgm.js?v=27';
-import * as cloud from './cloud.js?v=27';
-import * as mp from './multiplayer.js?v=27';
-import * as admin from './admin.js?v=27';
-import * as mail from './mail.js?v=27';
-import * as career from './career.js?v=27';
-import * as pad from './pad.js?v=27';
-import * as presence from './presence.js?v=27';
-import { buildProps } from './props.js?v=27';
-import { initIconSweep } from './icons.js?v=27';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=28';
+import { buildWorld } from './world.js?v=28';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=28';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=28';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=28';
+import { RaceAudio } from './audio.js?v=28';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=28';
+import * as garage from './garage.js?v=28';
+import { createShowroom } from './showroom.js?v=28';
+import { BgmPlayer } from './bgm.js?v=28';
+import * as cloud from './cloud.js?v=28';
+import * as mp from './multiplayer.js?v=28';
+import * as admin from './admin.js?v=28';
+import * as mail from './mail.js?v=28';
+import * as career from './career.js?v=28';
+import * as pad from './pad.js?v=28';
+import * as presence from './presence.js?v=28';
+import { buildProps } from './props.js?v=28';
+import { initIconSweep } from './icons.js?v=28';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 27; // v26 SPRINT — audio patch: 10 seamless beat loops + racing ⇄ finish cinematic crossfade + BGM now-playing bar (no vehicle/map/DPR/AI changes)
+const APP_VERSION = 28; // v26.1 SPRINT — audio patch: seamless finish-cinematic beat loops (measured bar-aligned loop regions + runtime dual-source equal-power seam crossfade); no vehicle/map/DPR/AI changes
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -8968,6 +8968,7 @@ function boot() {
       bgmBeatLoad(idx) { return bgm ? bgm.qaBeatLoad(Number(idx)) : Promise.resolve({ ok: false, error: 'no bgm' }); },
       bgmBeatPreview(idx) { return bgm ? bgm.previewBeat(Number(idx)) : null; },
       bgmBeatStop() { if (bgm) bgm.stopPreview(); return bgm ? bgm.getDebug() : null; },
+      bgmBeatTap(ms, stepMs) { return bgm && bgm.qaBeatTap ? bgm.qaBeatTap(Number(ms) || 4000, Number(stepMs) || 50) : Promise.resolve({ ok: false }); },
       bgmEndCine() { return bgm ? bgm.endFinishCine() : null; },
       cloudPush() { return cloud.isLoggedIn() ? cloud.pushNow(true).then(() => cloud.getState()) : cloud.getState(); },
       finishNow(o) {

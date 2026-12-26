@@ -1,7 +1,7 @@
 // SPRINT — garage / economy / save module (localStorage persisted)
 // Credits (CR), Gems (GEM), 45 cars (RALLY / STREET / F1), performance tuning and cosmetics.
-import { clamp } from './util.js?v=27';
-import { MODEL_DB } from './modeldb.js?v=27';
+import { clamp } from './util.js?v=28';
+import { MODEL_DB } from './modeldb.js?v=28';
 
 const SAVE_KEY = 'apex.garage.v1';
 const SAVE_VERSION = 5;
