@@ -4,9 +4,9 @@
 // clearcoat paint and a light procedural PMREM studio environment for reflections.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=28';
-import { MODEL_DB } from './modeldb.js?v=28';
-import { makeGlowCanvas, paintRadialGlow } from './util.js?v=28';
+import { createGLBCar, initModels, setModelEnvMap, loadGLTFModel, pinGLTF, unpinGLTF } from './models.js?v=29';
+import { MODEL_DB } from './modeldb.js?v=29';
+import { makeGlowCanvas, paintRadialGlow } from './util.js?v=29';
 
 let shared = null;
 let savedRenderer = null;

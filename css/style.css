@@ -6722,3 +6722,880 @@ body.ab-stage #home, body.ab-stage #title, body.ab-stage #playHub { visibility: 
   .bgm-btn svg { width: 10px; height: 10px; }
   .bgm-btn .snd-ico { width: 12px !important; height: 12px !important; }
 }
+
+/* ============================================================================
+   v26.2 — FINISH BEAT PICKER (settings) · CINEMATIC SETTINGS ACCESS · SMARTPHONE LAYOUTS
+   ============================================================================ */
+/* settings sheet: always scrollable inside the viewport (new FINISH BEAT section made it taller) */
+#settings.overlay { padding: 12px; }
+.settings-panel { width: min(460px, 100%); max-height: calc(100dvh - 24px); max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.settings-panel .panel-title { margin-bottom: 10px; }
+
+/* ---- FINISH BEAT section ---- */
+.set-beat-box { margin-top: 2px; padding: 10px 10px 8px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); background: linear-gradient(165deg, rgba(16, 22, 36, 0.86), rgba(8, 11, 18, 0.9)); text-align: left; }
+.set-beat-box.is-cine { border-color: rgba(255, 176, 32, 0.55); box-shadow: 0 0 0 1px rgba(255, 176, 32, 0.22) inset, 0 0 22px rgba(255, 150, 30, 0.12); }
+.sbb-head { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 8px; }
+.sbb-kicker { font-family: var(--font-d); font-weight: 800; font-size: 10px; letter-spacing: 0.22em; color: #ffb020; white-space: nowrap; }
+.sbb-title { font-family: var(--font-k); font-weight: 900; font-size: 13.5px; color: #fff; white-space: nowrap; }
+.sbb-now { margin-left: auto; font-family: var(--font-d); font-weight: 700; font-size: 10.5px; letter-spacing: 0.06em; color: #ffd166; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46%; }
+.sbb-list { display: flex; flex-direction: column; gap: 5px; }
+.sbb-item { display: flex; align-items: stretch; gap: 4px; min-height: 44px; }
+.sbb-row { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(255, 255, 255, 0.04); color: #dfe8f7; cursor: pointer; text-align: left; transition: border-color 0.12s, background 0.12s; }
+.sbb-row:hover { border-color: rgba(255, 176, 32, 0.55); }
+.sbb-row.on { border-color: #ffb020; background: linear-gradient(135deg, rgba(80, 52, 12, 0.72), rgba(26, 18, 8, 0.82)); box-shadow: inset 0 0 0 1px rgba(255, 176, 32, 0.4); }
+.sbb-idx { flex: none; width: 38px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; background: rgba(255, 255, 255, 0.08); font-family: 'Chakra Petch', var(--font-d); font-style: italic; font-weight: 700; font-size: 13px; color: #cfe0f5; }
+.sbb-auto .sbb-idx { width: 46px; font-size: 9px; letter-spacing: 0.08em; }
+.sbb-row.on .sbb-idx { background: rgba(255, 176, 32, 0.28); color: #ffd166; }
+.sbb-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.1; }
+.sbb-txt b { font-family: var(--font-d); font-weight: 800; font-size: 13px; letter-spacing: 0.05em; color: #f2f7ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbb-txt small { font-family: var(--font-k); font-weight: 600; font-size: 9.5px; color: #8ea3bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbb-row.on .sbb-txt small { color: #ffcf70; }
+.sbb-chk { flex: none; width: 20px; text-align: center; font-weight: 900; font-size: 13px; color: rgba(255, 255, 255, 0.16); }
+.sbb-row.on .sbb-chk { color: #ffd166; }
+.sbb-pv { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: #bfe9ff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.sbb-pv .pv-ico { font-size: 13px; line-height: 1; }
+.sbb-pv.on { border-color: #2ad8ff; color: #eafcff; background: rgba(12, 44, 60, 0.8); box-shadow: 0 0 16px rgba(42, 216, 255, 0.32); }
+.sbb-pv:hover { border-color: #2ad8ff; }
+.sbb-note { margin: 8px 2px 0; font-size: 10px; line-height: 1.45; color: #8a9ab3; }
+
+/* ---- finish cinematic: SETTINGS button (top-right, clear of the badge & 계속하기) ---- */
+.cine-gear { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(20px + env(safe-area-inset-right)); z-index: 47; pointer-events: auto !important; display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 12px; background: rgba(10, 14, 22, 0.72); border: 1px solid rgba(255, 255, 255, 0.2); color: #eef3fb; cursor: pointer; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42); transition: border-color 0.12s, transform 0.08s; }
+.cine-gear .cg-ic { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; }
+.cine-gear svg { width: 20px; height: 20px; fill: none; stroke: #8fe9ff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.cine-gear .teeth { stroke-width: 1.7; }
+.cine-gear .cg-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.08; gap: 1px; }
+.cine-gear b { font-family: var(--font-d); font-weight: 800; font-size: 12px; letter-spacing: 0.18em; color: #eef3fb; }
+.cine-gear em { font-style: normal; font-family: var(--font-k); font-weight: 700; font-size: 10px; color: #a4b4cb; }
+.cine-gear:hover { border-color: #8fe9ff; }
+.cine-gear:active { transform: scale(0.97); }
+/* the settings sheet can open ON TOP of the finish cinematic (body.in-race normally hides it) */
+body.in-race.cine-settings-open #settings { display: flex !important; pointer-events: auto !important; z-index: 90 !important; }
+
+/* ============================================================================
+   v26.2 — SMARTPHONE PORTRAIT LAYOUT (360×780 · 390×844 · phones ≤480px wide)
+   (portrait phones are supported natively now — no rotate lock; tablet portrait keeps the old lock)
+   ============================================================================ */
+@media (orientation: portrait) and (max-width: 480px) {
+  .rotate-overlay { display: none !important; }
+
+  /* ---------------- HOME ---------------- */
+  #home.home-screen {
+    background:
+      linear-gradient(180deg, rgba(6, 9, 15, 0.82) 0%, rgba(6, 9, 15, 0.34) 9%, rgba(6, 9, 15, 0) 20%),
+      linear-gradient(0deg, rgba(4, 7, 12, 0.92) 0%, rgba(4, 7, 12, 0.55) 20%, rgba(4, 7, 12, 0) 42%),
+      radial-gradient(120% 90% at 50% 42%, rgba(4, 6, 12, 0) 55%, rgba(4, 6, 12, 0.5) 100%) !important;
+  }
+  #home .home-bar {
+    top: calc(8px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important;
+    display: flex !important; flex-wrap: wrap !important; align-items: center !important; align-content: flex-start; justify-content: flex-start !important; gap: 6px !important;
+  }
+  #home .home-bar .hb-left, #home .home-bar .hb-right { display: contents !important; }
+  #home .home-bar .shield-badge, #home .home-bar .home-wordmark { display: none !important; }
+  #home .home-bar .hp-pill {
+    order: 1; flex: 1 1 70px; min-width: 0; height: 40px !important; padding: 0 10px 0 6px !important;
+    border-radius: 11px !important; gap: 7px !important;
+  }
+  #home .home-bar .hp-pill .hd-av { width: 28px; height: 28px; }
+  #home .home-bar .hp-pill .hd-txt b { font-size: 13px !important; max-width: none !important; }
+  #home .home-bar .hp-pill .hd-title { display: none !important; }
+  #home .home-bar #homeMute { order: 2; }
+  #home .home-bar #homeSettings { order: 3; }
+  #home .home-bar .hubb.slim.hubb-icon { width: 40px !important; min-width: 40px; height: 40px !important; border-radius: 11px !important; }
+  #home .home-bar #homeCrChip { order: 4; }
+  #home .home-bar #homeGemChip { order: 5; }
+  #home .home-bar .cur-chip.slim { height: 40px !important; padding: 0 9px 0 5px !important; border-radius: 11px !important; gap: 5px !important; flex: none; }
+  #home .home-bar .cur-chip.slim .cc-ico { width: 26px !important; height: 26px !important; font-size: 12px !important; }
+  #home .home-bar .cur-chip.slim b { font-size: 14px !important; }
+  #home .home-bar .cur-chip.slim em { display: none !important; }
+  #home .home-bar .online-badge { order: 6; height: 40px !important; padding: 0 10px !important; border-radius: 11px !important; flex: none; }
+  #home .home-bar .home-shop-cta { order: 7; height: 40px !important; padding: 0 12px !important; border-radius: 11px !important; flex: none; }
+  #home .home-bar .home-shop-cta b { font-size: 13px !important; }
+  #home .home-bar .home-shop-cta em { display: none !important; }
+  #home .deals-cta.deals-ticker {
+    order: 8; position: static !important; flex: 1 1 110px; min-width: 0; width: auto !important; max-width: none !important;
+    height: 40px !important; border-radius: 11px !important; padding: 0 8px !important;
+  }
+  #home .deals-ticker .dt-line em { max-width: 86px; }
+  #home .home-rank { display: none !important; }
+  #home .bgm-bar { top: calc(102px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; height: 44px !important; max-width: calc(100% - 20px) !important; padding: 0 4px 0 12px !important; gap: 8px !important; border-radius: 12px !important; }
+  #home .bgm-title { font-size: 12px !important; max-width: 160px !important; }
+  #home .bgm-tag { font-size: 9px !important; }
+  #home .bgm-btn { width: 40px !important; height: 40px !important; border-radius: 10px !important; }
+  #home .bgm-btn svg { width: 15px !important; height: 15px !important; }
+  #home .bgm-btn .snd-ico { width: 16px !important; height: 16px !important; }
+
+  #home .home-plate { left: calc(14px + env(safe-area-inset-left)) !important; right: calc(14px + env(safe-area-inset-right)) !important; bottom: calc(154px + env(safe-area-inset-bottom)) !important; max-width: none !important; }
+  #home .home-plate .hp-info { padding: 4px 10px 4px 5px; font-size: 10px; gap: 6px; }
+  #home .home-plate .hp-brand { font-size: 13px; }
+  #home .home-plate .hp-name, #cpName.hp-name { font-size: clamp(21px, 6.4vw, 29px) !important; margin: 6px 0 4px !important; white-space: nowrap !important; }
+  #home .home-plate .hp-lower { gap: 10px; flex-wrap: nowrap; }
+  #home .home-plate .hp-pr label { font-size: 10px; }
+  #home .home-plate .hp-pr b { font-size: 24px; }
+  #home .home-plate .hp-max { font-size: 10px; }
+  #home .home-plate .hp-arrows { margin-left: auto; gap: 8px; }
+  #home .home-plate .cp-arrow { width: 44px !important; height: 44px !important; font-size: 22px; border-radius: 12px !important; }
+
+  #home .hero-cta { left: calc(14px + env(safe-area-inset-left)) !important; right: calc(14px + env(safe-area-inset-right)) !important; top: auto !important; bottom: calc(78px + env(safe-area-inset-bottom)) !important; padding: 0 !important; align-items: stretch !important; gap: 0 !important; }
+  #btnPlayRace.hero-play {
+    width: 100% !important; height: 64px !important; min-width: 0 !important; max-width: none !important; align-self: stretch !important;
+    padding: 0 22px !important; justify-content: flex-end !important; align-items: center !important; gap: 12px !important;
+    clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px) !important;
+    border-left: 1px solid rgba(228, 242, 255, 0.85) !important;
+  }
+  #btnPlayRace.hero-play::before { left: 0 !important; top: 0 !important; width: 100% !important; height: 2px !important; bottom: auto !important; transform: none !important; background: linear-gradient(90deg, rgba(150, 238, 255, 0), rgba(170, 242, 255, 0.95) 30%, rgba(120, 226, 255, 0.95) 70%, rgba(150, 238, 255, 0)) !important; }
+  #btnPlayRace.hero-play .hpl-k { flex-direction: row !important; align-items: baseline !important; gap: 10px !important; }
+  #btnPlayRace.hero-play .hpl-ko { font-size: 28px !important; }
+  #btnPlayRace.hero-play .hpl-en { font-size: 11px !important; letter-spacing: 0.42em !important; }
+  #btnPlayRace.hero-play .hp-check { background-size: 22px 22px !important; }
+
+  #home .home-dock, #home #quickRail {
+    left: calc(14px + env(safe-area-inset-left)) !important; right: calc(14px + env(safe-area-inset-right)) !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important;
+    display: flex !important; gap: 6px !important; padding: 0 !important; max-width: none !important; transform: none !important; align-items: stretch !important;
+  }
+  #home .home-dock .dock-btn {
+    flex: 1 1 0 !important; width: auto !important; height: 56px !important; padding: 0 8px !important;
+    flex-direction: row !important; gap: 7px !important; border-radius: 12px !important;
+  }
+  #home .home-dock .dock-btn svg { width: 20px !important; height: 20px !important; }
+  #home .home-dock .dock-btn .db-txt { align-items: flex-start !important; gap: 1px !important; }
+  #home .home-dock .dock-btn b { font-size: 12px !important; letter-spacing: 0.06em !important; }
+  #home .home-dock .dock-btn small { display: block !important; font-size: 9px !important; color: #93a4bd !important; }
+}
+
+/* ---- v26.2 portrait · PLAY HUB · MODE SELECT · SETTINGS · generic panels ---- */
+@media (orientation: portrait) and (max-width: 480px) {
+  /* generic overlay panels */
+  .overlay { padding: 8px; }
+  .panel { width: min(460px, 100%); max-height: calc(100dvh - 16px); padding: 16px 14px 14px; border-radius: 16px !important; overflow-y: auto; overscroll-behavior: contain; }
+  .panel-title { font-size: 32px; margin: 4px 0 10px; }
+  .panel-btns { gap: 8px; }
+  .btn { min-height: 44px; padding: 10px 14px; font-size: 14px; }
+  .panel-keys { display: none; }
+  .seg-btn { min-height: 44px !important; font-size: 12.5px !important; }
+  .modal-x, .drawer-close { width: 44px !important; height: 44px !important; }
+  .settings-panel .panel-title { margin-bottom: 8px; }
+  .settings-panel .btn { min-height: 46px; }
+  .set-bgm label { font-size: 13px; }
+  .set-bgm input[type="range"] { height: 30px; }
+  .set-bgm-row { flex-wrap: nowrap; gap: 6px; margin-top: 8px; }
+  .set-bgm-next { min-height: 40px; padding: 0 12px; font-size: 12px; border-radius: 9px; }
+  .set-bgm-now { font-size: 12px; }
+  .sbb-note { font-size: 10.5px; }
+
+  /* ---------------- PLAY HUB ---------------- */
+  #playHub.play-hub {
+    padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)) !important;
+    gap: 10px !important; overflow-y: auto !important;
+  }
+  #playHub .ph-bar { flex-wrap: wrap; gap: 8px; row-gap: 8px; align-items: center; }
+  #playHub .ph-bar .back-btn { order: 1; height: 44px !important; padding: 0 12px !important; font-size: 12px; border-radius: 10px !important; }
+  #playHub .ph-title { order: 2; flex: 1 1 auto; min-width: 0; }
+  #playHub .ph-kicker { font-size: 8px; letter-spacing: 0.26em; }
+  #playHub .ph-title h2 b { font-size: 26px !important; white-space: nowrap; }
+  #playHub .ph-title h2 em { font-size: 11px; }
+  #playHub .ph-wallet { order: 3; flex: 0 0 100%; margin-left: 0 !important; justify-content: flex-end; }
+  #playHub .ph-wallet .cur-chip { height: 40px; padding: 0 12px 0 6px; }
+  #playHub .ph-primary { display: flex !important; flex-direction: column !important; height: auto !important; flex: 0 0 auto !important; gap: 10px !important; }
+  #playHub .ph-card { height: 116px !important; width: 100%; padding: 14px 16px 12px !important; border-radius: 12px !important; gap: 3px !important; }
+  #playHub .ph-card .pc-badge { top: 12px; left: 14px; font-size: 9.5px; padding: 4px 8px; }
+  #playHub .ph-card .pc-k { font-size: 32px !important; }
+  #playHub .ph-card .pc-ko { font-size: 12px !important; }
+  #playHub .ph-card .pc-sub { font-size: 11.5px !important; max-width: calc(100% - 112px) !important; margin-top: 3px !important; }
+  #playHub .ph-card .pc-go { right: 14px !important; bottom: 12px !important; padding: 8px 12px !important; font-size: 11px !important; }
+  #playHub .ph-secondary { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 8px !important; margin-top: 0 !important; }
+  #playHub .hub-tile { height: 64px !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 4px !important; padding: 0 4px !important; border-radius: 11px !important; }
+  #playHub .hub-tile svg { width: 20px; height: 20px; }
+  #playHub .hub-tile .db-txt { align-items: center !important; gap: 1px !important; }
+  #playHub .hub-tile .db-txt b { font-size: 12px !important; }
+  #playHub .hub-tile .db-txt small { font-size: 9.5px !important; }
+
+  /* ---------------- MODE SELECT (#title) ---------------- */
+  #title.title-screen {
+    padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)) !important;
+    overflow-y: auto !important; justify-content: flex-start !important; gap: 10px;
+  }
+  #title .title-topbar { flex: none; gap: 12px; }
+  #title .title-topbar .back-btn { min-height: 44px; padding: 0 14px; font-size: 13px; border-radius: 10px; }
+  #title .brand-wordmark, #title .brand-btn { font-size: 24px; }
+  #title .title-modes {
+    position: static !important; transform: none !important; left: auto !important; bottom: auto !important;
+    width: 100% !important; display: flex !important; flex-direction: column !important; gap: 10px !important; margin-top: 2px;
+  }
+  #title .title-screen .mode-card, #title .mode-card { padding: 12px 14px 12px 18px !important; gap: 5px !important; border-radius: 12px !important; width: 100%; }
+  #title .mc-tag { font-size: 9.5px !important; letter-spacing: 0.22em !important; }
+  #title .mc-title { font-size: 34px !important; }
+  #title .mc-desc { display: block !important; font-size: 11.5px !important; line-height: 1.45 !important; }
+  #title .mc-car { width: 100%; display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-height: 40px; }
+  #title .mc-car .mcc-tag { font-size: 8.5px; }
+  #title .mc-car > b { font-size: 14px !important; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto !important; }
+  #title .mc-car em { font-size: 11px !important; }
+  #title .mc-car .mcc-change { margin-left: auto; min-height: 40px; padding: 0 12px !important; font-size: 12px !important; border-radius: 9px !important; flex: none; }
+  #title .mc-best { font-size: 10.5px !important; gap: 4px 10px !important; }
+  #title .mc-go { min-height: 46px !important; font-size: 14px !important; padding: 10px 12px !important; }
+  #title .title-foot { margin-top: 2px; flex-wrap: nowrap; align-items: center; }
+  #title .title-foot .keys { display: none !important; }
+  #title .title-foot .ghost-btn { min-height: 42px; padding: 0 16px; font-size: 12.5px; border-radius: 10px; }
+}
+
+/* ---- v26.2 portrait · PLAY HUB card flow fix · GARAGE · CAR SHOP · PARTS ---- */
+@media (orientation: portrait) and (max-width: 480px) {
+  /* PLAY HUB: badge back in flow so it never overlaps the title */
+  #playHub .ph-card { height: 136px !important; gap: 2px !important; }
+  #playHub .ph-card .pc-badge { position: static !important; align-self: flex-start !important; top: auto !important; left: auto !important; padding: 3px 7px !important; font-size: 9px !important; }
+  #playHub .ph-card .pc-k { font-size: 29px !important; }
+  #playHub .ph-card .pc-sub { margin: 1px 0 0 !important; font-size: 11px !important; line-height: 1.3 !important; }
+  #playHub .ph-card .pc-go { margin-top: 4px !important; padding: 6px 10px !important; font-size: 10.5px !important; }
+
+  /* MODE SELECT: tighter cards so all 3 + footer fit a 780px-tall phone */
+  #title .title-screen .mode-card, #title .mode-card { padding: 9px 12px 9px 16px !important; gap: 3px !important; }
+  #title .mc-title { font-size: 30px !important; }
+  #title .mc-desc { font-size: 11px !important; line-height: 1.4 !important; }
+  #title .mc-car { min-height: 40px; }
+  #title .mc-go { min-height: 42px !important; font-size: 13.5px !important; padding: 8px 12px !important; }
+
+  /* ---------------- GARAGE ---------------- */
+  #garageView.garage-full { background: linear-gradient(180deg, rgba(4, 7, 12, 0.92) 0%, rgba(4, 7, 12, 0.4) 15%, rgba(4, 7, 12, 0) 32%, rgba(4, 7, 12, 0.45) 64%, rgba(4, 7, 12, 0.96) 100%) !important; }
+  #garageView .gr-top { top: calc(8px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important; display: flex !important; flex-wrap: wrap !important; gap: 6px !important; align-items: center !important; }
+  #garageView .gr-close { order: 1; height: 44px !important; padding: 0 12px !important; font-size: 13px !important; border-radius: 11px !important; flex: none; }
+  #garageView .gr-title { order: 2; flex: 1 1 auto; min-width: 0; flex-direction: row !important; align-items: baseline !important; gap: 6px; white-space: nowrap; }
+  #garageView .gr-title .gr-kicker { font-size: 18px !important; }
+  #garageView .gr-title b { font-size: 11px !important; }
+  #garageView .gr-right { order: 3; gap: 5px !important; flex: none; }
+  #garageView .gr-right .cur-chip { height: 40px !important; padding: 0 8px 0 5px !important; gap: 4px !important; }
+  #garageView .gr-right .cur-chip em { display: none !important; }
+  #garageView .gr-tabs { order: 4; flex: 1 1 100%; display: flex !important; gap: 4px !important; padding: 3px !important; border-radius: 11px !important; }
+  #garageView .gtab { flex: 1 1 0; height: 42px; padding: 0 8px !important; font-size: 13px !important; border-radius: 8px !important; }
+  #garageView .gr-spec { left: calc(12px + env(safe-area-inset-left)) !important; right: calc(12px + env(safe-area-inset-right)) !important; top: calc(108px + env(safe-area-inset-top)) !important; width: auto !important; }
+  #garageView .gr-spec .dl-badges { margin-bottom: 4px; gap: 5px; }
+  #garageView .gr-brand { font-size: 12px; margin-top: 2px; }
+  #garageView .gr-name { font-size: clamp(22px, 6.2vw, 30px) !important; line-height: 1.02 !important; margin: 2px 0 2px !important; }
+  #garageView .dl-tag { display: block !important; margin: 2px 0 6px !important; font-size: 11px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #garageView .dl-spec { padding: 8px 10px 9px !important; border-radius: 13px !important; gap: 4px !important; }
+  #garageView .dl-pr-row b { font-size: 26px !important; }
+  #garageView .dl-num { padding: 4px 8px !important; }
+  #garageView .dl-num b { font-size: 16px !important; }
+  #garageView .dl-bar { grid-template-columns: 56px 1fr 26px !important; }
+  #garageView .dl-cap { margin-top: 4px !important; font-size: 9.5px !important; }
+  #garageView .gr-dock { left: 0 !important; right: 0 !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important; gap: 6px !important; padding: 0 calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)) !important; }
+  #garageView .gr-cta { display: flex !important; gap: 6px !important; justify-content: stretch !important; }
+  #garageView .gr-act { flex: 1 1 0; height: 48px !important; padding: 0 6px !important; font-size: 13px !important; border-radius: 11px !important; white-space: nowrap; }
+  #garageView .gr-strip { gap: 6px !important; padding: 2px 0 4px !important; }
+  #garageView .gr-card { width: 144px !important; min-height: 68px; padding: 8px 9px !important; gap: 3px !important; }
+
+  /* ---------------- CAR SHOP ---------------- */
+  #shop.shop-full { background: linear-gradient(180deg, rgba(4, 7, 12, 0.94) 0%, rgba(4, 7, 12, 0.42) 16%, rgba(4, 7, 12, 0.04) 30%, rgba(4, 7, 12, 0.22) 55%, rgba(4, 7, 12, 0.95) 100%) !important; }
+  #shop::before { left: 0 !important; width: 100% !important; background: linear-gradient(180deg, rgba(4, 6, 12, 0.88) 0%, rgba(4, 6, 12, 0.5) 20%, rgba(4, 6, 12, 0) 38%) !important; }
+  #shop .dealer-top { top: calc(8px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important; max-width: none !important; transform: none !important; display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 6px !important; z-index: 7 !important; }
+  #shop .shop-back { order: 1; width: 44px !important; height: 44px !important; border-radius: 11px !important; flex: none; }
+  #shop .shop-owned { order: 2; height: 44px !important; padding: 0 10px !important; border-radius: 11px !important; font-size: 10px !important; flex: none; }
+  #shop .shop-owned b { font-size: 15px !important; }
+  #shop .dealer-topr { order: 3; position: static !important; margin-left: auto !important; top: auto !important; right: auto !important; bottom: auto !important; gap: 5px !important; display: flex !important; align-items: center !important; max-width: none !important; flex: none; }
+  #shop .dealer-topr .dealer-chip { height: 44px !important; padding: 0 8px 0 5px !important; border-radius: 11px !important; gap: 4px !important; }
+  #shop .dealer-topr .dealer-chip em { display: none !important; }
+  #shop .dealer-topr .dealer-chip .cc-ico { width: 24px !important; height: 24px !important; font-size: 11px !important; }
+  #shop .dealer-topr .dealer-chip b { font-size: 14px !important; }
+  #shop .dealer-topr .dealer-close { width: 44px !important; height: 44px !important; border-radius: 11px !important; flex: none; }
+  #shop .dealer-tabs { order: 4; flex: 1 1 100% !important; width: 100% !important; max-width: none !important; margin: 0 !important; display: flex !important; gap: 3px !important; padding: 3px !important; border-radius: 12px !important; overflow-x: auto !important; }
+  #shop .dealer-tabs .dtab { flex: 1 1 0 !important; height: 44px !important; min-width: 0 !important; padding: 0 4px !important; font-size: 13px !important; margin: 0 !important; flex-direction: row !important; align-items: center !important; justify-content: center !important; gap: 3px !important; }
+  #shop .dealer-tabs .dtab small { display: none !important; }
+  #shop .dealer-tabs .dtab em { font-size: 9px !important; }
+  #shop .dealer-cls { position: absolute !important; left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important; top: calc(110px + env(safe-area-inset-top)) !important; width: auto !important; max-width: none !important; display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; gap: 5px !important; padding: 0 !important; margin: 0 !important; background: none !important; border: none !important; z-index: 6; }
+  #shop .dealer-cls .clsf { flex: 1 1 0 !important; width: auto !important; height: 44px !important; flex-direction: row !important; gap: 3px !important; border-radius: 10px !important; padding: 0 !important; }
+  #shop .dealer-cls .clsf b { font-size: 17px !important; }
+  #shop .dealer-cls .clsf span { display: inline !important; font-size: 9px !important; }
+  #shop .dealer-cls .clsf em { display: none !important; }
+  #shop .dealer-left { left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important; top: calc(162px + env(safe-area-inset-top)) !important; width: auto !important; }
+  #shop .sh-head { gap: 3px !important; }
+  #shop .sh-brand { font-size: 13px !important; }
+  #shop .sh-badges { gap: 4px; }
+  #shop .sh-name { font-size: 21px !important; margin: 2px 0 0 !important; white-space: nowrap !important; }
+  #shop .sh-tag { display: none !important; }
+  #shop .sh-prrow { margin-top: 4px !important; gap: 6px !important; }
+  #shop .sh-prrow > b { font-size: 22px !important; }
+  #shop .sh-prbar { margin-top: 3px !important; }
+  #shop .sh-stats { margin-top: 5px !important; }
+  #shop .sh-stats li { padding: 4px 0 !important; }
+  #shop .sh-stats li span { font-size: 10px !important; }
+  #shop .sh-stats li b { font-size: 14px !important; }
+  #shop .sh-cap { display: none !important; }
+  #shop #shopInfo .sh-tiles { display: flex !important; gap: 5px !important; margin-top: 6px !important; }
+  #shop #shopInfo .sh-tile { flex: 1 1 0 !important; width: auto !important; height: 44px !important; flex-direction: row !important; gap: 5px !important; padding: 0 6px !important; border-radius: 10px !important; }
+  #shop #shopInfo .sh-tile svg { width: 16px !important; height: 16px !important; }
+  #shop #shopInfo .sh-tile b { font-size: 11px !important; }
+  #shop #shopInfo .sh-tile em { font-size: 9px !important; }
+  #shop .dealer-arrow { top: auto !important; bottom: calc(152px + env(safe-area-inset-bottom)) !important; transform: none !important; width: 48px !important; height: 48px !important; font-size: 28px !important; border-radius: 12px !important; padding-bottom: 4px !important; }
+  #shop .dealer-arrow.prev { left: auto !important; right: calc(10px + 56px) !important; }
+  #shop .dealer-arrow.next { right: calc(10px + env(safe-area-inset-right)) !important; }
+  #shop .dealer-arrow:active { transform: scale(0.95) !important; }
+  #shop .dealer-strip { left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important; bottom: calc(90px + env(safe-area-inset-bottom)) !important; transform: none !important; max-width: none !important; width: auto !important; padding: 5px !important; gap: 5px !important; border-radius: 12px !important; z-index: 6 !important; }
+  #shop .dealer-strip .dl-card { height: 44px !important; padding: 0 10px 0 5px !important; }
+  #shop .dealer-strip .dl-card .dlc-cls { width: 24px !important; height: 24px !important; font-size: 13px !important; }
+  #shop .dealer-strip .dl-card .dlc-name { font-size: 11px !important; }
+  #shop .dealer-strip .dl-card .dlc-pr { display: block !important; font-size: 8.5px !important; }
+  #shop .dealer-bottom { left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important; transform: none !important; flex-direction: column !important; align-items: stretch !important; gap: 4px !important; z-index: 7 !important; }
+  #shop .dealer-count { align-self: center; height: 20px !important; }
+  #shop .dealer-buyrow { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; padding: 0 2px; }
+  #shop .dealer-price { font-size: 20px !important; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #shop .dealer-buy { flex: 0 0 auto; min-width: 136px; min-height: 48px; padding: 0 18px !important; font-size: 15px !important; border-radius: 12px !important; }
+  /* parts shop in portrait */
+  #shop .parts-shop { inset: calc(110px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)) !important; padding: 2px 0 16px !important; }
+  #shop .parts-head { flex-direction: column !important; align-items: stretch !important; gap: 8px !important; margin-bottom: 8px !important; }
+  #shop .parts-head .parts-have { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; flex: none !important; max-width: none !important; gap: 6px !important; }
+  #shop .parts-deals .ps-deal-row { grid-template-columns: 1fr !important; }
+  #shop .parts-grid-sec .parts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+  #shop .parts-shop .pack-card .pc-buy { min-height: 40px; padding: 0 12px !important; }
+  #shop .parts-shop .deal-card .dc-buy { min-height: 40px; }
+}
+
+/* ---- v26.2 portrait · refinement pass (garage header rows · shop #shopInfo specificity · hub card fit) ---- */
+@media (orientation: portrait) and (max-width: 480px) {
+  #playHub .ph-card { height: 152px !important; }
+  #playHub .ph-card .pc-sub { max-width: 100% !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #playHub .ph-card .pc-go { margin-top: 3px !important; }
+
+  #garageView .gr-close { margin: 0 !important; }
+  #garageView .gr-title { flex: 1 1 0 !important; width: 0; }
+  #garageView .gr-spec { top: calc(114px + env(safe-area-inset-top)) !important; }
+
+  /* CAR SHOP — match the v19 #shop #shopInfo specificity + mobile !important overrides */
+  #shop .dealer-top { padding: 0 !important; }
+  #shop .dealer-top .shop-back, #shop .dealer-top .shop-owned { height: 44px !important; }
+  #shop .dealer-top .shop-back { width: 44px !important; }
+  #shop .dealer-top .dealer-close { width: 44px !important; height: 44px !important; }
+  #shop .dealer-top .dealer-chip { height: 44px !important; }
+  #shop .dealer-top .dealer-tabs { padding: 3px !important; margin: 0 !important; border-radius: 12px !important; }
+  #shop .dealer-top .dtab { height: 44px !important; padding: 0 4px !important; font-size: 13px !important; flex: 1 1 0 !important; min-width: 0 !important; justify-content: center !important; }
+  #shop .dealer-top .dtab em { font-size: 9px !important; padding: 0 3px !important; }
+  #shop .dealer-left { top: calc(160px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important; width: auto !important; }
+  #shop #shopInfo .sh-head { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; margin-bottom: 2px !important; }
+  #shop #shopInfo .sh-brand { font-size: 14px !important; gap: 6px !important; }
+  #shop #shopInfo .sh-brand svg { width: 26px !important; height: 26px !important; }
+  #shop #shopInfo .sh-badges { gap: 4px !important; flex-wrap: nowrap !important; }
+  #shop #shopInfo .sh-badges .cls-badge, #shop #shopInfo .sh-cat, #shop #shopInfo .sh-own { font-size: 10.5px !important; padding: 2px 7px !important; }
+  #shop #shopInfo .sh-name { font-size: 24px !important; margin: 3px 0 2px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; line-height: 1.08 !important; }
+  #shop #shopInfo .sh-rankrow { margin-top: 2px !important; gap: 6px !important; }
+  #shop #shopInfo .sh-rankrow label { font-size: 11px !important; }
+  #shop #shopInfo .sh-rankrow > b { font-size: 26px !important; }
+  #shop #shopInfo .sh-rankrow .sh-max { font-size: 10px !important; }
+  #shop #shopInfo .sh-rankrow .sh-max b { font-size: 14px !important; }
+  #shop #shopInfo .sh-prbar { margin: 4px 0 6px !important; height: 4px !important; }
+  #shop #shopInfo .sh-stats { gap: 3px !important; margin: 0 0 5px 0 !important; }
+  #shop #shopInfo .sh-stats li { min-height: 25px !important; gap: 6px !important; }
+  #shop #shopInfo .sh-stats .st-ico { width: 15px !important; height: 15px !important; }
+  #shop #shopInfo .sh-stats .st-lbl { font-size: 12.5px !important; }
+  #shop #shopInfo .sh-stats .st-lbl em { font-size: 8.5px !important; }
+  #shop #shopInfo .st-pill { font-size: 12px !important; min-width: 40px !important; padding: 1px 5px !important; }
+  #shop #shopInfo .sh-tiles { gap: 5px !important; margin-top: 4px !important; }
+  #shop #shopInfo .sh-tile { width: auto !important; flex: 1 1 0 !important; height: 44px !important; flex-direction: row !important; gap: 5px !important; }
+  #shop #shopInfo .sh-tile svg { width: 16px !important; height: 16px !important; }
+  #shop #shopInfo .sh-tile b { font-size: 11px !important; }
+  #shop #shopInfo .sh-tile em { font-size: 9px !important; }
+  #shop .dealer-strip { bottom: calc(64px + env(safe-area-inset-bottom)) !important; padding: 5px !important; }
+  #shop .dealer-strip .dl-card { height: 44px !important; padding: 0 10px 0 5px !important; }
+  #shop .dealer-strip .dl-card .dlc-name { font-size: 11px !important; }
+  #shop .dealer-arrow { top: auto !important; bottom: calc(132px + env(safe-area-inset-bottom)) !important; width: 48px !important; height: 48px !important; font-size: 28px !important; }
+  #shop .dealer-arrow.prev { left: auto !important; right: calc(68px + env(safe-area-inset-right)) !important; }
+  #shop .dealer-arrow.next { right: calc(10px + env(safe-area-inset-right)) !important; }
+  #shop .dealer-bottom { bottom: calc(8px + env(safe-area-inset-bottom)) !important; gap: 0 !important; }
+  #shop .dealer-buyrow { gap: 10px !important; }
+  #shop .dealer-buy { height: 48px !important; padding: 0 18px !important; font-size: 15px !important; min-width: 136px; min-height: 48px; border-radius: 12px !important; }
+  #shop #shopPrice { font-size: 20px !important; }
+  #shop .dealer-price { font-size: 20px !important; }
+}
+
+/* ---- v26.2 portrait · IN-RACE HUD + TOUCH CONTROLS ---- */
+@media (orientation: portrait) and (max-width: 480px) {
+  /* top-left: position + mode + corner warning */
+  #hud .hud-tl { top: calc(10px + env(safe-area-inset-top)) !important; left: calc(12px + env(safe-area-inset-left)) !important; gap: 3px !important; }
+  #hud .hud-pos b { font-size: 30px !important; }
+  #hud .hud-pos em { font-size: 17px !important; }
+  #hud .hud-modeline { font-size: 8.5px !important; letter-spacing: 0.12em !important; gap: 5px !important; }
+  #hud .hud-modeline i { width: 12px; }
+  #hud .cw-ico { width: 26px !important; height: 20px !important; }
+  #hud .cw-chev { width: 24px !important; height: 15px !important; }
+  #hud .cw-txt b { font-size: 10.5px !important; }
+  #hud .cw-txt em { font-size: 9.5px !important; }
+
+  /* top-centre: speed + slim nitro bar + progress */
+  #hud .hud-tc { top: calc(8px + env(safe-area-inset-top)) !important; width: 154px !important; left: 50% !important; transform: translateX(-50%) !important; }
+  #hud .hud-speedo { margin-bottom: 0 !important; gap: 4px !important; }
+  #hud .hs-num { font-size: 46px !important; }
+  #hud .hs-unit { font-size: 12px !important; }
+  #hud .nitro-bar .nb-track { width: 154px !important; height: 7px !important; clip-path: none !important; border-radius: 99px !important; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.55)) !important; }
+  #hud .nitro-bar .nb-meta { margin-top: 3px !important; gap: 6px !important; }
+  #hud .nb-label { font-size: 8.5px !important; }
+  #hud .nb-pct { font-size: 9px !important; }
+  #hud .progress { width: 154px !important; height: 3px !important; margin-top: 3px !important; }
+
+  /* top-right: lap + timer, buttons drop to their own row below (44px targets) */
+  #hud .hud-tr { top: calc(10px + env(safe-area-inset-top)) !important; right: calc(12px + env(safe-area-inset-right)) !important; gap: 2px !important; }
+  #hud .hud-lapline { gap: 5px !important; }
+  #hud .hud-lapline b { font-size: 26px !important; }
+  #hud .hud-lapline em { font-size: 14px !important; }
+  #hud .hud-lapline .hud-timer { font-size: 15px !important; margin-left: 3px !important; }
+  #hud .sub-times { gap: 8px !important; font-size: 8px !important; letter-spacing: 0.08em !important; }
+  #hud .sub-times b { font-size: 10px !important; margin-left: 2px !important; }
+  #hud .hud-btns { position: absolute !important; right: 0 !important; top: calc(100% + 6px) !important; margin-top: 0 !important; gap: 5px !important; }
+  #hud .hbtn { min-width: 40px !important; height: 40px !important; padding: 0 8px !important; font-size: 11px !important; border-radius: 10px !important; }
+  #hud .hbtn.cam-btn { padding: 0 8px !important; gap: 2px !important; }
+  #hud .cam-ic { width: 17px !important; height: 17px !important; }
+  #hud .cam-lbl { display: none !important; }
+  #hud .cam-pips { display: none !important; }
+  #hud .hbtn.snd-btn { padding: 0 9px !important; }
+  #hud .hbtn .snd-lbl { font-size: 10.5px !important; }
+
+  /* minimap top-left under the position block, drift badge under the buttons */
+  #hud .hud-bl { top: calc(112px + env(safe-area-inset-top)) !important; left: calc(12px + env(safe-area-inset-left)) !important; right: auto !important; bottom: auto !important; }
+  #hud #minimap { width: 82px !important; height: 82px !important; }
+  #hud .hud-br { top: calc(112px + env(safe-area-inset-top)) !important; right: calc(12px + env(safe-area-inset-right)) !important; bottom: auto !important; left: auto !important; gap: 4px !important; }
+  #hud .hud-gearbox { gap: 5px !important; }
+  #hud .hud-gearbox b { font-size: 22px !important; }
+  #hud .hud-gearbox .rpm { width: 48px !important; height: 3px !important; }
+  #hud .db-top span { font-size: 9.5px !important; letter-spacing: 0.14em !important; }
+  #hud .db-top b { font-size: 20px !important; }
+  #hud .db-score { font-size: 14px !important; }
+  #hud .banked { display: none !important; }
+  #hud .hud-feed { right: calc(10px + env(safe-area-inset-right)) !important; top: 34% !important; max-width: 62vw !important; }
+  #hud .hf-item .hf-txt { font-size: 12px !important; }
+  #hud .toast { font-size: 28px !important; max-width: 92vw; white-space: normal; }
+  #hud .toast small { font-size: 11px !important; }
+  #hud .intro-cap b { font-size: 18px !important; }
+  #hud .intro-cap em { font-size: 10px !important; }
+
+  /* touch controls — left steering pair bottom-left, right brake/drift/boost cluster bottom-right */
+  body.is-touch .t-left { left: calc(14px + env(safe-area-inset-left)) !important; bottom: calc(18px + env(safe-area-inset-bottom)) !important; gap: 12px !important; }
+  body.is-touch .t-steer { width: 88px !important; height: 88px !important; }
+  body.is-touch .t-right { right: calc(12px + env(safe-area-inset-right)) !important; bottom: calc(14px + env(safe-area-inset-bottom)) !important; width: 200px !important; height: 176px !important; }
+  body.is-touch .t-brake { right: 0 !important; bottom: 0 !important; width: 90px !important; height: 90px !important; }
+  body.is-touch .t-drift { right: 96px !important; bottom: 2px !important; width: 98px !important; height: 50px !important; }
+  body.is-touch .t-drift .drift-txt { font-size: 34px !important; }
+  body.is-touch .t-boost { right: 10px !important; bottom: 94px !important; width: 68px !important; height: 68px !important; }
+  body.is-touch .t-wheel-wrap { left: calc(14px + env(safe-area-inset-left)) !important; bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+  body.is-touch .t-gyro { left: 50% !important; bottom: calc(16px + env(safe-area-inset-bottom)) !important; transform: translateX(-50%) !important; }
+
+  /* finish cinematic: settings pill top-right, continue bottom-right */
+  #results.res-v9 .cine-gear { top: calc(12px + env(safe-area-inset-top)) !important; right: calc(12px + env(safe-area-inset-right)) !important; min-height: 44px; padding: 0 12px; gap: 7px; }
+  #results.res-v9 .cine-gear em { font-size: 9.5px; }
+  #results.res-v9 .res-next { right: calc(14px + env(safe-area-inset-right)) !important; bottom: calc(18px + env(safe-area-inset-bottom)) !important; padding: 14px 22px !important; font-size: 16px !important; min-height: 48px; }
+  #results.res-v9 .rb-kicker { font-size: 11px; }
+  #results.res-v9 .rb-big { font-size: clamp(64px, 22vw, 96px); }
+  #results.res-v9 .rb-sub { font-size: 12px; margin-top: 4px; }
+  #results.res-v9 .res-hl { bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* ---- v26.2 portrait · HUD spacing fix (buttons below the speed/nitro stack) ---- */
+@media (orientation: portrait) and (max-width: 480px) {
+  #hud .hud-btns { top: calc(100% + 46px) !important; }
+  #hud .hud-br { top: calc(152px + env(safe-area-inset-top)) !important; }
+  body.is-touch .t-brake { width: 88px !important; height: 88px !important; }
+  body.is-touch .t-drift { right: 92px !important; bottom: 0 !important; width: 98px !important; }
+  body.is-touch .t-boost { right: 10px !important; bottom: 96px !important; width: 68px !important; height: 68px !important; }
+}
+
+/* ---- v26.2 portrait · home PLAY bar height & plate clearance · small-target fix ---- */
+@media (orientation: portrait) and (max-width: 480px) {
+  #btnPlayRace.hero-play { flex: 0 0 auto !important; height: 64px !important; align-self: stretch !important; }
+  #home #carPlate, #home .home-plate { bottom: calc(152px + env(safe-area-inset-bottom)) !important; }
+  #title .title-topbar .brand-wordmark, #title .title-topbar .brand-btn { min-height: 44px; padding: 0 6px; display: inline-flex; align-items: center; }
+  #setBgmVol { height: 40px !important; }
+  #shop #shopInfo .sh-tile em { white-space: nowrap; }
+  #garageView .gr-title .gr-kicker { font-size: 16px !important; }
+  #garageView .gr-title b { font-size: 10px !important; }
+}
+
+/* ============================================================================
+   v26.2 — SMARTPHONE LANDSCAPE LAYOUT (844×390 · 844×280 · landscape ≤430px tall)
+   40px+ touch targets · single-row top bars · dock + strip share one bottom row · HUD clear of touch clusters
+   ============================================================================ */
+@media (orientation: landscape) and (max-height: 430px) and (max-width: 900px) {
+  /* ---------------- HOME ---------------- */
+  #home .home-bar { top: calc(6px + env(safe-area-inset-top)) !important; left: calc(8px + env(safe-area-inset-left)) !important; right: calc(8px + env(safe-area-inset-right)) !important; display: flex !important; flex-wrap: nowrap !important; align-items: center !important; gap: 5px !important; }
+  #home .home-bar .hb-left, #home .home-bar .hb-right { display: flex !important; align-items: center !important; gap: 5px !important; }
+  #home .home-bar .shield-badge, #home .home-bar .home-wordmark { display: none !important; }
+  #home .home-bar .hp-pill { height: 40px !important; padding: 0 10px 0 5px !important; border-radius: 10px !important; gap: 6px !important; }
+  #home .home-bar .hp-pill .hd-av { width: 28px; height: 28px; }
+  #home .home-bar .hp-pill .hd-txt b { font-size: 12px !important; max-width: 88px !important; }
+  #home .home-bar .hp-pill .hd-title { display: none !important; }
+  #home .home-bar .online-badge { height: 40px !important; padding: 0 9px !important; border-radius: 10px !important; }
+  #home .home-bar .online-badge span { font-size: 10.5px !important; }
+  #home .home-bar .cur-chip.slim { height: 40px !important; padding: 0 8px 0 4px !important; border-radius: 10px !important; gap: 4px !important; }
+  #home .home-bar .cur-chip.slim .cc-ico { width: 25px !important; height: 25px !important; font-size: 12px !important; }
+  #home .home-bar .cur-chip.slim b { font-size: 14px !important; }
+  #home .home-bar .cur-chip.slim em { font-size: 8px !important; }
+  #home .home-bar .home-shop-cta { height: 40px !important; padding: 0 11px !important; border-radius: 10px !important; min-width: 0 !important; }
+  #home .home-bar .home-shop-cta b { font-size: 12px !important; }
+  #home .home-bar .home-shop-cta em { display: none !important; }
+  #home .home-bar .hubb.slim.hubb-icon { width: 40px !important; min-width: 40px; height: 40px !important; border-radius: 10px !important; }
+  #home .deals-cta.deals-ticker { position: static !important; top: auto !important; right: auto !important; margin-left: 4px; width: 196px !important; height: 40px !important; border-radius: 10px !important; padding: 0 8px !important; flex: none; }
+  #home .deals-ticker .dt-line em { max-width: 74px; }
+  #home .home-rank { display: none !important; }
+
+  #home .bgm-bar { top: calc(52px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; height: 42px !important; max-width: 300px !important; padding: 0 3px 0 10px !important; gap: 6px !important; border-radius: 11px !important; }
+  #home .bgm-title { font-size: 11px !important; max-width: 120px !important; }
+  #home .bgm-tag { font-size: 8px !important; }
+  #home .bgm-btn { width: 36px !important; height: 36px !important; border-radius: 9px !important; }
+  #home .bgm-btn svg { width: 14px !important; height: 14px !important; }
+
+  #home .home-plate, #home #carPlate { left: calc(10px + env(safe-area-inset-left)) !important; bottom: calc(58px + env(safe-area-inset-bottom)) !important; max-width: min(46%, 350px) !important; }
+  #home .home-plate .hp-info { padding: 3px 8px 3px 4px; font-size: 9px; gap: 5px; }
+  #home .home-plate .hp-brand { font-size: 11px; }
+  #home .home-plate .hp-name, #cpName.hp-name { font-size: clamp(18px, 4.6vw, 24px) !important; margin: 3px 0 2px !important; }
+  #home .home-plate .hp-lower { gap: 8px; align-items: center; }
+  #home .home-plate .hp-pr b { font-size: 20px; }
+  #home .home-plate .hp-max { font-size: 9px; }
+  #home .home-plate .hp-arrows { margin-left: 4px; gap: 6px; }
+  #home .home-plate .cp-arrow { width: 40px !important; height: 40px !important; font-size: 20px !important; border-radius: 10px !important; }
+
+  #home .home-dock, #home #quickRail { left: calc(10px + env(safe-area-inset-left)) !important; right: auto !important; transform: none !important; bottom: calc(6px + env(safe-area-inset-bottom)) !important; gap: 5px !important; padding: 0 !important; }
+  #home .home-dock .dock-btn, #home .home-dock#quickRail .dock-btn { width: auto !important; min-width: 96px !important; height: 44px !important; padding: 0 11px !important; gap: 6px !important; border-radius: 10px !important; flex-direction: row !important; }
+  #home .home-dock .dock-btn svg { width: 18px !important; height: 18px !important; }
+  #home .home-dock .dock-btn .db-txt { align-items: flex-start !important; }
+  #home .home-dock .dock-btn b { font-size: 11.5px !important; }
+  #home .home-dock .dock-btn small { display: block !important; font-size: 8.5px !important; }
+
+  /* PLAY wedge stays full height on the right (large target) — clear of the 40px bar */
+  #home .hero-cta { top: 0 !important; bottom: 0 !important; right: 0 !important; left: auto !important; padding: 0 !important; align-items: stretch !important; }
+  #btnPlayRace.hero-play { height: 100% !important; width: 162px !important; min-width: 0 !important; padding: 0 14px 16px 38% !important; }
+  #btnPlayRace.hero-play .hpl-en { font-size: 22px !important; }
+  #btnPlayRace.hero-play .hpl-ko { font-size: 8.5px !important; letter-spacing: 0.24em !important; }
+
+  /* ---------------- PLAY HUB ---------------- */
+  #playHub.play-hub { gap: 6px !important; padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)) !important; }
+  #playHub .ph-bar .back-btn { height: 44px !important; padding: 0 12px !important; border-radius: 10px !important; margin: 0 !important; font-size: 12px !important; }
+  #playHub .ph-title h2 b { font-size: 24px !important; }
+  #playHub .ph-title h2 em { font-size: 10px; }
+  #playHub .ph-wallet .cur-chip { height: 40px !important; }
+  #playHub .ph-primary { flex: 1 1 auto !important; height: auto !important; min-height: 0 !important; gap: 8px !important; }
+  #playHub .ph-card { padding: 10px 12px 10px !important; gap: 2px !important; border-radius: 11px !important; min-height: 0; }
+  #playHub .ph-card .pc-badge { position: static !important; align-self: flex-start !important; top: auto !important; left: auto !important; padding: 3px 7px !important; font-size: 8.5px !important; }
+  #playHub .ph-card .pc-k { font-size: 26px !important; }
+  #playHub .ph-card .pc-ko { font-size: 11px !important; }
+  #playHub .ph-card .pc-sub { font-size: 10px !important; margin: 1px 0 0 !important; line-height: 1.3 !important; max-width: 100% !important; }
+  #playHub .ph-card .pc-go { margin-top: 3px !important; padding: 6px 10px !important; font-size: 10px !important; }
+  #playHub .ph-secondary { margin-top: 0 !important; gap: 6px !important; }
+  #playHub .hub-tile { height: 48px !important; padding: 0 8px !important; border-radius: 10px !important; }
+  #playHub .hub-tile svg { width: 17px !important; height: 17px !important; }
+  #playHub .hub-tile .db-txt b { font-size: 11.5px !important; }
+  #playHub .hub-tile .db-txt small { font-size: 8.5px !important; }
+
+  /* ---------------- MODE SELECT ---------------- */
+  #title.title-screen { padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)) !important; }
+  #title .title-topbar .back-btn { min-height: 40px; padding: 0 12px !important; font-size: 12px !important; border-radius: 10px; }
+  #title .brand-wordmark, #title .brand-btn { min-height: 40px; display: inline-flex; align-items: center; padding: 0 4px; }
+  #title .title-modes { bottom: calc(50px + env(safe-area-inset-bottom)) !important; gap: 8px !important; width: min(820px, calc(100% - 20px)) !important; }
+  #title .title-screen .mode-card, #title .mode-card { padding: 8px 10px 8px 13px !important; gap: 3px !important; border-radius: 11px !important; }
+  #title .mc-tag { font-size: 8.5px !important; }
+  #title .mc-title { font-size: 24px !important; }
+  #title .mc-desc { font-size: 9.5px !important; line-height: 1.35 !important; }
+  #title .mc-car { gap: 4px 6px !important; }
+  #title .mc-car > b { font-size: 12px !important; }
+  #title .mc-car em { font-size: 9.5px !important; }
+  #title .mc-car .mcc-change { min-height: 40px; padding: 0 10px !important; font-size: 11px !important; border-radius: 8px !important; }
+  #title .mc-best { font-size: 9px !important; gap: 2px 8px !important; }
+  #title .mc-go { min-height: 44px !important; padding: 8px 10px !important; font-size: 12.5px !important; }
+  #title .title-foot { position: absolute; left: 12px; right: 12px; bottom: calc(6px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: flex-end; margin: 0; }
+  #title .title-foot .keys { display: none !important; }
+  #title .title-foot .ghost-btn { min-height: 40px; padding: 0 14px; font-size: 12px; border-radius: 10px; }
+}
+
+/* ---- v26.2 landscape phone · GARAGE · CAR SHOP · PARTS · SETTINGS ---- */
+@media (orientation: landscape) and (max-height: 430px) and (max-width: 900px) {
+  /* ---------------- GARAGE ---------------- */
+  #garageView .gr-top { top: calc(6px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; right: calc(10px + env(safe-area-inset-right)) !important; display: flex !important; flex-wrap: nowrap !important; gap: 8px !important; align-items: center !important; }
+  #garageView .gr-close { height: 44px !important; margin: 0 !important; padding: 0 12px !important; font-size: 12.5px !important; flex: none; }
+  #garageView .gr-title { flex: 1 1 auto; flex-direction: row !important; align-items: baseline !important; gap: 6px; min-width: 0; margin-right: 0; }
+  #garageView .gr-title .gr-kicker { font-size: 17px !important; white-space: nowrap; }
+  #garageView .gr-title b { font-size: 10px !important; white-space: nowrap; }
+  #garageView .gr-tabs { flex: none; padding: 2px !important; gap: 3px !important; border-radius: 11px !important; }
+  #garageView .gtab { height: 40px !important; padding: 0 12px !important; font-size: 12.5px !important; border-radius: 8px !important; }
+  #garageView .gr-right { gap: 5px !important; flex: none; }
+  #garageView .gr-right .cur-chip { height: 40px !important; padding: 0 8px 0 5px !important; }
+  #garageView .gr-right .cur-chip em { display: none !important; }
+  #garageView .gr-spec { top: calc(56px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; right: auto !important; width: 300px !important; }
+  #garageView .gr-spec .dl-badges { margin-bottom: 3px; }
+  #garageView .gr-brand { font-size: 11px; margin-top: 0; }
+  #garageView .gr-name { font-size: 24px !important; margin: 1px 0 1px !important; white-space: nowrap; }
+  #garageView .dl-tag { font-size: 10px !important; margin: 1px 0 4px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #garageView .dl-spec { padding: 6px 8px 7px !important; border-radius: 11px !important; gap: 3px !important; }
+  #garageView .dl-pr-row b { font-size: 22px !important; }
+  #garageView .dl-pr-row label { font-size: 10px !important; }
+  #garageView .dl-nums { gap: 4px !important; }
+  #garageView .dl-num { padding: 3px 7px !important; }
+  #garageView .dl-num b { font-size: 14px !important; }
+  #garageView .dl-bar { grid-template-columns: 50px 1fr 22px !important; }
+  #garageView .dl-cap { margin-top: 2px !important; font-size: 9px !important; }
+  #garageView .gr-dock { left: 0 !important; right: 0 !important; bottom: calc(6px + env(safe-area-inset-bottom)) !important; flex-direction: row !important; align-items: center !important; gap: 8px !important; padding: 0 calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)) !important; }
+  #garageView .gr-strip { order: 1; flex: 1 1 auto; min-width: 0; gap: 4px !important; padding: 2px 0 !important; overflow-x: auto; }
+  #garageView .gr-cta { order: 2; flex: none; gap: 5px !important; justify-content: flex-end !important; }
+  #garageView .gr-act { height: 46px !important; padding: 0 12px !important; font-size: 12px !important; border-radius: 10px !important; }
+  #garageView .gr-card { width: 124px !important; height: 46px; min-height: 46px; padding: 4px 7px !important; gap: 1px !important; border-radius: 9px !important; }
+  #garageView .gr-card .grc-name { font-size: 9.5px !important; }
+  #garageView .gr-card .grc-foot { font-size: 8px !important; }
+  #garageView .gr-card .grc-top { font-size: 8px !important; }
+
+  /* ---------------- CAR SHOP ---------------- */
+  #shop .dealer-top { top: calc(6px + env(safe-area-inset-top)) !important; left: 0 !important; right: 0 !important; padding: 0 calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)) !important; display: flex !important; flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; z-index: 7 !important; }
+  #shop .dealer-top .shop-back { width: 44px !important; height: 44px !important; border-radius: 10px !important; flex: none; }
+  #shop .dealer-top .shop-owned { height: 44px !important; padding: 0 9px !important; border-radius: 10px !important; font-size: 9.5px !important; flex: none; }
+  #shop .dealer-top .shop-owned b { font-size: 14px !important; }
+  #shop .dealer-top .dealer-tabs { flex: 1 1 auto !important; min-width: 0; padding: 2px !important; margin: 0 !important; gap: 3px !important; border-radius: 11px !important; overflow: hidden !important; }
+  #shop .dealer-top .dtab { flex: 1 1 0 !important; height: 44px !important; min-width: 0 !important; padding: 0 4px !important; font-size: 13px !important; justify-content: center !important; }
+  #shop .dealer-top .dtab small { display: none !important; }
+  #shop .dealer-top .dtab em { font-size: 9px !important; padding: 0 3px !important; }
+  #shop .dealer-top .dealer-topr { margin-left: 0 !important; gap: 4px !important; flex: none; }
+  #shop .dealer-top .dealer-chip { height: 44px !important; padding: 0 7px 0 4px !important; border-radius: 10px !important; gap: 4px !important; }
+  #shop .dealer-top .dealer-chip em { display: none !important; }
+  #shop .dealer-top .dealer-chip .cc-ico { width: 24px !important; height: 24px !important; font-size: 11px !important; }
+  #shop .dealer-top .dealer-chip b { font-size: 14px !important; }
+  #shop .dealer-top .dealer-close { width: 44px !important; height: 44px !important; border-radius: 10px !important; flex: none; }
+  #shop .dealer-cls { top: calc(54px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; right: auto !important; width: auto !important; flex-direction: row !important; flex-wrap: nowrap !important; gap: 5px !important; padding: 0 !important; margin: 0 !important; background: none !important; border: none !important; z-index: 6; }
+  #shop .dealer-cls .clsf { width: 62px !important; height: 40px !important; flex-direction: row !important; gap: 3px !important; border-radius: 9px !important; padding: 0 !important; }
+  #shop .dealer-cls .clsf b { font-size: 16px !important; }
+  #shop .dealer-cls .clsf span { display: inline !important; font-size: 8.5px !important; }
+  #shop .dealer-cls .clsf em { display: none !important; }
+  #shop .dealer-left { left: calc(10px + env(safe-area-inset-left)) !important; top: calc(100px + env(safe-area-inset-top)) !important; width: 300px !important; }
+  #shop #shopInfo .sh-head { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 6px !important; margin-bottom: 2px !important; }
+  #shop #shopInfo .sh-brand { font-size: 12px !important; gap: 5px !important; }
+  #shop #shopInfo .sh-brand svg { width: 22px !important; height: 22px !important; }
+  #shop #shopInfo .sh-badges { gap: 3px !important; flex-wrap: nowrap !important; }
+  #shop #shopInfo .sh-badges .cls-badge, #shop #shopInfo .sh-cat, #shop #shopInfo .sh-own { font-size: 10px !important; padding: 1px 6px !important; }
+  #shop #shopInfo .sh-name { font-size: 22px !important; margin: 2px 0 1px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; line-height: 1.05 !important; }
+  #shop #shopInfo .sh-tag { display: none !important; }
+  #shop #shopInfo .sh-rankrow { margin-top: 1px !important; gap: 5px !important; }
+  #shop #shopInfo .sh-rankrow label { font-size: 10.5px !important; }
+  #shop #shopInfo .sh-rankrow > b { font-size: 23px !important; }
+  #shop #shopInfo .sh-rankrow .sh-max { font-size: 9px !important; }
+  #shop #shopInfo .sh-rankrow .sh-max b { font-size: 13px !important; }
+  #shop #shopInfo .sh-prbar { margin: 3px 0 5px !important; height: 4px !important; }
+  #shop #shopInfo .sh-stats { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 3px 8px !important; margin: 0 0 4px 0 !important; }
+  #shop #shopInfo .sh-stats li { min-height: 22px !important; gap: 5px !important; }
+  #shop #shopInfo .sh-stats .st-ico { width: 13px !important; height: 13px !important; }
+  #shop #shopInfo .sh-stats .st-lbl { font-size: 11px !important; gap: 3px !important; }
+  #shop #shopInfo .sh-stats .st-lbl em { display: none !important; }
+  #shop #shopInfo .st-pill { font-size: 11px !important; min-width: 34px !important; padding: 1px 4px !important; }
+  #shop #shopInfo .sh-tiles { gap: 4px !important; margin-top: 3px !important; }
+  #shop #shopInfo .sh-tile { width: auto !important; flex: 1 1 0 !important; height: 40px !important; flex-direction: row !important; gap: 5px !important; border-radius: 9px !important; }
+  #shop #shopInfo .sh-tile svg { width: 15px !important; height: 15px !important; }
+  #shop #shopInfo .sh-tile b { font-size: 10.5px !important; }
+  #shop #shopInfo .sh-tile em { font-size: 8.5px !important; white-space: nowrap; }
+  #shop .dealer-arrow { top: auto !important; bottom: calc(60px + env(safe-area-inset-bottom)) !important; transform: none !important; width: 44px !important; height: 44px !important; font-size: 24px !important; border-radius: 10px !important; padding-bottom: 3px !important; }
+  #shop .dealer-arrow.prev { left: auto !important; right: calc(60px + env(safe-area-inset-right)) !important; }
+  #shop .dealer-arrow.next { right: calc(10px + env(safe-area-inset-right)) !important; }
+  #shop .dealer-arrow:active { transform: scale(0.95) !important; }
+  #shop .dealer-strip { left: calc(10px + env(safe-area-inset-left)) !important; right: auto !important; bottom: calc(6px + env(safe-area-inset-bottom)) !important; transform: none !important; width: calc(100% - 268px) !important; max-width: none !important; height: 46px; padding: 3px !important; gap: 4px !important; border-radius: 11px !important; z-index: 6 !important; align-items: center; }
+  #shop .dealer-strip .dl-card { height: 40px !important; min-width: 0 !important; padding: 0 8px 0 4px !important; gap: 5px !important; }
+  #shop .dealer-strip .dl-card .dlc-cls { width: 22px !important; height: 22px !important; font-size: 12px !important; }
+  #shop .dealer-strip .dl-card .dlc-name { font-size: 10px !important; }
+  #shop .dealer-strip .dl-card .dlc-pr { display: block !important; font-size: 8px !important; }
+  #shop .dealer-bottom { left: auto !important; right: calc(10px + env(safe-area-inset-right)) !important; bottom: calc(6px + env(safe-area-inset-bottom)) !important; transform: none !important; flex-direction: row !important; align-items: center !important; justify-content: flex-end !important; gap: 0 !important; z-index: 7 !important; height: 46px; }
+  #shop .dealer-count { display: none !important; }
+  #shop .dealer-buyrow { gap: 8px !important; }
+  #shop .dealer-price, #shop #shopPrice { font-size: 18px !important; }
+  #shop .dealer-buy { height: 46px !important; min-width: 0 !important; padding: 0 16px !important; font-size: 14px !important; border-radius: 11px !important; }
+
+  /* parts shop */
+  #shop .parts-shop { inset: calc(56px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)) !important; padding: 2px 0 14px !important; }
+  #shop .parts-head { flex-wrap: nowrap !important; align-items: center !important; gap: 8px !important; margin-bottom: 6px !important; }
+  #shop .parts-head .parts-have { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important; }
+  #shop .parts-have-row { padding: 4px 7px !important; font-size: 10px !important; }
+  #shop .parts-have-row b { font-size: 13px !important; }
+  #shop .parts-deals .ps-deal-row { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+  #shop .parts-grid-sec .parts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; }
+  #shop .parts-shop .pack-card { padding: 7px 8px !important; }
+  #shop .parts-shop .pack-card .pc-name { font-size: 10.5px !important; }
+  #shop .parts-shop .pack-card .pc-buy { min-height: 40px !important; padding: 0 10px !important; font-size: 11.5px !important; }
+  #shop .parts-shop .deal-card .dc-buy { min-height: 40px !important; padding: 0 12px !important; font-size: 12px !important; }
+
+  /* ---------------- SETTINGS (short landscape: scrollable sheet, 2-col FINISH BEAT) ---------------- */
+  #settings.overlay { padding: 8px; }
+  .settings-panel { width: min(600px, 100%) !important; max-height: calc(100dvh - 16px) !important; padding: 12px 14px 12px !important; border-radius: 14px !important; }
+  .settings-panel .panel-title { font-size: 26px; margin: 0 0 6px; }
+  .settings-panel .panel-kicker { font-size: 9px; }
+  .settings-panel .panel-btns { gap: 6px; }
+  .settings-panel .btn { min-height: 42px; padding: 8px 12px; font-size: 13px; }
+  .settings-panel .seg-btn { min-height: 42px !important; font-size: 12px !important; }
+  .settings-panel .panel-keys { display: none; }
+  .set-bgm label { font-size: 12px; }
+  #setBgmVol { height: 34px !important; }
+  .set-bgm-row { margin-top: 5px; }
+  .set-bgm-next { min-height: 40px; padding: 0 12px; font-size: 12px; border-radius: 9px; }
+  .set-beat-box { padding: 8px 8px 6px; }
+  .sbb-head { padding-bottom: 6px; }
+  .sbb-kicker { font-size: 9px; }
+  .sbb-title { font-size: 12px; }
+  .sbb-now { font-size: 9.5px; }
+  .sbb-list { display: grid !important; grid-template-columns: 1fr 1fr; gap: 4px !important; }
+  .sbb-item { min-height: 40px !important; gap: 3px; }
+  .sbb-row { min-height: 40px !important; height: 40px; padding: 2px 6px; gap: 6px; }
+  .sbb-idx { width: 30px; height: 24px; font-size: 11.5px; }
+  .sbb-auto .sbb-idx { width: 40px; font-size: 8px; }
+  .sbb-txt b { font-size: 11.5px; }
+  .sbb-txt small { font-size: 8.5px; }
+  .sbb-chk { width: 14px; font-size: 11px; }
+  .sbb-pv { width: 40px; min-height: 40px !important; height: 40px; }
+  .sbb-note { margin-top: 5px; font-size: 9px; }
+
+  /* ---------------- FINISH CINEMATIC ---------------- */
+  #results.res-v9 .cine-gear { top: calc(8px + env(safe-area-inset-top)) !important; right: calc(10px + env(safe-area-inset-right)) !important; min-height: 44px; padding: 0 12px; gap: 7px; }
+  #results.res-v9 .res-next { right: calc(12px + env(safe-area-inset-right)) !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; min-height: 46px; padding: 10px 18px !important; font-size: 15px !important; }
+  #results.res-v9 .res-hl { bottom: calc(62px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* ---- v26.2 landscape phone · IN-RACE HUD + TOUCH + ultra-short (844×280) refinements ---- */
+@media (orientation: landscape) and (max-height: 430px) and (max-width: 900px) {
+  #home .bgm-bar { height: 44px !important; }
+  #home .bgm-btn { width: 40px !important; height: 40px !important; border-radius: 10px !important; }
+
+  #hud .hud-tl { top: calc(6px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; gap: 3px !important; }
+  #hud .hud-pos b { font-size: 30px !important; }
+  #hud .hud-pos em { font-size: 17px !important; }
+  #hud .hud-modeline { font-size: 8.5px !important; letter-spacing: 0.12em !important; }
+  #hud .cw-ico { width: 26px !important; height: 20px !important; }
+  #hud .cw-chev { width: 24px !important; height: 15px !important; }
+  #hud .cw-txt b { font-size: 10px !important; }
+  #hud .cw-txt em { font-size: 9.5px !important; }
+
+  #hud .hud-tc { top: calc(4px + env(safe-area-inset-top)) !important; width: 216px !important; }
+  #hud .hs-num { font-size: 40px !important; }
+  #hud .hs-unit { font-size: 12px !important; }
+  #hud .nitro-bar .nb-track { height: 18px !important; }
+  #hud .progress { width: 100% !important; }
+
+  #hud .hud-tr { top: calc(6px + env(safe-area-inset-top)) !important; right: calc(10px + env(safe-area-inset-right)) !important; gap: 2px !important; }
+  #hud .hud-lapline b { font-size: 26px !important; }
+  #hud .hud-lapline em { font-size: 14px !important; }
+  #hud .hud-lapline .hud-timer { font-size: 15px !important; }
+  #hud .sub-times { font-size: 8px !important; gap: 8px !important; }
+  #hud .sub-times b { font-size: 10px !important; }
+  #hud .hud-btns { gap: 5px !important; margin-top: 5px !important; }
+  #hud .hbtn { min-width: 40px !important; height: 40px !important; padding: 0 8px !important; font-size: 11px !important; border-radius: 10px !important; }
+  #hud .hbtn.cam-btn { padding: 0 8px !important; }
+  #hud .cam-ic { width: 17px !important; height: 17px !important; }
+  #hud .hbtn .snd-lbl { font-size: 10.5px !important; }
+
+  #hud .hud-bl { top: calc(78px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)) !important; right: auto !important; bottom: auto !important; }
+  #hud #minimap { width: 84px !important; height: 84px !important; }
+  #hud .hud-br { left: 50% !important; right: auto !important; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important; transform: translateX(-50%) !important; flex-direction: row !important; align-items: center !important; gap: 10px !important; }
+  #hud .hud-gearbox b { font-size: 24px !important; }
+  #hud .hud-gearbox .rpm { width: 56px !important; }
+  #hud .db-top span { font-size: 10px !important; }
+  #hud .db-top b { font-size: 20px !important; }
+  #hud .db-score { font-size: 14px !important; }
+  #hud .hud-feed { right: calc(10px + env(safe-area-inset-right)) !important; top: 36% !important; max-width: 46vw !important; }
+  #hud .start-lights { top: calc(60px + env(safe-area-inset-top)) !important; }
+  #hud .toast { font-size: 26px !important; max-width: 70vw; white-space: normal; }
+
+  body.is-touch .t-left { left: calc(12px + env(safe-area-inset-left)) !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; gap: 10px !important; }
+  body.is-touch .t-steer { width: 74px !important; height: 74px !important; }
+  body.is-touch .t-right { right: calc(10px + env(safe-area-inset-right)) !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important; width: 196px !important; height: 164px !important; }
+  body.is-touch .t-brake { right: 0 !important; bottom: 0 !important; width: 84px !important; height: 84px !important; }
+  body.is-touch .t-drift { right: 88px !important; bottom: 2px !important; width: 96px !important; height: 48px !important; border-radius: 11px !important; }
+  body.is-touch .t-drift .drift-txt { font-size: 32px !important; }
+  body.is-touch .t-boost { right: 10px !important; bottom: 88px !important; width: 64px !important; height: 64px !important; }
+}
+@media (orientation: landscape) and (max-height: 340px) and (max-width: 900px) {
+  /* 844×280 — ultra-short browser viewport */
+  #title .mc-desc { display: none !important; }
+  #garageView .dl-bar, #garageView .dl-cap, #garageView .dl-tag { display: none !important; }
+  #shop #shopInfo .sh-tiles, #shop #shopInfo .sh-prbar { display: none !important; }
+  #shop .dealer-strip .dl-card .dlc-pr { display: none !important; }
+
+  #hud .hud-bl { top: calc(48px + env(safe-area-inset-top)) !important; }
+  #hud #minimap { width: 64px !important; height: 64px !important; }
+  #hud .sub-times { display: none !important; }
+  #hud .hud-tc { width: 196px !important; }
+  #hud .hs-num { font-size: 36px !important; }
+  #hud .nitro-bar .nb-track { height: 14px !important; }
+
+  body.is-touch .t-steer { width: 62px !important; height: 62px !important; }
+  body.is-touch .t-right { width: 166px !important; height: 140px !important; }
+  body.is-touch .t-brake { width: 72px !important; height: 72px !important; }
+  body.is-touch .t-drift { right: 76px !important; bottom: 2px !important; width: 86px !important; height: 42px !important; }
+  body.is-touch .t-drift .drift-txt { font-size: 28px !important; }
+  body.is-touch .t-boost { right: 8px !important; bottom: 76px !important; width: 56px !important; height: 56px !important; }
+  #hud .hud-br { bottom: calc(6px + env(safe-area-inset-bottom)) !important; gap: 7px !important; }
+  #hud .hud-gearbox b { font-size: 20px !important; }
+  #hud .hud-gearbox .rpm { width: 44px !important; }
+}
+
+/* ---- v26.2 landscape phone · refinement pass (shop name/badges width · 844×280 compaction) ---- */
+@media (orientation: landscape) and (max-height: 430px) and (max-width: 900px) {
+  #shop .dealer-left { width: 322px !important; }
+  #shop #shopInfo .sh-own { display: none !important; }
+  #shop #shopInfo .sh-name { font-size: 20px !important; }
+  #shop #shopInfo .sh-badges .cls-badge, #shop #shopInfo .sh-cat { font-size: 9.5px !important; padding: 1px 5px !important; }
+}
+@media (orientation: landscape) and (max-height: 340px) and (max-width: 900px) {
+  #title .mc-best { display: none !important; }
+  #title .title-modes { bottom: calc(46px + env(safe-area-inset-bottom)) !important; }
+  #title .title-screen .mode-card, #title .mode-card { padding: 6px 9px 6px 12px !important; }
+  #title .mc-title { font-size: 22px !important; }
+  #title .title-foot { bottom: calc(4px + env(safe-area-inset-bottom)); }
+
+  #shop .dealer-left { top: calc(96px + env(safe-area-inset-top)) !important; }
+  #shop #shopInfo .sh-head { margin-bottom: 0 !important; }
+  #shop #shopInfo .sh-brand svg { width: 20px !important; height: 20px !important; }
+  #shop #shopInfo .sh-name { font-size: 19px !important; margin: 1px 0 0 !important; }
+  #shop #shopInfo .sh-rankrow > b { font-size: 20px !important; }
+  #shop #shopInfo .sh-rankrow label { font-size: 9.5px !important; }
+  #shop #shopInfo .sh-stats { gap: 2px 8px !important; }
+  #shop #shopInfo .sh-stats li { min-height: 20px !important; }
+  #shop #shopInfo .sh-stats .st-lbl { font-size: 10px !important; }
+  #shop #shopInfo .st-pill { font-size: 10px !important; min-width: 30px !important; padding: 0 3px !important; }
+
+  #hud .hud-bl { top: calc(54px + env(safe-area-inset-top)) !important; }
+}
+
+/* ---- v26.2 · touch specificity bump (beat the v11 max-height:330 landscape rules) + small target fixes ---- */
+@media (orientation: landscape) and (max-height: 430px) and (max-width: 900px) {
+  #setBgmVol { height: 40px !important; }
+  #garageView .gtab { min-width: 52px !important; }
+  body.is-touch .touch .t-left { left: calc(12px + env(safe-area-inset-left)) !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; gap: 10px !important; }
+  body.is-touch .touch .t-left .t-steer { width: 74px !important; height: 74px !important; }
+  body.is-touch .touch .t-right { right: calc(10px + env(safe-area-inset-right)) !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important; width: 196px !important; height: 164px !important; }
+  body.is-touch .touch .t-right .t-brake { right: 0 !important; bottom: 0 !important; width: 84px !important; height: 84px !important; }
+  body.is-touch .touch .t-right .t-drift { right: 88px !important; bottom: 2px !important; width: 96px !important; height: 48px !important; border-radius: 11px !important; }
+  body.is-touch .touch .t-right .t-drift .drift-txt { font-size: 32px !important; }
+  body.is-touch .touch .t-right .t-boost { right: 10px !important; bottom: 88px !important; width: 64px !important; height: 64px !important; }
+}
+@media (orientation: landscape) and (max-height: 340px) and (max-width: 900px) {
+  body.is-touch .touch .t-left .t-steer { width: 62px !important; height: 62px !important; }
+  body.is-touch .touch .t-right { width: 166px !important; height: 140px !important; }
+  body.is-touch .touch .t-right .t-brake { width: 72px !important; height: 72px !important; }
+  body.is-touch .touch .t-right .t-drift { right: 76px !important; bottom: 2px !important; width: 86px !important; height: 42px !important; }
+  body.is-touch .touch .t-right .t-drift .drift-txt { font-size: 28px !important; }
+  body.is-touch .touch .t-right .t-boost { right: 8px !important; bottom: 76px !important; width: 56px !important; height: 56px !important; }
+}
+
+/* ---- v26.2 portrait · 360×780 fit tweaks (garage title 2-line · shop header/class rail · title compact) ---- */
+@media (orientation: portrait) and (max-width: 480px) {
+  #garageView .gr-title { flex-direction: column !important; align-items: flex-start !important; gap: 0 !important; justify-content: center; }
+  #garageView .gr-title .gr-kicker { font-size: 15px !important; line-height: 1.05; }
+  #garageView .gr-title b { font-size: 9.5px !important; line-height: 1.05; }
+  #shop .shop-owned { padding: 0 7px !important; font-size: 9px !important; gap: 2px !important; }
+  #shop .dealer-topr .dealer-chip { padding: 0 6px 0 4px !important; }
+  #shop .dealer-topr .dealer-chip b { font-size: 13px !important; }
+  #shop #shopInfo .sh-own { display: none !important; }
+  #shop .dealer-cls .clsf { min-width: 0 !important; }
+  #shop .dealer-cls .clsf span { display: none !important; }
+  #title .title-screen .mode-card, #title .mode-card { padding: 8px 10px 8px 14px !important; gap: 2px !important; }
+  #title .mc-title { font-size: 28px !important; }
+  #title .mc-desc { font-size: 10.5px !important; line-height: 1.35 !important; }
+  #title .mc-car { min-height: 40px; }
+  #title .mc-go { min-height: 42px !important; }
+}
+
+/* ---- v26.2 · WHAT'S NEW modal touch targets on phone layouts ---- */
+@media (orientation: portrait) and (max-width: 480px) {
+  .whats-new .wn-panel { padding: 14px 14px 12px; width: calc(100vw - 20px); max-height: calc(100dvh - 24px); }
+  .whats-new .wn-ok { min-height: 44px; padding: 0 24px; font-size: 14px; }
+  .whats-new .drawer-close { min-width: 44px; min-height: 44px; }
+  .whats-new .wn-list li { padding: 8px 9px; }
+}
+@media (orientation: landscape) and (max-height: 430px) and (max-width: 900px) {
+  .whats-new .wn-panel { max-height: calc(100dvh - 12px); padding: 10px 12px; }
+  .whats-new .wn-ok { min-height: 42px; padding: 0 20px; font-size: 13px; }
+  .whats-new .drawer-close { min-width: 40px; min-height: 40px; }
+  .whats-new .wn-list li { padding: 6px 9px; }
+  .whats-new .wn-head { margin-bottom: 5px; }
+}

@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=28';
-import { buildWorld } from './world.js?v=28';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=28';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=28';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=28';
-import { RaceAudio } from './audio.js?v=28';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=28';
-import * as garage from './garage.js?v=28';
-import { createShowroom } from './showroom.js?v=28';
-import { BgmPlayer } from './bgm.js?v=28';
-import * as cloud from './cloud.js?v=28';
-import * as mp from './multiplayer.js?v=28';
-import * as admin from './admin.js?v=28';
-import * as mail from './mail.js?v=28';
-import * as career from './career.js?v=28';
-import * as pad from './pad.js?v=28';
-import * as presence from './presence.js?v=28';
-import { buildProps } from './props.js?v=28';
-import { initIconSweep } from './icons.js?v=28';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=29';
+import { buildWorld } from './world.js?v=29';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=29';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=29';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=29';
+import { RaceAudio } from './audio.js?v=29';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=29';
+import * as garage from './garage.js?v=29';
+import { createShowroom } from './showroom.js?v=29';
+import { BgmPlayer } from './bgm.js?v=29';
+import * as cloud from './cloud.js?v=29';
+import * as mp from './multiplayer.js?v=29';
+import * as admin from './admin.js?v=29';
+import * as mail from './mail.js?v=29';
+import * as career from './career.js?v=29';
+import * as pad from './pad.js?v=29';
+import * as presence from './presence.js?v=29';
+import { buildProps } from './props.js?v=29';
+import { initIconSweep } from './icons.js?v=29';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 28; // v26.1 SPRINT — audio patch: seamless finish-cinematic beat loops (measured bar-aligned loop regions + runtime dual-source equal-power seam crossfade); no vehicle/map/DPR/AI changes
+const APP_VERSION = 29; // v26.2 SPRINT — smartphone UI (portrait + landscape phone layouts, 40px touch targets) + FINISH BEAT picker in settings with live crossfade switching during the finish cinematic; iPad/desktop layout unchanged
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -194,7 +194,8 @@ const tapPulse = { boost: false, drift: false };
 const driveLatch = { boost: false, drift: false, driftGrace: 0, prevBoost: false, prevDrift: false };
 let touchCapable = false, kbMode = false, touchUserToggle = null; // null = auto, false = forced off, true = forced on
 
-const isPhoneSized = () => window.innerWidth < 960 && window.innerHeight < 520;
+// v26.2: also treat portrait phones (≤480px wide, ≤960px tall) as phone-sized so the touch HUD shows there too
+const isPhoneSized = () => (window.innerWidth < 960 && window.innerHeight < 520) || (window.innerWidth <= 480 && window.innerHeight <= 960);
 
 function refreshTouchState() {
   for (const k of Object.keys(touchState)) touchState[k] = false;
@@ -690,10 +691,15 @@ function updateSettingsUI() {
 }
 function openSettings() {
   updateSettingsUI();
+  refreshBgmUI();
+  // v26.2: the settings sheet can be opened right from the finish cinematic (even though body.in-race hides it otherwise)
+  const inCine = document.body.classList.contains('in-race') && R && R.phase === 'finished';
+  document.body.classList.toggle('cine-settings-open', !!inCine);
   $('settings').classList.remove('hidden');
 }
 function closeSettings() {
   $('settings').classList.add('hidden');
+  document.body.classList.remove('cine-settings-open');
   if (bgm && bgm.stopPreview) bgm.stopPreview();
   applyTouchUI();
   refreshBgmUI();
@@ -870,17 +876,47 @@ function refreshBgmUI() {
   const nx = $('bgmNext'); if (nx) { nx.disabled = !!np.locked; nx.title = np.locked ? '비트 루프 재생 중 (다음 곡 잠김)' : '다음 곡'; nx.setAttribute('aria-label', nx.title); }
   const sn = $('setBgmNow'); if (sn) sn.textContent = `${np.tag || 'BGM'} · ${title}`;
   const snx = $('setBgmNext'); if (snx) { snx.disabled = !!np.locked; snx.textContent = np.locked ? '비트 루프 중' : '다음 곡 ⏭'; }
-  const pick = $('setBeatPick');
-  if (pick && !pick.dataset.filled && bgm && bgm.getBeatList) {
-    const list = bgm.getBeatList();
-    pick.innerHTML = list.map((b) => `<option value="${b.n}">${String(b.n).padStart(2, '0')} ${b.title}${b.pair ? ` · RACE ${String(b.pair).padStart(2, '0')}` : ''}</option>`).join('');
-    pick.dataset.filled = '1';
-  }
-  const pv = $('setBeatPreview');
-  if (pv) {
-    const on = !!(np && np.preview);
-    pv.textContent = on ? '■ 정지' : '미리듣기 ▶';
-    pv.classList.toggle('on', on);
+  // v26.2 — FINISH BEAT list: 자동 매칭 + beat_01~10 (selected row · per-beat audition toggle)
+  const listEl = $('setBeatList');
+  if (listEl && bgm && bgm.getBeatList) {
+    if (!listEl.dataset.filled) {
+      const list = bgm.getBeatList();
+      const auto = `<button class="sbb-item sbb-row sbb-auto" data-beat="0" type="button" role="radio" aria-checked="false">`
+        + `<span class="sbb-idx">AUTO</span>`
+        + `<span class="sbb-txt"><b>자동 매칭</b><small>보컬 짝꿍 곡 · 기본</small></span>`
+        + `<span class="sbb-chk" aria-hidden="true">✓</span></button>`;
+      listEl.innerHTML = auto + list.map((b) => `<div class="sbb-item" data-beat-row="${b.n}">`
+        + `<button class="sbb-row" data-beat="${b.n}" type="button" role="radio" aria-checked="false">`
+        + `<span class="sbb-idx">${String(b.n).padStart(2, '0')}</span>`
+        + `<span class="sbb-txt"><b>${b.title}</b><small>${b.pair ? `RACE ${String(b.pair).padStart(2, '0')} 짝꿍` : '전용 비트'}</small></span>`
+        + `<span class="sbb-chk" aria-hidden="true">✓</span></button>`
+        + `<button class="sbb-pv" data-beat-pv="${b.n}" type="button" aria-label="${b.title} 미리듣기" title="미리듣기"><span class="pv-ico">▶</span></button>`
+        + `</div>`).join('');
+      listEl.dataset.filled = '1';
+    }
+    const dbg = bgm.getDebug ? bgm.getDebug() : {};
+    const choice = bgm.getFinishBeatChoice ? bgm.getFinishBeatChoice() : 0;
+    const pvIdx = (np && np.preview) ? (dbg.beatPreviewIdx || 0) : 0;
+    listEl.querySelectorAll('[data-beat]').forEach((b) => {
+      const on = Number(b.dataset.beat) === choice;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    listEl.querySelectorAll('[data-beat-pv]').forEach((b) => {
+      const on = Number(b.dataset.beatPv) === pvIdx;
+      b.classList.toggle('on', on);
+      const ic = b.querySelector('.pv-ico'); if (ic) ic.textContent = on ? '■' : '▶';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.title = on ? '미리듣기 정지' : '미리듣기';
+      b.setAttribute('aria-label', on ? '미리듣기 정지' : '미리듣기');
+    });
+    const nowEl = $('setBeatNow');
+    if (nowEl) {
+      const meta = choice > 0 ? bgm.getBeatList().find((b) => b.n === choice) : null;
+      nowEl.textContent = meta ? `${String(choice).padStart(2, '0')} ${meta.title}` : '자동 매칭';
+    }
+    const box = $('setBeatBox');
+    if (box) box.classList.toggle('is-cine', !!(bgm.getDebug && bgm.getDebug().mode === 'finish'));
   }
 }
 const CAM_ORDER = ['bumper', 'hood', 'chase', 'far'];
@@ -5087,7 +5123,10 @@ function advanceResults() {
   const cur = Number(el.dataset.step) || 1;
   if (cur < 3) {
     // v26: tapping 계속하기 on the finish cinematic ends the paired beat loop and brings the racing playlist back
-    if (cur === 1 && bgm && bgm.endFinishCine) { try { bgm.endFinishCine(); } catch (e) {} }
+    if (cur === 1) {
+      if (bgm && bgm.endFinishCine) { try { bgm.endFinishCine(); } catch (e) {} }
+      closeSettings();
+    }
     setResultsStep(cur + 1);
     if (audio && audio.lapBeep) audio.lapBeep();
   }
@@ -7136,7 +7175,8 @@ function frame(now) {
 // ---------------------------------------------------------------------------
 // Portrait lock handling
 // ---------------------------------------------------------------------------
-const rotateMq = window.matchMedia('(orientation: portrait) and (max-width: 820px)');
+// v26.2: portrait phones (≤480px wide) use the dedicated smartphone layout (no rotate lock); portrait tablets keep the lock
+const rotateMq = window.matchMedia('(orientation: portrait) and (min-width: 481px) and (max-width: 820px)');
 function handleRotateLock() {
   const locked = rotateMq.matches;
   if (state.screen === 'race' && R && R.phase !== 'finished') {
@@ -8159,15 +8199,19 @@ function bindUI() {
   bindClick('bgmNext', () => { unlockAudio(); if (bgm) bgm.nextTrack(); if (audio && audio.ui) audio.ui('switch'); refreshBgmUI(); });
   bindClick('bgmMute', () => { unlockAudio(); toggleMute(); refreshBgmUI(); });
   bindClick('setBgmNext', () => { unlockAudio(); if (bgm) bgm.nextTrack(); if (audio && audio.ui) audio.ui('switch'); refreshBgmUI(); });
-  bindClick('setBeatPreview', () => {
-    if (!bgm || !bgm.previewBeat) return; unlockAudio();
-    const pick = $('setBeatPick'); const idx = pick ? Number(pick.value) : 1;
-    bgm.previewBeat(idx); refreshBgmUI();
-  });
-  const beatPickEl = $('setBeatPick');
-  if (beatPickEl) beatPickEl.addEventListener('change', () => {
-    if (!bgm) return;
-    if (bgm.getDebug().beatPreview) { bgm.previewBeat(Number(beatPickEl.value)); refreshBgmUI(); }
+  // v26.2 — FINISH BEAT list: tap a row to choose (persisted) · tap ▶ to audition (same seamless dual-source loop engine)
+  const beatListEl = $('setBeatList');
+  if (beatListEl) beatListEl.addEventListener('click', (e) => {
+    const pv = e.target.closest('[data-beat-pv]');
+    if (pv) {
+      unlockAudio(); if (bgm && bgm.previewBeat) bgm.previewBeat(Number(pv.dataset.beatPv));
+      if (audio && audio.ui) audio.ui('tap'); refreshBgmUI(); return;
+    }
+    const row = e.target.closest('[data-beat]');
+    if (row) {
+      unlockAudio(); if (bgm && bgm.setFinishBeatChoice) bgm.setFinishBeatChoice(Number(row.dataset.beat));
+      if (audio && audio.ui) audio.ui('confirm'); refreshBgmUI();
+    }
   });
   // v20 (#23265) — top-right green SHOP = parts & items shop; bottom-left CARS = the vehicle dealership
   bindClick('btnOpenShop', () => { unlockAudio(); openShop('parts'); });
@@ -8447,6 +8491,7 @@ function bindUI() {
   bindClick('setPad', () => { unlockAudio(); closeSettings(); pad.openHostModal(); });
   bindClick('btnPad', () => { unlockAudio(); pad.openHostModal(); });
   bindClick('resNext1', () => advanceResults());
+  bindClick('cineSettings', () => { unlockAudio(); openSettings(); });
   bindClick('resNext2', () => advanceResults());
   // v18 — highlight reel replay
   bindClick('resHighlight', () => { unlockAudio(); startHighlightReplay(); });
@@ -8907,6 +8952,7 @@ function boot() {
     multiRooms: () => mp.listRooms(),
     setBgmMode: (m) => { if (bgm) bgm.setMode(m); return bgm ? bgm.getDebug() : null; },
     setBgmVolume: (v) => { if (bgm) bgm.setUserVolume(v); return bgm ? bgm.getDebug() : null; },
+    openSettings, closeSettings,
     openAccountModal, openMultiModal, closeAccountModal, openRankingModal, closeRankingModal,
     rank: () => ({ mode: rankUI.mode, modal: rankUI.modal, count: (rankUI.list[rankUI.mode] || []).length, top: (rankUI.list[rankUI.mode] || []).slice(0, 5), at: rankUI.at[rankUI.mode] || 0 }),
     audio: () => (audio ? audio.getDebug() : null),
@@ -8970,6 +9016,8 @@ function boot() {
       bgmBeatStop() { if (bgm) bgm.stopPreview(); return bgm ? bgm.getDebug() : null; },
       bgmBeatTap(ms, stepMs) { return bgm && bgm.qaBeatTap ? bgm.qaBeatTap(Number(ms) || 4000, Number(stepMs) || 50) : Promise.resolve({ ok: false }); },
       bgmEndCine() { return bgm ? bgm.endFinishCine() : null; },
+      bgmFinishBeat(n) { return bgm ? bgm.setFinishBeatChoice(Number(n)) : null; },
+      bgmFinishChoice() { return bgm && bgm.getFinishBeatChoice ? bgm.getFinishBeatChoice() : null; },
       cloudPush() { return cloud.isLoggedIn() ? cloud.pushNow(true).then(() => cloud.getState()) : cloud.getState(); },
       finishNow(o) {
         if (!R || R.phase !== 'race') return false;

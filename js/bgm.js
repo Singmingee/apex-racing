@@ -41,8 +41,10 @@ const BEAT_OUT_FADE = 0.9;
 const BEAT_LOOKAHEAD = 1.2;           // v26.1: seconds of loop passes kept scheduled ahead
 const BEAT_CURVE_STEPS = 128;         // v26.1: equal-power gain curve resolution
 const BEAT_DIR = 'assets/audio/beats/';
-const BEAT_URL_V = '?v=28';
+const BEAT_URL_V = '?v=29';
 const VOL_KEY = 'apex.bgm.volume';
+const FINISH_BEAT_KEY = 'apex.finishBeat';   // v26.2: 0 = auto (paired vocal beat) · 1..10 = fixed finish beat
+const BEAT_XF_STEPS = 64;
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 const wallNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
 
@@ -90,6 +92,9 @@ function beatSeamCurves(corr) {
   }
   return { up, down };
 }
+// v26.2 — plain equal-power (sin/cos) curves for beat → beat crossfade (switching the finish beat live / audition switch)
+const BEAT_XF_UP = (() => { const a = new Float32Array(BEAT_XF_STEPS + 1); for (let i = 0; i <= BEAT_XF_STEPS; i++) a[i] = Math.sin((i / BEAT_XF_STEPS) * Math.PI / 2); return a; })();
+const BEAT_XF_DOWN = (() => { const a = new Float32Array(BEAT_XF_STEPS + 1); for (let i = 0; i <= BEAT_XF_STEPS; i++) a[i] = Math.cos((i / BEAT_XF_STEPS) * Math.PI / 2); return a; })();
 // 1:1 pairing — race track number → beat number (verified by chroma-fingerprint match of each beat against the 20 racing BGMs)
 export const RACE_BEAT_PAIR = { 4: 7, 7: 8, 8: 1, 10: 2, 11: 9, 18: 10 };
 export const BEAT_RACE_PAIR = Object.fromEntries(Object.entries(RACE_BEAT_PAIR).map(([r, b]) => [b, Number(r)]));
@@ -148,7 +153,14 @@ export class BgmPlayer {
       // v26.1 loop session: entry (decoded buffer + loop table), scheduled passes, seam bookkeeping
       entry: null, live: [], nextPassAt: 0, passCount: 0, gen: 0,
       loopStart: 0, loopEnd: 0, loopLen: 0, seamCount: 0,
+      // v26.2 beat → beat crossfade session bus + dying passes of the outgoing session
+      bus: null, dying: [], dyingBuses: [], dyingTimers: [], switchCount: 0,
     };
+    this.finishBeatChoice = 0;
+    try {
+      const fb = parseInt(localStorage.getItem(FINISH_BEAT_KEY), 10);
+      if (fb >= 0 && fb <= BEATS.length) this.finishBeatChoice = fb;
+    } catch (e) {}
     this._beatSrcCount = 0;
     this._vocalFade = null;       // equal-power vocal fade-out during racing → finish-beat crossfade
     this._finishPendingBeat = null;
@@ -369,12 +381,13 @@ export class BgmPlayer {
     this._swell = mode === 'finish' ? 0 : 1;   // v15 — finish-line BGM swells up smoothly over ~1.2s
     if (this._bgPaused) { this._emit(); return; }   // hidden in background: defer playback until backgroundResume()
     if (mode === 'off') { this._fadeOutActive(); this._emit(); return; }
-    // racing -> finish cinematic: crossfade into the exact paired beat loop (or keep the normal playlist when unpaired)
+    // racing -> finish cinematic: crossfade into the chosen finish beat, or (auto) the exact paired beat loop;
+    // auto + unpaired track keeps the normal playlist going
     if (mode === 'finish' && prev === 'race' && this.playKind === 'race') {
-      const paired = this._pairedBeatFor(this.track);
-      if (paired) {
+      const target = this._finishBeatTarget(this.track);
+      if (target) {
         this._ensureTimer();
-        this._startFinishBeat(paired);
+        this._startFinishBeat(target);
         this._emit();
         return;
       }
@@ -427,6 +440,97 @@ export class BgmPlayer {
   getBeatList() {
     return BEATS.map((b) => ({ n: b.n, title: b.title, pair: BEAT_RACE_PAIR[b.n] || null }));
   }
+  // ---- v26.2: finish-cinematic beat selection (0 = auto pair · 1..10 = fixed beat) ----
+  getFinishBeatChoice() { return this.finishBeatChoice; }
+  _finishBeatChoiceIdx() {
+    const n = Number(this.finishBeatChoice) || 0;
+    return (n >= 1 && n <= BEATS.length) ? n : 0;
+  }
+  _finishBeatTarget(track) {
+    const c = this._finishBeatChoiceIdx();
+    if (c) return c;
+    return this._pairedBeatFor(track || this.track);
+  }
+  setFinishBeatChoice(n) {
+    n = Math.round(Number(n) || 0);
+    if (n < 0 || n > BEATS.length) n = 0;
+    this.finishBeatChoice = n;
+    try { localStorage.setItem(FINISH_BEAT_KEY, String(n)); } catch (e) {}
+    const b = this.beat;
+    if (this.mode === 'finish' && this.playKind === 'race') {
+      // live switch during the finish cinematic: crossfade now, keep playing after settings closes
+      this._applyFinishBeatTarget();
+    } else if (b.preview) {
+      if (n > 0) { if (b.previewIdx !== n) this._beginPreview(n); }
+      else this._stopPreviewInternal();
+    }
+    this._emit();
+    return this.getDebug();
+  }
+  // Bring whatever is playing in line with the current finish-beat target (called on choice change / preview stop).
+  _applyFinishBeatTarget() {
+    const b = this.beat;
+    const target = this._finishBeatTarget(this.track);
+    if (target) {
+      if (b.active && b.idx === target) {
+        if (b.preview) { b.preview = false; b.previewIdx = null; this._emit(); }   // an audition of the chosen beat becomes the live cinematic beat
+        return true;
+      }
+      const entry = this._beatCacheGet(target);
+      if (entry) { this._finishPendingBeat = null; this._switchFinishBeat(target, entry); return true; }
+      this._finishPendingBeat = target;
+      this._prepareBeat(target).then((e) => {
+        if (this.mode !== 'finish' || this.playKind !== 'race' || this._bgPaused) return;
+        if (this._finishBeatTarget(this.track) !== target) return;
+        if (this.beat.active && this.beat.idx === target) { if (this.beat.preview) { this.beat.preview = false; this.beat.previewIdx = null; this._emit(); } return; }
+        this._finishPendingBeat = null;
+        this._switchFinishBeat(target, e);
+      }).catch(() => { if (this._finishPendingBeat === target) this._finishPendingBeat = null; });
+      this._ensureTimer();
+      if (!b.active && !this._vocalFade && this.active >= 0) this._kick(true);
+      return false;
+    }
+    // auto + unpaired track → no beat: let the racing playlist carry the cinematic (never force an unrelated beat)
+    this._finishPendingBeat = null;
+    if (b.active) this._returnToPlaylistFromBeat(0.9);
+    else if (this._vocalFade) this._cancelVocalFade();
+    return false;
+  }
+  _cancelVocalFade() {
+    if (!this._vocalFade) return;
+    this._vocalFade = null;
+    this.nextQueued = false;
+    const c = this.active >= 0 ? this.ch[this.active] : null;
+    if (c && c.audio && c.audio.paused) this._kick(true);
+  }
+  // Fade the beat out and make sure the normal racing playlist is playing (staying in finish mode).
+  _returnToPlaylistFromBeat(fade = 0.9) {
+    this._finishPendingBeat = null;
+    if (this._vocalFade) this._cancelVocalFade();
+    if (this.beat.active) this._stopBeat(fade);
+    this._swell = 1;
+    if (this.active < 0) {
+      this.playKind = 'race';
+      this.order = shuffledOrder(TRACK_COUNT.race);
+      const lastN = this.track && this.track.n;
+      if (this.order.length > 1 && this.order[0] === lastN) this.order.push(this.order.shift());
+      this.orderPos = 0;
+      this.nextQueued = false;
+      this._ensureTimer();
+      this._playNext('race', this.order[0], false);
+    }
+    this._emit();
+  }
+  // Switch the loop session to another beat (smooth equal-power crossfade when something is already playing).
+  _switchFinishBeat(idx, entry) {
+    const b = this.beat;
+    if (b.active && !b.preview && b.idx === idx) return true;
+    if (b.active && b.live && b.live.length) {
+      const xf = Math.max(0.8, Math.min(1.6, entry.xfadeDur || 1.2));
+      return this._startBeatSession(idx, entry, { preview: false, crossfade: xf });
+    }
+    return this._beginBeatCrossfade(idx, entry);
+  }
   nextTrack() {
     if (this.beat.active || this.beat.preview) return this.getDebug();   // locked while a beat loop plays (finish cinematic / preview)
     if (this.mode === 'off' || !this.playKind) { this.unlock(); return this.getDebug(); }
@@ -442,7 +546,7 @@ export class BgmPlayer {
     return RACE_BEAT_PAIR[track.n] || null;
   }
   _prewarmBeatForTrack(n) {
-    const bIdx = RACE_BEAT_PAIR[n];
+    const bIdx = this._finishBeatChoiceIdx() || RACE_BEAT_PAIR[n];
     if (!bIdx) return;
     if (!this._getCtx()) return;   // AudioContext not unlocked yet — will decode on demand at finish
     this._prepareBeat(bIdx).catch(() => {});
@@ -551,7 +655,7 @@ export class BgmPlayer {
     // 1) vocal racing BGM fades OUT with an equal-power (cos) curve (driven in _tick)
     const cur = this.active >= 0 ? this.ch[this.active] : null;
     if (cur) {
-      this._vocalFade = { t: 0, dur: xf, from: Math.max(cur.vol, 0.0001) };
+      if (!this._vocalFade) this._vocalFade = { t: 0, dur: xf, from: Math.max(cur.vol, 0.0001) };
       this.nextQueued = true;   // block any playlist auto-advance while the cinematic beat owns the music
     }
     // 2) paired beat loop fades IN over the same xf (master beat GainNode) and loops seamlessly from its verified loopStart
@@ -560,24 +664,67 @@ export class BgmPlayer {
   }
 
   // v26.1 — start (or restart) a seamless beat-loop session.
+  // v26.2 — opts.crossfade (seconds): when a session is already playing, fade the old session bus out (cos) while the new
+  //          session bus fades in (sin) — used for switching the finish beat live from settings and audition switches.
   _startBeatSession(idx, entry, opts = {}) {
     const ctx = this._ensureCtx();
     if (!ctx) return false;
     const g = this._ensureBeatGain(ctx);
     if (!g) return false;
     const b = this.beat;
-    if (b.active || (b.live && b.live.length)) this._stopBeatSource();   // single session guarantee
+    const now = ctx.currentTime;
+    const prevLive = (b.live || []).slice();
+    const prevBus = b.bus;
+    const canXfade = !!(opts.crossfade > 0 && b.active && prevLive.length && prevBus);
+    if (!canXfade && (b.active || prevLive.length)) this._stopBeatSource();   // single session guarantee
+    let bus = null;
+    try {
+      bus = ctx.createGain();
+      bus.gain.value = 1;
+      bus.connect(g);
+    } catch (e) { bus = null; }
+    if (canXfade) {
+      const xf = Math.max(0.25, Number(opts.crossfade) || 1.0);
+      // retire the outgoing session: its bus fades out (cos) and every pass is stopped when the fade ends.
+      // A pass that was only scheduled ahead (look-ahead) and has not started yet is cancelled right away so that
+      // during the switch at most 2 sources are ever alive (outgoing current pass + incoming first pass).
+      b.live = [];
+      for (const n of prevLive) {
+        if (n.when > now + 0.02) { try { n.src.stop(now); } catch (e) { try { n.src.stop(); } catch (e2) {} } }
+        else { try { n.src.stop(now + xf); } catch (e) { try { n.src.stop(); } catch (e2) {} } }
+      }
+      try {
+        const pg = prevBus.gain;
+        pg.cancelScheduledValues(now);
+        pg.setValueAtTime(pg.value, now);
+        pg.setValueCurveAtTime(BEAT_XF_DOWN, now, xf);
+      } catch (e) { try { prevBus.gain.value = 0; } catch (e2) {} }
+      b.dyingBuses.push(prevBus);
+      const tid = setTimeout(() => {
+        const i = b.dyingTimers.indexOf(tid); if (i >= 0) b.dyingTimers.splice(i, 1);
+        const j = b.dyingBuses.indexOf(prevBus); if (j >= 0) b.dyingBuses.splice(j, 1);
+        try { prevBus.disconnect(); } catch (e) {}
+      }, xf * 1000 + 250);
+      b.dyingTimers.push(tid);
+      if (bus) {
+        try { bus.gain.setValueAtTime(0, now); bus.gain.setValueCurveAtTime(BEAT_XF_UP, now, xf); } catch (e) { try { bus.gain.value = 1; } catch (e2) {} }
+      }
+      b.switchCount = (b.switchCount || 0) + 1;
+    }
+    b.bus = bus || null;
     b.entry = entry;
     b.active = true; b.idx = idx; b.title = entry.title; b.src = null;
     b.preview = !!opts.preview; b.previewIdx = opts.preview ? idx : null;
-    b.fadeDir = 1; b.fadeT = 0; b.fadeDur = Math.max(0.05, opts.fadeDur || 0.45); b.level = 0;
+    if (!canXfade) {
+      b.fadeDir = 1; b.fadeT = 0; b.fadeDur = Math.max(0.05, opts.fadeDur || 0.45); b.level = 0;
+    }   // crossfade: master gain stays at the current level (1), the session bus carries the fade
     b.loopStart = entry.loopStart; b.loopEnd = entry.loopEnd;
     b.loopLen = entry.loopLen; b.loopDur = entry.period; b.xfadeDur = entry.xfade; b.bpm = entry.bpm;
     b.startCount++;
     b.gen = (b.gen || 0) + 1;
     b.passCount = 0; b.seamCount = 0; b.live = [];
-    b.nextPassAt = ctx.currentTime + 0.03;
-    try { g.gain.cancelScheduledValues(b.nextPassAt); g.gain.setValueAtTime(0, b.nextPassAt); } catch (e) {}
+    b.nextPassAt = now + 0.03;
+    if (!canXfade) { try { g.gain.cancelScheduledValues(b.nextPassAt); g.gain.setValueAtTime(0, b.nextPassAt); } catch (e) {} }
     this._beatSchedule();
     this._ensureTimer();
     this._emit();
@@ -620,7 +767,7 @@ export class BgmPlayer {
       src = ctx.createBufferSource();
       src.buffer = entry.buf;
       nodeGain = ctx.createGain();
-      src.connect(nodeGain); nodeGain.connect(b.gain);
+      src.connect(nodeGain); nodeGain.connect(b.bus || b.gain);
     } catch (e) {
       try { if (src) src.disconnect(); if (nodeGain) nodeGain.disconnect(); } catch (e2) {}
       return false;
@@ -675,6 +822,12 @@ export class BgmPlayer {
       try { node.g.disconnect(); } catch (e) {}
     }
     if (live.length) b.stopCount++;
+    // v26.2: tear down a crossfading-out session and its bus/timers too (never leave a stray source)
+    for (const t of (b.dyingTimers || [])) { try { clearTimeout(t); } catch (e) {} }
+    b.dyingTimers = [];
+    for (const bus of (b.dyingBuses || [])) { try { bus.disconnect(); } catch (e) {} }
+    b.dyingBuses = [];
+    if (b.bus) { try { b.bus.disconnect(); } catch (e) {} b.bus = null; }
     b.src = null;
     b.entry = null; b.nextPassAt = 0; b.passCount = 0;
     try {
@@ -731,14 +884,20 @@ export class BgmPlayer {
     if (!idx || idx < 1 || idx > BEATS.length) return this.getDebug();
     const b = this.beat;
     if (b.preview && b.previewIdx === idx) { this._stopPreviewInternal(); this._emit(); return this.getDebug(); }
+    this._beginPreview(idx);
+    return this.getDebug();
+  }
+  _beginPreview(idx) {
+    const b = this.beat;
     const ctx = this._ensureCtx();
-    if (!ctx) return this.getDebug();
+    if (!ctx) return;
     this._finishPendingBeat = null;
     this._ensureTimer();
     b.preview = true; b.previewIdx = idx;
     const startPreview = (entry) => {
       if (!b.preview || b.previewIdx !== idx) return;
-      this._startBeatSession(idx, entry, { preview: true, fadeDur: 0.45 });
+      if (b.active && b.live && b.live.length) this._startBeatSession(idx, entry, { preview: true, crossfade: 1.0 });   // smooth beat → beat audition switch
+      else this._startBeatSession(idx, entry, { preview: true, fadeDur: 0.45 });
     };
     const hit = this._beatCacheGet(idx);
     if (hit) startPreview(hit);
@@ -746,7 +905,6 @@ export class BgmPlayer {
       if (b.previewIdx === idx) { b.preview = false; b.previewIdx = null; this._emit(); }
     });
     this._emit();
-    return this.getDebug();
   }
   stopPreview() {
     if (!this.beat.preview) return;
@@ -757,6 +915,12 @@ export class BgmPlayer {
     const b = this.beat;
     if (!b.preview) return;
     b.preview = false; b.previewIdx = null;
+    // v26.2: closing settings during the finish cinematic → the audition hands over to the chosen (or paired) finish beat,
+    // seamlessly continuing when it is the same beat; otherwise a crossfade back to the target beat
+    if (this.mode === 'finish' && this.playKind === 'race') {
+      if (!this._applyFinishBeatTarget() && b.active) this._stopBeat(0.35);
+      return;
+    }
     if (b.active) this._stopBeat(0.35);
   }
 
@@ -1145,6 +1309,10 @@ export class BgmPlayer {
       beatPending: this._finishPendingBeat,
       beatCache: Array.from(b.cache.keys()),
       beatCacheSize: b.cache.size,
+      finishBeatChoice: this.finishBeatChoice,
+      finishBeatTarget: this._finishBeatTarget(this.track),
+      beatSwitchCount: b.switchCount || 0,
+      beatSessionBus: !!b.bus,
       beatCtxState: ctx ? ctx.state : 'none',
       beatDesired: Math.round(this._beatDesired() * 1000) / 1000,
       vocalFade: this._vocalFade ? { t: Math.round(this._vocalFade.t * 100) / 100, dur: this._vocalFade.dur } : null,
