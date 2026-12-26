@@ -86,6 +86,7 @@ wheel rigging) and — where noted — trimmed of non-essential clutter before s
 | `assets/audio/sfx/sfx_*.ogg` — 16 CC0 racing SFX (beep, go, boost, bump_0/1/2, hit, pickup, finish, lap, finallap, select, cancel, tick, pop, gotitem) | `koshikai/TurboCircuit` | CC0 1.0 |
 | `assets/audio/sfx/sfx_skid.ogg`, `sfx_nitro.ogg`, `sfx_crash.ogg`, `sfx_crash2.ogg`, `sfx_crash3.ogg` — recorded tire squeal loop, nitro burst, crash impacts (lazy-loaded at race start) | `skid.ogg` © 2009 Tom "audible-edge" Haigh / 2012 Iwan "qubodup" Gabovitch (opengameart.org/content/car-tire-squeal-skid-loop) · `nitro.ogg` © 2012 Nic3_one / 2015 Marianne "Auria" Gagnon · `crash*.ogg` © 2017 The Audio Monkey — via `Pttn/stk-assets` (`Fouks0/stk-assets`, sfx/) | CC BY 3.0 (skid) · CC0 1.0 (nitro) · CC BY-SA 4.0 (crash\*) |
 | BGM playlists (`assets/audio/home_*.mp3`, `assets/audio/race_*.mp3`, 27 tracks) | original / licensed for APEX RACING | © APEX RACING |
+| v26 finish-cinematic beat loops (`assets/audio/beats/beat_01_windwaker.mp3` … `beat_10_play_for_real.mp3`, 10 tracks, 7.1 MB) — paired 1:1 with racing BGMs RACE 04/07/08/10/11/18 (STAMINA · ROCKSTEADY · WINDWAKER · ETUDE · SILVER SURFER · PLAY FOR REAL), trimmed & loudness-normalised (−15 LUFS, true peak ≤ −5.2 dBFS, metadata stripped, neutral filenames) | original / licensed for SPRINT (user-provided instrumental loops) | © SPRINT |
 
 ## Runtime Libraries
 

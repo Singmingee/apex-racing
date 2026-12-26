@@ -1,24 +1,24 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=26';
-import { buildWorld } from './world.js?v=26';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=26';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=26';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=26';
-import { RaceAudio } from './audio.js?v=26';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=26';
-import * as garage from './garage.js?v=26';
-import { createShowroom } from './showroom.js?v=26';
-import { BgmPlayer } from './bgm.js?v=26';
-import * as cloud from './cloud.js?v=26';
-import * as mp from './multiplayer.js?v=26';
-import * as admin from './admin.js?v=26';
-import * as mail from './mail.js?v=26';
-import * as career from './career.js?v=26';
-import * as pad from './pad.js?v=26';
-import * as presence from './presence.js?v=26';
-import { buildProps } from './props.js?v=26';
-import { initIconSweep } from './icons.js?v=26';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=27';
+import { buildWorld } from './world.js?v=27';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=27';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=27';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=27';
+import { RaceAudio } from './audio.js?v=27';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=27';
+import * as garage from './garage.js?v=27';
+import { createShowroom } from './showroom.js?v=27';
+import { BgmPlayer } from './bgm.js?v=27';
+import * as cloud from './cloud.js?v=27';
+import * as mp from './multiplayer.js?v=27';
+import * as admin from './admin.js?v=27';
+import * as mail from './mail.js?v=27';
+import * as career from './career.js?v=27';
+import * as pad from './pad.js?v=27';
+import * as presence from './presence.js?v=27';
+import { buildProps } from './props.js?v=27';
+import { initIconSweep } from './icons.js?v=27';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -104,7 +104,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 26; // v24 SPRINT — 4 downloaded game-track GLBs (desert/racetrack/city/cherry), procedural map PBR overhaul, iPad glow speckle fix
+const APP_VERSION = 27; // v26 SPRINT — audio patch: 10 seamless beat loops + racing ⇄ finish cinematic crossfade + BGM now-playing bar (no vehicle/map/DPR/AI changes)
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -694,7 +694,9 @@ function openSettings() {
 }
 function closeSettings() {
   $('settings').classList.add('hidden');
+  if (bgm && bgm.stopPreview) bgm.stopPreview();
   applyTouchUI();
+  refreshBgmUI();
 }
 function cycleTouchSetting() {
   touchUserToggle = touchUserToggle === null ? true : touchUserToggle === true ? false : null;
@@ -841,6 +843,45 @@ function updateMuteButtons() {
   const tm = $('titleMute'); if (tm) { tm.textContent = muted ? '소리 OFF' : '소리 ON'; tm.classList.toggle('off', muted); }
   const pm = $('pauseMute'); if (pm) { pm.textContent = muted ? '소리 OFF' : '소리 ON'; pm.classList.toggle('off', muted); }
   updateSettingsUI();
+  refreshBgmUI();
+}
+// v26 — BGM now-playing bar (home) + settings BGM row / beat audition
+function paintBgmMute(muted) {
+  const el = $('bgmMute'); if (!el) return;
+  el.classList.toggle('snd-on', !muted);
+  el.classList.toggle('snd-off', muted);
+  el.innerHTML = sndIconSVG(muted, 14);
+  el.setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기');
+  el.title = muted ? '소리 켜기 (M)' : '소리 끄기 (M)';
+}
+function refreshBgmUI() {
+  paintBgmMute(audio ? audio.muted : false);
+  const np = (bgm && bgm.nowPlaying) ? bgm.nowPlaying() : { tag: 'BGM', title: '—', n: 0, total: 0, beat: false, locked: false, preview: false };
+  const title = (np && np.title) || '—';
+  const bar = $('bgmBar');
+  if (bar) {
+    bar.classList.toggle('is-beat', !!np.beat);
+    bar.classList.toggle('is-preview', !!np.preview);
+    bar.classList.toggle('is-locked', !!np.locked);
+  }
+  const tg = $('bgmNowTag'); if (tg) tg.textContent = np.tag || 'BGM';
+  const t = $('bgmNowTitle'); if (t) { t.textContent = title; t.title = title; }
+  const cnt = $('bgmNowCount'); if (cnt) cnt.textContent = np.total ? `${String(np.n).padStart(2, '0')}/${String(np.total).padStart(2, '0')}` : '';
+  const nx = $('bgmNext'); if (nx) { nx.disabled = !!np.locked; nx.title = np.locked ? '비트 루프 재생 중 (다음 곡 잠김)' : '다음 곡'; nx.setAttribute('aria-label', nx.title); }
+  const sn = $('setBgmNow'); if (sn) sn.textContent = `${np.tag || 'BGM'} · ${title}`;
+  const snx = $('setBgmNext'); if (snx) { snx.disabled = !!np.locked; snx.textContent = np.locked ? '비트 루프 중' : '다음 곡 ⏭'; }
+  const pick = $('setBeatPick');
+  if (pick && !pick.dataset.filled && bgm && bgm.getBeatList) {
+    const list = bgm.getBeatList();
+    pick.innerHTML = list.map((b) => `<option value="${b.n}">${String(b.n).padStart(2, '0')} ${b.title}${b.pair ? ` · RACE ${String(b.pair).padStart(2, '0')}` : ''}</option>`).join('');
+    pick.dataset.filled = '1';
+  }
+  const pv = $('setBeatPreview');
+  if (pv) {
+    const on = !!(np && np.preview);
+    pv.textContent = on ? '■ 정지' : '미리듣기 ▶';
+    pv.classList.toggle('on', on);
+  }
 }
 const CAM_ORDER = ['bumper', 'hood', 'chase', 'far'];
 const CAM_INFO = {
@@ -942,7 +983,9 @@ function initGL() {
   scene.add(bumperPool);
   audio = new RaceAudio();
   bgm = new BgmPlayer();
+  bgm.attachRaceAudio(audio);
   bgm.setMuted(audio.muted);
+  bgm.onChange = () => { try { refreshBgmUI(); } catch (e) {} };
   records.load();
   updateMuteButtons();
   // 3D showroom shares this single WebGLRenderer / canvas (one WebGL context for iOS Safari)
@@ -5042,7 +5085,12 @@ function advanceResults() {
   const el = $('results');
   if (!el || el.classList.contains('hidden') || !R || !R.result) return;
   const cur = Number(el.dataset.step) || 1;
-  if (cur < 3) { setResultsStep(cur + 1); if (audio && audio.lapBeep) audio.lapBeep(); }
+  if (cur < 3) {
+    // v26: tapping 계속하기 on the finish cinematic ends the paired beat loop and brings the racing playlist back
+    if (cur === 1 && bgm && bgm.endFinishCine) { try { bgm.endFinishCine(); } catch (e) {} }
+    setResultsStep(cur + 1);
+    if (audio && audio.lapBeep) audio.lapBeep();
+  }
 }
 let rewardCountRaf = 0;
 function startRewardCountUp(res) {
@@ -8107,6 +8155,20 @@ function bindUI() {
       const v = $('setBgmVal'); if (v) v.textContent = bgmVolEl.value + '%';
     });
   }
+  // v26 — BGM now-playing bar (next · mute) + settings BGM row / beat audition
+  bindClick('bgmNext', () => { unlockAudio(); if (bgm) bgm.nextTrack(); if (audio && audio.ui) audio.ui('switch'); refreshBgmUI(); });
+  bindClick('bgmMute', () => { unlockAudio(); toggleMute(); refreshBgmUI(); });
+  bindClick('setBgmNext', () => { unlockAudio(); if (bgm) bgm.nextTrack(); if (audio && audio.ui) audio.ui('switch'); refreshBgmUI(); });
+  bindClick('setBeatPreview', () => {
+    if (!bgm || !bgm.previewBeat) return; unlockAudio();
+    const pick = $('setBeatPick'); const idx = pick ? Number(pick.value) : 1;
+    bgm.previewBeat(idx); refreshBgmUI();
+  });
+  const beatPickEl = $('setBeatPick');
+  if (beatPickEl) beatPickEl.addEventListener('change', () => {
+    if (!bgm) return;
+    if (bgm.getDebug().beatPreview) { bgm.previewBeat(Number(beatPickEl.value)); refreshBgmUI(); }
+  });
   // v20 (#23265) — top-right green SHOP = parts & items shop; bottom-left CARS = the vehicle dealership
   bindClick('btnOpenShop', () => { unlockAudio(); openShop('parts'); });
   // v21 DEALS · WHAT'S NEW bindings
@@ -8902,6 +8964,11 @@ function boot() {
       bgmEnded() { return bgm ? bgm.qaEnded() : null; },
       bgmSeekEnd(s) { return bgm ? bgm.qaSeekEnd(s === undefined ? 1.0 : Number(s)) : null; },
       bgmUnlock() { if (bgm) bgm.unlock(); return bgm ? bgm.getDebug() : null; },
+      bgmForceTrack(n, kind) { return bgm ? bgm.qaForceTrack(kind || 'race', Number(n)) : null; },
+      bgmBeatLoad(idx) { return bgm ? bgm.qaBeatLoad(Number(idx)) : Promise.resolve({ ok: false, error: 'no bgm' }); },
+      bgmBeatPreview(idx) { return bgm ? bgm.previewBeat(Number(idx)) : null; },
+      bgmBeatStop() { if (bgm) bgm.stopPreview(); return bgm ? bgm.getDebug() : null; },
+      bgmEndCine() { return bgm ? bgm.endFinishCine() : null; },
       cloudPush() { return cloud.isLoggedIn() ? cloud.pushNow(true).then(() => cloud.getState()) : cloud.getState(); },
       finishNow(o) {
         if (!R || R.phase !== 'race') return false;

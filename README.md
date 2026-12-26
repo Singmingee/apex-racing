@@ -5,6 +5,26 @@ Three.js WebGL 기반의 3모드 3D 아케이드 레이싱 **SPRINT**입니다. 
 - **라이브**: https://singmingee.github.io/apex-racing/
 - **저장소**: https://github.com/Singmingee/apex-racing
 
+## v26 — 음원 전용 패치 · 결승 시네마틱 비트 10곡 무한 루프 · 레이싱↔시네마틱 크로스페이드 · BGM 바
+
+### 결승 시네마틱 짝꿍 비트 루프 (`js/bgm.js`)
+- **비트 10곡** (`assets/audio/beats/beat_01_windwaker.mp3` … `beat_10_play_for_real.mp3`, 7.2 MB): 통합 라우드니스 **−15 LUFS** 기준으로 정규화(−10.8~−16.5 → −15.2±0.1 LUFS, 진폭 편차 5.4 dB → 1.7 dB, true peak −5.2 dBFS 이하, 클리핑 0, 태그/메타데이터 제거).
+- **1:1 매칭**(크로마 지문 매칭으로 곡별 확인): `RACE 04 STAMINA ↔ beat_07`, `RACE 07 ROCKSTEADY ↔ beat_08`, `RACE 08 WINDWAKER ↔ beat_01`, `RACE 10 ETUDE ↔ beat_02`, `RACE 11 SILVER SURFER ↔ beat_09`, `RACE 18 PLAY FOR REAL ↔ beat_10`. (`RACE_BEAT_PAIR`)
+- **레이싱 → 결승 시네마틱**: 보컬 BGM이 이퀄파워(cos)로 페이드아웃하면서 짝꿍 비트가 이퀄파워(sin)로 페이드인 → `AudioBufferSourceNode(loop=true)` + **앞뒤 무음 트림** + **비트 길이 정렬**(BPM 기준 정수 박자) + **4박자 꼬리→머리 이퀄파워 크로스페이드**가 베이크된 루프 버퍼로 **계속하기를 누를 때까지 한 곡만 무한 루프**.
+- **짝꿍 비트가 없는 곡**: 억지로 다른 비트를 틀지 않고 평소처럼 레이싱 플레이리스트가 이어서 다음 곡으로 자연 전환.
+- **계속하기 → 결과**: 비트가 0.8 s 페이드아웃하고 레이싱 플레이리스트가 다시 페이드인.
+- **볼륨/음소거**: 공유 `AudioContext`(RaceAudio)의 `GainNode`로 비트 볼륨 제어 — BGM 볼륨 슬라이더 · 음소거 토글(SND/M) · duck과 연동. 단일 활성 소스만 추적(`_beatSrcCount`)해 중복 재생 0, `visibilitychange`/`pagehide`에서 컨텍스트 suspend·복귀 시 resume.
+- **홈 ⇄ 레이싱 전환**: 플레이리스트 종류가 바뀔 때도 2채널 이퀄파워 크로스페이드(프리밍된 채널, iOS Safari 안전).
+
+### BGM UI
+- **홈 BGM 바**: 지금 재생 중인 곡 태그/제목/번호(`01/07`) · **다음 곡 ⏭** · **음소거**. 비트 루프 중에는 다음 곡 잠김(`BEAT LOOP`, 버튼 비활성).
+- **설정**: `재생 중 · …` + 다음 곡, `시네마틱 비트` 선택(10곡, 매칭 RACE 번호 표시) + 미리듣기(무한 루프, 설정을 닫으면 정지).
+- 레이아웃: `1024×768`·`844×390`·`844×280` 겹침 0 px(844×280은 하단 도크 위로 자동 배치).
+
+### 검증 · 캐시/버전
+- 헤드리스 Chromium QA: 10곡 디코드/루프 베이크·HTTP 200(10/10), 크로스페이드 수치 추적, 무한 루프(1루프 초과 후 동일 소스 유지), 중복 소스 0, 뮤트/볼륨 GainNode, pagehide/ pageshow, 미매칭 곡·미리듣기·계속하기, UI 겹침 0(3 뷰포트), 콘솔 에러 0.
+- **캐시/버전**: `?v=27`, `APP_VERSION 27`, `version.json {"v":27,"label":"v26"}`, `sw.js` 캐시 `sprint-v27`.
+
 ## v25 — A→B 피니시 스테이지 개편 · 차량 충돌 히트박스 · 터널/하늘 정리 · 엔진 프로파일 · 그리드/차선/차고 정비
 
 ### A→B 완주 연출 (연속 전환)
