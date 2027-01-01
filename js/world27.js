@@ -10,7 +10,7 @@
 // All heavy effects are gated by the real graphics tier (high / mid / low = 절전): low turns planar reflection, volumetric
 // shafts, god rays and extra dressing OFF. Everything is instanced / pooled; dispose() releases render targets & textures.
 import * as THREE from '../vendor/three.module.min.js';
-import { makeCanvas, makeGlowCanvas, mulberry32, clamp, lerp, mod } from './util.js?v=30';
+import { makeCanvas, makeGlowCanvas, mulberry32, clamp, lerp, mod } from './util.js?v=31';
 
 const DS = 2.0;
 

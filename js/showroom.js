@@ -10,10 +10,10 @@
 // * v11 loading fix kept: the previous car stays visible while the next .glb streams in (ring + % overlay),
 //   then the new car slides in gently; stale loads are cancelled by token.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=30';
-import { getLoadProgress, preloadModel } from './models.js?v=30';
-import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=30';
-import { clamp, IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=30';
+import { buildAnyCar, disposeCarModel, getCarEnvMap } from './car.js?v=31';
+import { getLoadProgress, preloadModel } from './models.js?v=31';
+import { MODEL_DB as MODEL_TRIS } from './modeldb.js?v=31';
+import { clamp, IS_IOS, makeGlowCanvas, paintRadialGlow } from './util.js?v=31';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 
@@ -547,7 +547,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_neon_gallery'; G.visible = false; scene.add(G);
     themeGroups.neon_gallery = G;
     const ngLoader = new GLTFLoader();
-    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=30', (gltf) => {
+    ngLoader.load('assets/models/showroom_neon_gallery.glb?v=31', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -609,7 +609,7 @@ export function createShowroom(renderer) {
     themeGroups.cinematic_garage = G;
     const cgLoader = new GLTFLoader();
     const cgDraco = new DRACOLoader(); cgDraco.setDecoderPath('vendor/libs/draco/gltf/'); cgLoader.setDRACOLoader(cgDraco);
-    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=30', (gltf) => {
+    cgLoader.load('assets/models/showroom_cinematic_garage.glb?v=31', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -644,7 +644,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_vr_showroom'; G.visible = false; scene.add(G);
     themeGroups.vr_showroom = G;
     const vrLoader = new GLTFLoader();
-    vrLoader.load('assets/models/showroom_vr.glb?v=30', (gltf) => {
+    vrLoader.load('assets/models/showroom_vr.glb?v=31', (gltf) => {
       const root = gltf.scene;
       root.position.set(0, 0, VR_Z_SHIFT);
       root.traverse((o) => {
@@ -722,7 +722,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_studio_v1'; G.visible = false; scene.add(G);
     themeGroups.studio_v1 = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_studio_v1.glb?v=30', (gltf) => {
+    ld.load('assets/models/showroom_studio_v1.glb?v=31', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -760,7 +760,7 @@ export function createShowroom(renderer) {
     const G = new THREE.Group(); G.name = 'theme_blue_turntable'; G.visible = false; scene.add(G);
     themeGroups.blue_turntable = G;
     const ld = new GLTFLoader(); const dl = new DRACOLoader(); dl.setDecoderPath('vendor/libs/draco/gltf/'); ld.setDRACOLoader(dl);
-    ld.load('assets/models/showroom_blue_turntable_v2.glb?v=30', (gltf) => {
+    ld.load('assets/models/showroom_blue_turntable_v2.glb?v=31', (gltf) => {
       const root = gltf.scene;
       root.traverse((o) => {
         if (!o.isMesh) return;
