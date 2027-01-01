@@ -1,24 +1,26 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=29';
-import { buildWorld } from './world.js?v=29';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=29';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=29';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=29';
-import { RaceAudio } from './audio.js?v=29';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=29';
-import * as garage from './garage.js?v=29';
-import { createShowroom } from './showroom.js?v=29';
-import { BgmPlayer } from './bgm.js?v=29';
-import * as cloud from './cloud.js?v=29';
-import * as mp from './multiplayer.js?v=29';
-import * as admin from './admin.js?v=29';
-import * as mail from './mail.js?v=29';
-import * as career from './career.js?v=29';
-import * as pad from './pad.js?v=29';
-import * as presence from './presence.js?v=29';
-import { buildProps } from './props.js?v=29';
-import { initIconSweep } from './icons.js?v=29';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=30';
+import { buildWorld } from './world.js?v=30';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=30';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=30';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=30';
+import { RaceAudio } from './audio.js?v=30';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=30';
+import * as garage from './garage.js?v=30';
+import { createShowroom } from './showroom.js?v=30';
+import { BgmPlayer } from './bgm.js?v=30';
+import * as cloud from './cloud.js?v=30';
+import * as mp from './multiplayer.js?v=30';
+import * as admin from './admin.js?v=30';
+import * as mail from './mail.js?v=30';
+import * as career from './career.js?v=30';
+import * as pad from './pad.js?v=30';
+import * as presence from './presence.js?v=30';
+import { buildProps } from './props.js?v=30';
+import { initIconSweep } from './icons.js?v=30';
+import { createPost27 } from './post27.js?v=30';
+import { createVfx27 } from './vfx27.js?v=30';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -97,6 +99,10 @@ const DEFAULT_CAR_STATS = { topSpeed: 1, accel: 1, grip: 1, boostPower: 1, brake
 // ---------------------------------------------------------------------------
 let renderer, scene, camera, clockLast = 0;
 let world = null, track = null, curMode = null;
+let post27 = null;          // v27 — HDR post pipeline (bloom / ACES / radial blur / CA / speed lines) — off on 절전 tier
+let vfx27 = null;           // v27 — pooled VFX (tyre smoke, F1 sparks, brake glow, backfire, headlight cones, flare)
+let frameN27 = 0;           // v27 — rendered frame counter (QA freshness checks)
+const TUNNEL27 = { rain: [[0.66, 96]], touge: [[0.58, 72]] };   // same ranges as the v14 world tunnels (eye adaptation)
 let playerCar = null, aiCars = [];
 let aiLodPack = null;   // v14 — 7-rival instanced low-poly LOD pack (8 draw calls total)
 let showroom = null; // 3D showroom (home / garage / tuning backdrop)
@@ -104,7 +110,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 29; // v26.2 SPRINT — smartphone UI (portrait + landscape phone layouts, 40px touch targets) + FINISH BEAT picker in settings with live crossfade switching during the finish cinematic; iPad/desktop layout unchanged
+const APP_VERSION = 30; // v27 SPRINT — AAA visuals: HDR post (bloom·ACES·radial blur·CA), wet-asphalt planar reflection + puddles + rain ripples, interior-mapped glass towers, golden-hour SPRINT GRAND PRIX, touge cliffs, pooled VFX (smoke·sparks·brake glow·backfire·headlight cones·anamorphic flare), dynamic FOV 60→~95°, tunnel eye adaptation. 물리·조작·UI·사운드 100% 그대로.
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -124,6 +130,7 @@ let propSys = null;            // v11 CC0 breakable roadside props
 let onlineCount = 0;
 let skidSys = null;            // persistent fading rubber skid marks
 let qaCaptureResolve = null;   // QA: resolves with a JPEG data URL on the next rendered frame
+let qaCanvasResolve = null;    // v27 QA: resolves with a PNG data URL of the raw WebGL canvas right after the next rendered frame
 let cineLights = null;         // finish-cinematic hero key/rim lights
 let infectionGateGroup = null; // v14 ☣ infection gates
 let infectionAuraTex = null, playerInfectionAura = null;
@@ -1006,6 +1013,9 @@ function initGL() {
   camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1500);
   camera.position.set(0, 3, -10);
   camLookCur.set(0, 1, 0);
+  // v27 — AAA post-processing (HDR bloom / ACES / radial blur / CA) + pooled race VFX (safe no-op fallback if unsupported)
+  try { post27 = createPost27(renderer, { mobile: IS_IOS || IS_LOW_MEM || isPhoneSized() || !!window.__softGL }); post27.setQuality(gfxTier); } catch (e) { post27 = null; }
+  try { vfx27 = createVfx27(scene, camera, renderer, { mobile: IS_IOS || IS_LOW_MEM || isPhoneSized() }); vfx27.setQuality(gfxTier); } catch (e) { vfx27 = null; }
   fxCanvas = $('fx');
   fxCtx = fxCanvas.getContext('2d');
   // headlight pool shown in bumper view (the car mesh itself is hidden there)
@@ -1120,6 +1130,8 @@ function applyGfxTier() {
   document.body.classList.toggle('gfx-mid', tier === 'mid');
   document.body.classList.toggle('low-power', tier === 'low');
   try { if (world && world.setQuality) world.setQuality(tier); } catch (e) {}
+  try { if (post27) post27.setQuality(tier); } catch (e) {}
+  try { if (vfx27) vfx27.setQuality(tier); } catch (e) {}   // v27 — 절전(low) → post/refl/volumetric OFF
   try { if (showroom && showroom.setQuality) showroom.setQuality(tier); } catch (e) {}
   fxDpr = Math.min(window.devicePixelRatio || 1, 1.0);
   if (fxCanvas) { fxCanvas.width = Math.round(window.innerWidth * fxDpr); fxCanvas.height = Math.round(window.innerHeight * fxDpr); }
@@ -1212,6 +1224,7 @@ function buildMode(mode, opts = {}) {
   playerCar = buildAnyCar(app, { night, isPlayer: true, kind: cfg.carKind });
   playerCar.group.rotation.order = 'YXZ'; // yaw -> pitch (ramp / air) -> roll
   scene.add(playerCar.group);
+  try { if (vfx27 && track) vfx27.attach(playerCar, track.theme, track, cfg.carKind); } catch (e) {}
   // v14 — AI rivals use ONE instanced ultra-low-poly LOD pack (8 draw calls · ~600 tris total).
   // Player car keeps its full real .glb hero model; zero heavy GLB clones for the 7-car grid.
   const wantAI = opts.noAI ? 0 : (opts.aiCount != null ? opts.aiCount : cfg.ai.count);
@@ -5413,6 +5426,17 @@ function updateCamera(race, dt) {
   race.shake = Math.max(0, race.shake - dt * 1.9);
   const t = performance.now() * 0.001;
   let targetRoll = 0, targetFov = cfg.fovBase, fxI = 0;
+  // v27 — dynamic FOV stretch 60° → 90~100° at top speed (+ boost), trauma shake & boost spring-lag
+  const fovRng27 = cfg.fovRange * 1.30;
+  {
+    const roughK = (race.track && race.track.theme === 'touge') ? clamp((p.speed - 10) / 26, 0, 1) * 0.30 : 0;
+    const rpmK = clamp(((p.rpm || 0) - 0.70) / 0.30, 0, 1) * (p.boosting ? 0.55 : 0.20);
+    const driftKt = p.drifting ? clamp(Math.abs(p.vLat || 0) / 12, 0, 1) * 0.32 : 0;
+    const traumaT = clamp(rpmK + roughK + driftKt + (race.shake || 0) * 0.9, 0, 1.3);
+    race.trauma = damp(race.trauma || 0, traumaT, 8, dt);
+    race.lagV = (race.lagV || 0) + (((boost ? 1 : 0) - (race.lag || 0)) * 68 - (race.lagV || 0) * 6.2) * dt;
+    race.lag = clamp((race.lag || 0) + race.lagV * dt, -0.45, 1.7);
+  }
   // bumper cam sits inside the car: hide the player mesh there, show a light pool instead
   if (playerCar) playerCar.group.visible = mode !== 'bumper';
   if (bumperPool) {
@@ -5502,7 +5526,7 @@ function updateCamera(race, dt) {
     camLookCur.y = damp(camLookCur.y, camElev + b.h + 0.12 + p.y + sy, 26, dt);
     camLookCur.z = damp(camLookCur.z, lookZ + rz * sx * 0.4, 26, dt);
     targetRoll = -p.steer * 0.05 - clamp(p.vLat / 42, -1, 1) * 0.03;
-    targetFov = cfg.fovBase + Math.min(1, speedRatio) * cfg.fovRange + boost * 2 + race.fovPunch;
+    targetFov = cfg.fovBase + Math.min(1, speedRatio) * fovRng27 + boost * 3.2 + race.fovPunch;
     fxI = clamp((speedRatio - 0.55) / 0.45, 0, 1) * 0.55 + boost * 0.6 + (p.drifting ? 0.14 : 0) + (p.kmh > 280 ? 0.25 : 0);
   } else if (mode === 'hood') {
     // bonnet / cockpit / F1 T-cam: the front of the car stays visible in frame
@@ -5523,11 +5547,11 @@ function updateCamera(race, dt) {
     camLookCur.y = damp(camLookCur.y, camElev + hd.lookY + p.y + sy, 26, dt);
     camLookCur.z = damp(camLookCur.z, lookZ + rz * sx * 0.4, 26, dt);
     targetRoll = -p.steer * 0.03 - clamp(p.vLat / 42, -1, 1) * 0.02;
-    targetFov = cfg.fovBase + Math.min(1, speedRatio) * cfg.fovRange * 0.9 + boost * 2 + race.fovPunch;
+    targetFov = cfg.fovBase + Math.min(1, speedRatio) * fovRng27 * 0.9 + boost * 3.2 + race.fovPunch;
     fxI = clamp((speedRatio - 0.55) / 0.45, 0, 1) * 0.5 + boost * 0.6 + (p.drifting ? 0.12 : 0) + (p.kmh > 280 ? 0.25 : 0);
   } else if (mode === 'chase') {
     const c = cfg.camChase;
-    const back = c.dist + boost * 0.4 + (race.camPull || 0) * 0.5;        // v18: closer hero cam + spring pull-back on boost/DRS
+    const back = c.dist + boost * 0.4 + (race.camPull || 0) * 0.5 + (race.lag || 0) * 0.38;        // v18/v27: closer hero cam + boost spring pull-back & rubber-band lag
     // v18 dynamic reactive physics: lateral swing + horizon roll on drift & slide
     const latV = clamp((p.vLat || 0) / 18, -1, 1);
     const driftK = clamp((p.drifting ? 0.7 : 0) + Math.abs(latV) * 0.5, 0, 1.25);
@@ -5536,7 +5560,7 @@ function updateCamera(race, dt) {
     camera.position.x = damp(camera.position.x, tx, 9 + driftK * 3.5, dt);
     // v12: elevation is tracked INSTANTLY (no vertical lag under an elevated deck) — only the body bob is damped
     const amp = (0.002 + Math.max(0, speedRatio - 0.55) * 0.018 + boost * 0.03 + race.shake * 0.14 + (p.kmh > 280 ? 0.004 : 0));
-    const relY = damp(camera.position.y - camElev, c.h + p.y * 0.85 - driftK * 0.06, 7, dt);
+    const relY = damp(camera.position.y - camElev, c.h + p.y * 0.85 - driftK * 0.06 - (race.lag || 0) * 0.05, 7, dt);
     camera.position.y = camElev + relY + Math.sin(t * 47.3) * amp;
     camera.position.z = damp(camera.position.z, tz, 9 + driftK * 3.5, dt);
     camera.position.x += rx * Math.sin(t * 33.1) * amp;
@@ -5559,7 +5583,7 @@ function updateCamera(race, dt) {
       camLookCur.y += Math.sin(t * 99) * shk * 0.05;
     }
     targetRoll = -p.steer * 0.02 - latV * 0.055 - driftK * 0.028;
-    targetFov = cfg.chaseFov + Math.min(1, speedRatio) * cfg.fovRange * 0.8 + boost * 2.1 + race.fovPunch;
+    targetFov = cfg.chaseFov + Math.min(1, speedRatio) * fovRng27 * 0.8 + boost * 3.4 + race.fovPunch;
     fxI = clamp((speedRatio - 0.6) / 0.4, 0, 1) * 0.45 + boost * 0.55 + (p.kmh > 280 ? 0.25 : 0);
   } else if (mode === 'far') {
     const c = cfg.camFar;
@@ -5572,7 +5596,7 @@ function updateCamera(race, dt) {
     camLookCur.y = camElev + damp(camLookCur.y - camElev, 0.85 + p.y * 0.9, 9, dt);
     camLookCur.z = damp(camLookCur.z, p.z + fz * c.lookAhead, 9, dt);
     targetRoll = -p.steer * 0.01;
-    targetFov = cfg.chaseFov + 3 + Math.min(1, speedRatio) * cfg.fovRange * 0.6 + boost * 2 + race.fovPunch;
+    targetFov = cfg.chaseFov + 3 + Math.min(1, speedRatio) * fovRng27 * 0.62 + boost * 3.0 + race.fovPunch;
     fxI = clamp((speedRatio - 0.6) / 0.4, 0, 1) * 0.35 + boost * 0.45 + (p.kmh > 280 ? 0.25 : 0);
   } else {
     // fallback static frame (unknown camera mode) — hold behind the player
@@ -5587,6 +5611,15 @@ function updateCamera(race, dt) {
   camera.lookAt(camLookCur);
   race.roll = damp(race.roll, targetRoll, 8, dt);
   camera.rotateZ(race.roll);
+  // v27 trauma shake (high RPM / rally vibration / drift) — very small rotational jitter, scaled quadratically
+  {
+    const trm = (race.trauma || 0) * (race.trauma || 0);
+    if (trm > 0.0006 && mode !== 'countdown') {
+      camera.rotateX(Math.sin(t * 74.3) * 0.0045 * trm);
+      camera.rotateY(Math.sin(t * 63.1 + 1.3) * 0.0055 * trm);
+      camera.rotateZ(Math.sin(t * 91.7 + 0.4) * 0.0045 * trm);
+    }
+  }
   race.fov = damp(race.fov, targetFov, boost ? 9 : 6, dt);
   if (Math.abs(camera.fov - race.fov) > 0.02) {
     camera.fov = race.fov;
@@ -7014,6 +7047,7 @@ function updateRace(dt) {
     const dEl = document.querySelector('.tbtn.t-drift'); if (dEl) dEl.classList.toggle('latched', driveLatch.drift);
   }
   updateRaceFlow(race, dtSim);
+  race._vfxInp = { throttle: inpEff.throttle || 0, brake: inpEff.brake || 0, boost: !!inpEff.boost };   // v27 VFX input snapshot
 
   if (cine) {
     updateCinematic(race, dtSim);
@@ -7040,6 +7074,26 @@ function updateRace(dt) {
   updateSmoke(dt);
   updateSparks(dt);
   updateCamera(race, dt);
+  // v27 — tunnel eye adaptation (toneMappingExposure surge on exit, dim entry), measured at the player's s
+  try {
+    const trEye = race.track, pEye = race.player;
+    let inTun = false;
+    if (trEye && pEye) {
+      const ranges = TUNNEL27[trEye.theme];
+      if (ranges) {
+        const sNow = trEye.sprint ? pEye.s : mod(pEye.s || 0, trEye.L);
+        for (const rg of ranges) { const s0 = trEye.L * rg[0], s1 = s0 + rg[1]; if (sNow >= s0 && sNow <= s1) { inTun = true; break; } }
+      }
+    }
+    if (race._eyePrevInTun && !inTun) race.eyeKick = 1;   // just exited the tunnel → bright flash
+    race._eyePrevInTun = inTun;
+    race.eyeKick = Math.max(0, (race.eyeKick || 0) - dt * 1.05);
+    race._eyeInTun = inTun;
+    const ek = (race.eyeKick || 0) * (race.eyeKick || 0);
+    const expT = 1.17 * (inTun ? 0.80 : 1.0) * (1 + ek * 0.9);
+    if (renderer) renderer.toneMappingExposure = damp(renderer.toneMappingExposure, expT, inTun ? 3.2 : 16, dt);
+  } catch (e) {}
+  try { if (vfx27 && race.phase !== 'intro') vfx27.update(dt, race); } catch (e) {}
 
   // wreck timer + respawn (real time)
   const p = race.player;
@@ -7163,11 +7217,34 @@ function frame(now) {
       adaptQuality(dt);
       if (world) world.update(dt, now / 1000, camera.position);
     }
-    if (!qaFreezeRender) {
+    if (!qaFreezeRender) { frameN27++;
       if (R.sprintStage && R.sprintStage.on && abStageRes && typeof abStageRes.scene !== 'undefined') { abStageRes.cam.aspect = camera.aspect; abStageRes.cam.updateProjectionMatrix(); renderer.render(abStageRes.scene, abStageRes.cam); }
+      else if (post27 && post27.active && !window.__apexNoPost) {
+        // v27 — planar reflection pre-pass (rain) then HDR post pipeline (bloom · ACES · radial blur · CA · speed lines)
+        if (world && world.preRender) { try { world.preRender(renderer, camera); } catch (e) {} }
+        const pp = (R && R.player) || {};
+        const cfgP = (R && R.cfg) || { phys: { maxSpeed: 70 } };
+        const sr = clamp((pp.speed || 0) / Math.max(1, (cfgP.phys && cfgP.phys.maxSpeed) || 70), 0, 1.25);
+        const racing = R && R.phase === 'race';
+        const boostK = (pp.boosting && racing) ? 1 : 0;
+        const fxI = clamp((R && R.fxIntensity) || 0, 0, 1.5);
+        const highSpd = clamp((sr - 0.78) / 0.22, 0, 1) * (racing ? 1 : 0.3);
+        post27.render(scene, camera, {
+          exposure: renderer.toneMappingExposure || 1.12,
+          bloom: 0.5,
+          threshold: 1.02,
+          vignette: 0.40 + boostK * 0.07,
+          ca: clamp(highSpd * 0.55 + boostK * 0.55 + fxI * 0.2, 0, 1),
+          radial: clamp(highSpd * 0.55 + boostK * 0.72 + fxI * 0.14, 0, 1.15),
+          speed: clamp(highSpd * 0.65 + boostK * 0.7 + fxI * 0.2, 0, 1.2),
+          flash: clamp(((R && R.eyeKick) || 0), 0, 1) * 0.55,
+          time: now / 1000,
+        });
+      }
       else renderer.render(scene, camera);
     }
     if (qaCaptureResolve) { try { const u = renderer.domElement.toDataURL('image/jpeg', 0.86); const r = qaCaptureResolve; qaCaptureResolve = null; r(u); } catch (e) { qaCaptureResolve = null; } }
+    if (qaCanvasResolve) { try { const u = renderer.domElement.toDataURL('image/png'); const r = qaCanvasResolve; qaCanvasResolve = null; r(u); } catch (e) { qaCanvasResolve = null; } }
   }
   if (updateReady && now - lastBannerCheck > 350) { lastBannerCheck = now; refreshUpdateBanner(); }
 }
@@ -9005,6 +9082,7 @@ function boot() {
     showroomCamera: () => (showroom ? showroom.camera : null),
     qa: {
       freeze(on) { qaFreezeRender = !!on; return qaFreezeRender; },
+      grabCanvas() { return new Promise((res) => { qaCanvasResolve = res; setTimeout(() => { if (qaCanvasResolve === res) { qaCanvasResolve = null; res(null); } }, 60000); }); },
       slowmo(k) { qaSlowmo = Math.max(0.01, Number(k) || 1); return qaSlowmo; },
       bgmAdvance() { return bgm ? bgm.qaAdvance() : null; },
       bgmEnded() { return bgm ? bgm.qaEnded() : null; },
@@ -9259,6 +9337,14 @@ function boot() {
     showroomSetMode: (m) => { if (showroom && showroom.setSceneMode) showroom.setSceneMode(m); return true; },
     audio: () => (audio ? audio.getDebug() : null),
     info: () => (renderer ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures } : null),
+    gfx27: () => ({
+      post: post27 ? post27.getDebug() : null, vfx: vfx27 ? vfx27.getDebug() : null,
+      world27: (world && world.getV27) ? world.getV27() : null,
+      exposure: renderer ? +renderer.toneMappingExposure.toFixed(3) : null, fov: camera ? +camera.fov.toFixed(1) : null,
+      trauma: R ? +(R.trauma || 0).toFixed(3) : 0, eyeKick: R ? +(R.eyeKick || 0).toFixed(2) : 0, inTunnel: !!(R && R._eyeInTun),
+      frames: frameN27, ctxLost: !!window.__ctxLost,
+    }),
+    postOff: (on) => { window.__apexNoPost = !!on; return !!window.__apexNoPost; },
   };
 
   // PWA service worker (best-effort)
