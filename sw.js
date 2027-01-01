@@ -1,9 +1,9 @@
 // SPRINT — lightweight network-first service worker (offline fallback)
-const CACHE = 'sprint-v32';
+const CACHE = 'sprint-v33';
 // NOTE: audio/BGM MP3 files and the v26.1 finish beat loops are intentionally NOT precached (streamed with preload="none" / decoded on demand).
 const CORE = [
   './', './index.html', './css/style.css', './manifest.json',
-  './js/game.js', './js/tracks.js', './js/roadmaps.js', './js/world.js', './js/car.js', './js/audio.js', './js/util.js', './js/post27.js', './js/world27.js', './js/vfx27.js',
+  './js/game.js', './js/physics29.js', './js/tracks.js', './js/roadmaps.js', './js/world.js', './js/car.js', './js/audio.js', './js/util.js', './js/post27.js', './js/world27.js', './js/vfx27.js',
   './js/garage.js', './js/showroom.js', './js/bgm.js', './js/cloud.js', './js/multiplayer.js', './js/admin.js', './js/mail.js', './js/career.js', './js/pad.js', './js/qr.js',
   './js/modeldb.js', './js/models.js', './js/presence.js', './js/props.js', './js/norddata.js', './js/icons.js', './js/coupons.js',
   './vendor/three.module.min.js',

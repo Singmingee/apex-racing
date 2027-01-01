@@ -8441,3 +8441,17 @@ body { background: var(--ui-bg-dark); }
   #playHub .ph-card:hover, #playHub .ph-card:focus-visible, #garageView .gr-card:hover, #garageView .gr-card:focus-visible, #garageView .gr-card.on,
   #shop .dl-card:hover, #shop .dl-card:focus-visible, #shop .dl-card.on, #shop .dealer-strip .dl-card:hover, #shop .dealer-strip .dl-card.on, #shop .dealer-strip .dl-card.on:not(:hover) { transform: none !important; }
 }
+
+/* ============================================================================
+   v29 — RALLY counter-steer charge feedback (.cs) + STREET near-miss flash (.nm)
+   Class-only feedback on the existing nitro rail (no extra HUD boxes → no new overlap)
+   ============================================================================ */
+#hud .nitro-bar.cs .nb-track { filter: drop-shadow(0 0 10px rgba(255, 215, 90, 0.95)) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)); }
+#hud .nitro-bar.cs .nb-track #gaugeFill { filter: brightness(1.22) saturate(1.15); }
+#hud .nitro-bar.cs .nb-label { color: #ffe07a !important; text-shadow: 0 0 10px rgba(255, 200, 70, 0.75), 0 2px 8px rgba(0, 0, 0, 0.9) !important; }
+#hud .nitro-bar.nm .nb-track { filter: drop-shadow(0 0 12px rgba(60, 210, 255, 0.95)) drop-shadow(0 0 22px rgba(90, 160, 255, 0.6)) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)); }
+#hud .nitro-bar.nm .nb-track #gaugeFill { filter: brightness(1.35) saturate(1.25); }
+#hud .nitro-bar.nm .nb-label { color: #7fe6ff !important; text-shadow: 0 0 10px rgba(60, 200, 255, 0.8), 0 2px 8px rgba(0, 0, 0, 0.9) !important; }
+@media (prefers-reduced-motion: reduce) {
+  #hud .nitro-bar.cs .nb-track #gaugeFill, #hud .nitro-bar.nm .nb-track #gaugeFill { filter: brightness(1.25); }
+}

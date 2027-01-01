@@ -1,26 +1,27 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=32';
-import { buildWorld } from './world.js?v=32';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=32';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=32';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=32';
-import { RaceAudio } from './audio.js?v=32';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=32';
-import * as garage from './garage.js?v=32';
-import { createShowroom } from './showroom.js?v=32';
-import { BgmPlayer } from './bgm.js?v=32';
-import * as cloud from './cloud.js?v=32';
-import * as mp from './multiplayer.js?v=32';
-import * as admin from './admin.js?v=32';
-import * as mail from './mail.js?v=32';
-import * as career from './career.js?v=32';
-import * as pad from './pad.js?v=32';
-import * as presence from './presence.js?v=32';
-import { buildProps } from './props.js?v=32';
-import { initIconSweep } from './icons.js?v=32';
-import { createPost27 } from './post27.js?v=32';
-import { createVfx27 } from './vfx27.js?v=32';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=33';
+import { buildWorld } from './world.js?v=33';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=33';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=33';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=33';
+import { RaceAudio } from './audio.js?v=33';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=33';
+import * as garage from './garage.js?v=33';
+import { createShowroom } from './showroom.js?v=33';
+import { BgmPlayer } from './bgm.js?v=33';
+import * as cloud from './cloud.js?v=33';
+import * as mp from './multiplayer.js?v=33';
+import * as admin from './admin.js?v=33';
+import * as mail from './mail.js?v=33';
+import * as career from './career.js?v=33';
+import * as pad from './pad.js?v=33';
+import * as presence from './presence.js?v=33';
+import { buildProps } from './props.js?v=33';
+import { initIconSweep } from './icons.js?v=33';
+import { createPost27 } from './post27.js?v=33';
+import { createVfx27 } from './vfx27.js?v=33';
+import { resolveDiscipline, buildVehiclePhysicsProfile, downforceFactor, counterSteerHeld, nearMissGain, airBonusFor, AI_ARCHETYPES, aiArchetypePlan, rubberBandFactor, VEHICLE_PHYSICS_PROFILES, PHYSICS_VERSION } from './physics29.js?v=33';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -110,9 +111,11 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 32; // v28.2 SPRINT — HYPER ARCADE UI stage 2: digital speedometer tier steps cyan→yellow→magenta (#00ffff → #ffe600 → #ff003c) with growing digits, chevron-cut neon nitro rail + charge/ready/boost glow pulse (reduced-motion aware), mode/garage/hub/dealer cards with thick top/bottom accent rails + selected/hover scale(1.05) neon glow; stage-1 tokens/geometry, v27 HDR/reflection/VFX, physics·pad·multiplayer·audio 100% preserved.
+const APP_VERSION = 33; // v29 SPRINT — discipline physics/AI split: VehiclePhysicsProfile (RALLY loose friction + counter-steer ×1.5 gauge charge · F1 speed² downforce + drift speed penalty · STREET arcade jump + Near Miss nitro box) + 7-rival AI archetypes (2 AGGRESSIVE_BLOCKER · 3 MISTAKE_PRONE · 2 BALANCED_RUBBERBAND ±4.5 % cap); v28.2 hyper-arcade UI, v27 HDR/VFX, controls·pad·multiplayer·audio 100% preserved.
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
+let qaHoldLogic = false;    // v29 QA hook: detach the rAF race update so qa.sim() can step the simulation deterministically
+let qaInput = null;         // v29 QA hook: explicit input override for deterministic physics sims
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
 const multiUI = { open: false, mode: 'drift', isPublic: true, inRoom: false }; // multiplayer modal state
 const state = { screen: 'home', paused: false, autoPaused: false };
@@ -474,6 +477,7 @@ function setKeyboardMode(on) {
 }
 
 function readInput() {
+  if (qaInput) return { ...qaInput };   // v29 QA: deterministic input override
   // optional APEX PAD smartphone controller (WebRTC / Firebase fallback) — merged only while connected
   const pi = pad.getInput();
   const L = keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left;
@@ -1642,6 +1646,11 @@ function placeCarAt(p, s, lat) {
 function resetRace(race) {
   const cfg = race.cfg, tr = race.track, p = race.player;
   const aiCount = race.multi ? 0 : (race.aiCount != null ? race.aiCount : cfg.ai.count);
+  // v29 — VehiclePhysicsProfile (종목별 물리) + AI 성격 아키타입 세팅 + 검수용 누적 통계
+  race.discipline = resolveDiscipline({ mode: race.mode, mapId: race.mapId, cat: race.carDef && race.carDef.cat });
+  race.vp = buildVehiclePhysicsProfile(race.discipline, cfg.phys);
+  race.feel = null;
+  race.v29 = { discipline: race.discipline, driftBase: 0, driftGain: 0, csFrames: 0, csTime: 0, csBase: 0, csGain: 0, nearMisses: 0, nearMissGain: 0, propNearMisses: 0, airBonus: 0, mistakes: 0, blocks: 0, blockFrames: 0, rubberMin: 1, rubberMax: 1, counterSteerFeed: 0, driftPenaltyLoss: 0 };
   race.phase = 'intro';
   race.introT = 0;
   race.cine = null;
@@ -1747,6 +1756,7 @@ function resetRace(race) {
     const ac = race.aiCfg || cfg.ai;
     const profile = tr.speedProfile(ac.aLat || 30, ac.brake || 20, ac.vmax || 60);
     race.aiProfile = profile;
+    const aiArchPlan = aiArchetypePlan(aiCount);   // v29 — 7 rivals: 2 lead blockers · 3 mistake-prone · 2 balanced rubber band
     for (let i = 0; i < aiCount; i++) {
       const car = aiCars[i];
       const slot = aiSlots[i] || gridSlotAt(i);
@@ -1758,10 +1768,16 @@ function resetRace(race) {
       const halfLane = Math.max(1.4, tr.halfWidth - 1.9);
       const lanePattern = [-0.74, 0.0, 0.74, -0.38, 0.38, -0.56, 0.56];
       const laneBias = lanePattern[i % lanePattern.length] * halfLane + (sprint ? 0 : 0);
+      // v29 — 3 personality groups (7 rivals → 2 AGGRESSIVE_BLOCKER · 3 MISTAKE_PRONE · 2 BALANCED_RUBBERBAND)
+      const archId = aiArchPlan[i] || 'BALANCED_RUBBERBAND';
+      const arch = AI_ARCHETYPES[archId] || AI_ARCHETYPES.BALANCED_RUBBERBAND;
       const ai = {
         id: i, name: cfg.ai.names[i] || ('RIVAL ' + (i + 1)), car, color: cfg.ai.colors[i % cfg.ai.colors.length],
         x: pt.x, z: pt.z, yaw: pt.yaw, speed: 0, s: sprint ? aiS : nr.s, idx: nr.idx, lat, gridLat: lat, laneBias,
         totalDist: sprint ? off : -off, gauge: 0.85, drsActive: false, skill: 0.955 + i * 0.007,
+        // v29 personality state
+        archetype: arch.id, arche: arch, archPhase: i * 1.913, mistakeT: 0, mistakeCooldownT: 0, mistakeSide: 1, mistakes: 0,
+        blocks: 0, blockShift: 0, rubber: 1, _inCorner: false, _blocking: false,
         finished: false, finishTime: 0, eliminated: false, brakingVis: false, prevTarget: 0,
         boosting: false, boostT: 0, knockT: 0, startBoost: 0.8, infected: false,
         y: 0, vy: 0, pitch: 0, inAir: false, onRamp: false, airTime: 0, airJumps: 0, rampLove: (i % 3 !== 2 ? 1 : 0.75),
@@ -3345,34 +3361,47 @@ function updateAttract(dt) {
 // ---------------------------------------------------------------------------
 // Player physics
 // ---------------------------------------------------------------------------
-// v21 — REAL CAR FEEL: speed-sensitive steering, weight transfer, progressive grip → slip → drift curve and
-// distinct per-class character (D hatchback → S/A GT3 → F1 high-downforce razor → RALLY loose rotation).
+// v21 — REAL CAR FEEL: speed-sensitive steering, weight transfer, progressive grip → slip → drift curve.
+// v29 — every discipline now reads its OWN VehiclePhysicsProfile (`race.vp`, see physics29.js): tire friction, suspension
+// travel/stiffness/sub-steps and centre of mass are fully separated per discipline (RALLY / F1 / STREET).
 const max0 = (v) => (v > 0 ? v : 0);
 function computeCarFeel(race) {
   const cls = (race.carDef && race.carDef.cls) || 'D';
-  const cat = (race.carDef && race.carDef.cat) || race.mode;
-  const isF1 = cat === 'f1' || race.mode === 'f1' || (race.cfg && race.cfg.key === 'f1');
-  const isRally = cat === 'drift' || race.mode === 'drift';
+  const vp = race.vp || (race.vp = buildVehiclePhysicsProfile(
+    resolveDiscipline({ mode: race.mode, mapId: race.mapId, cat: race.carDef && race.carDef.cat }),
+    (race.cfg && race.cfg.phys) || {}));
+  const d = vp.profile || VEHICLE_PHYSICS_PROFILES[vp.discipline] || VEHICLE_PHYSICS_PROFILES.STREET;
   const clsIdx = ({ D: 0, C: 1, B: 2, A: 3, S: 4 }[cls]) || 0;
   return {
-    cls, clsIdx, isF1, isRally,
-    steerIn: 4.6 + clsIdx * 0.42 + (isF1 ? 0.9 : 0),
-    steerOut: 8.4 + (isF1 ? 1.6 : 0),
-    gripMul: 0.90 + clsIdx * 0.055 + (isRally ? -0.02 : 0),
-    falloffMul: 1.14 - clsIdx * 0.06 - (isF1 ? 0.24 : 0) + (isRally ? 0.14 : 0),
-    yawGain: isF1 ? 1.10 : isRally ? 1.06 : 0.96 + clsIdx * 0.035,
-    weight: 0.75 + clsIdx * 0.12 + (isRally ? 0.10 : 0),
-    peakSlip: isRally ? 0.17 : isF1 ? 0.075 : 0.105,
-    slideRange: isRally ? 0.55 : isF1 ? 0.42 : 0.50,
-    downforce: isF1 ? 0.55 : 0.10 + clsIdx * 0.05,
-    alignHigh: isF1 ? 1.22 : isRally ? 0.82 : 1.0,
-    counter: isRally ? 2.9 : isF1 ? 2.2 : 2.5,
-    trailRot: isRally ? 0.55 : isF1 ? 0.30 : 0.42,
+    cls, clsIdx, discipline: vp.discipline,
+    steerIn: d.steer.in + clsIdx * 0.42,
+    steerOut: d.steer.out + clsIdx * 0.12,
+    gripMul: d.tyres.gripMul + clsIdx * 0.055,
+    falloffMul: d.steer.falloff - clsIdx * 0.06,
+    yawGain: d.steer.yawGain + clsIdx * 0.035,
+    // mass: centre of mass bias (comFront) + transfer gain scale the brake-dive / throttle-squat load transfer
+    weight: (d.mass.baseWeight + clsIdx * 0.12) * d.mass.transfer * (0.5 + d.mass.comFront),
+    peakSlip: d.tyres.peakSlip,
+    slideRange: d.tyres.slideRange,
+    downforceK: d.aero.downforceK,
+    downforceExp: d.aero.downforceExp,
+    downforceYawGain: d.aero.downforceYawGain,
+    alignHigh: d.tyres.alignHigh,
+    counter: d.tyres.counter,
+    trailRot: d.tyres.trailRot,
+    yawInertia: d.mass.yawInertia,
+    suspK: d.suspension.k, suspC: d.suspension.c, suspTravel: d.suspension.travel,
+    rollGain: d.suspension.rollGain, pitchGain: d.suspension.pitchGain,
   };
 }
 
 function stepPlayer(race, h, inp) {
-  const p = race.player, cfg = race.cfg, ph = cfg.phys, tr = race.track;
+  const p = race.player, cfg = race.cfg, tr = race.track;
+  // v29 — discipline VehiclePhysicsProfile (tyres · aero · mass · engine merged from cfg.phys)
+  const vp = race.vp || (race.vp = buildVehiclePhysicsProfile(
+    resolveDiscipline({ mode: race.mode, mapId: race.mapId, cat: race.carDef && race.carDef.cat }),
+    cfg.phys));
+  const ph = vp;
   if (p.wreckedT > 0) { p.vx = 0; p.vz = 0; p.speed = 0; p.vLong = 0; p.vLat = 0; p.boosting = false; p.boostLatch = false; p.drifting = false; return; }
   const st = race.stats || DEFAULT_CAR_STATS;
   const feel = race.feel || (race.feel = computeCarFeel(race));
@@ -3452,7 +3481,7 @@ function stepPlayer(race, h, inp) {
     // trail-braking rotation: hard steering under braking at speed steps the rear out naturally (no drift button required)
     const trail = (brk > 0.35 && Math.abs(p.steer) > 0.55 && absVL > 13) ? clamp((brk - 0.35) * 2.2, 0, 1) * feel.trailRot : 0;
     p.trailing = trail;
-    const down = 1 + clamp(absVL / 42, 0, 1) * feel.downforce;    // aero downforce grows with speed (F1 razor-planted)
+    const down = downforceFactor(vp, absVL);    // v29 — speed² aero downforce (F1: 1 + 1.45·(v/95)² → ×2.45 at top speed, rail cornering)
     let grip = (driftNow ? ph.driftGrip : ph.grip * prog) * st.grip * feel.gripMul * down;
     grip *= (1 - 0.30 * squat) * (1 + 0.34 * dive);               // rear squat → lighter nose; brake dive → heavier front grip
     if (trail > 0) grip *= 1 - 0.45 * trail;
@@ -3460,6 +3489,8 @@ function stepPlayer(race, h, inp) {
     // slide scrubs speed
     const slipNow = Math.abs(Math.atan2(vR, Math.max(absVL, 0.5)));
     if (driftNow || slipNow > peak) vL -= vL * ph.driftScrub * slipNow * 3.2 * h;
+    // v29 — F1: attempting to DRIFT is punished hard (speed bleeds ×(1 − 0.75·h) per sub-step on top of the slide scrub)
+    if (driftNow && vp.driftPenalty > 0) { const vB = vL; vL *= Math.max(0, 1 - vp.driftPenalty * h); if (race.v29) race.v29.driftPenaltyLoss += (vB - vL); }
 
     // yaw — speed-sensitive steering authority: crisp turn-in at low/mid speed, composed arcs at high speed
     const speedFac = clamp(absVL / 5.5, 0, 1) / (1 + absVL * ph.steerFalloff * feel.falloffMul);
@@ -3470,7 +3501,9 @@ function stepPlayer(race, h, inp) {
     let yawRate = -p.steer * ph.steerRate * st.steer * speedFac * steerFeel * (vL >= 0 ? 1 : -1);
     if (driftNow) yawRate *= ph.driftYawMul;
     if (trail > 0) yawRate *= 1 + 0.34 * trail;                    // trail-brake rotates the nose into the corner
-    if (cfg.key === 'f1' && absVL > 20) yawRate *= 1.06;
+    if (vp.highSpeedYawMul && vp.highSpeedYawMul !== 1 && absVL > 20) yawRate *= vp.highSpeedYawMul;
+    if (feel.yawInertia) yawRate /= feel.yawInertia;                // v29 — mass: yaw inertia (RALLY 0.92 loose · F1 1.08 planted)
+    if (vp.downforceYawGain > 0) yawRate *= 1 + (down - 1) * vp.downforceYawGain;   // F1 aero load adds turn-in authority at speed
     p.yaw += yawRate * h;
 
     // self-aligning torque toward the velocity direction + intuitive counter-steer drift exit
@@ -3507,6 +3540,10 @@ function stepPlayer(race, h, inp) {
 
 function postPlayer(race, dt, inp) {
   const p = race.player, cfg = race.cfg, tr = race.track;
+  const vp = race.vp || (race.vp = buildVehiclePhysicsProfile(
+    resolveDiscipline({ mode: race.mode, mapId: race.mapId, cat: race.carDef && race.carDef.cat }),
+    cfg.phys));
+  p.counterSteer = false;
   // nearest track sample + wall collision (in TRACK frame, robust to car orientation)
   let nr = tr.nearest(p.x, p.z, p.idx, 45, tmpN);
   const limit = tr.halfWidth + tr.wallMargin;
@@ -3645,6 +3682,7 @@ function postPlayer(race, dt, inp) {
           p.inAir = true; p.airTime = 0; p.onRamp = false;
           p.y = launchRamp.height;
           p.vy = p.vLong * launchRamp.slope * 1.5 + 1.6 + (p.boosting ? 1.2 : 0);
+          p.vy *= (vp.jumpMul || 1);   // v29 — STREET arcade jump hangs a little longer (1.15×)
           race.launchFlash = 1;
           race.fovPunchV += 6.5;
           if (audio && audio.pop) audio.pop('light', 0.75);
@@ -3672,8 +3710,9 @@ function postPlayer(race, dt, inp) {
           p.inAir = false; p.vy = 0; p.y = hh; p.pitch = over.ramp.angle;
           p.airTotal += air; p.airJumps++;
           p.suspV = -clamp(impact * 0.34, 1.2, 7);
-          const bonus = clamp(0.08 + air * 0.22, 0, 0.4);
+          const bonus = airBonusFor(vp, air);   // v29 — discipline air-time bonus (STREET 1.35× · cap 0.50)
           p.gauge = Math.min(1, p.gauge + bonus);
+          if (race.v29) race.v29.airBonus += bonus;
           showToast(`AIR TIME! +${Math.round(air * 100)}`, `부스트 게이지 +${Math.round(bonus * 100)}%`, 'air', 1.7);
           race.landFlash = 1;
           race.shake = Math.min(1, race.shake + clamp(impact / 20, 0.16, 0.55));
@@ -3693,8 +3732,9 @@ function postPlayer(race, dt, inp) {
         p.y = 0; p.vy = 0; p.inAir = false; p.pitch = 0; p.onRamp = false;
         p.airTotal += air; p.airJumps++;
         p.suspV = -clamp(impact * 0.34, 1.2, 7);
-        const bonus = clamp(0.08 + air * 0.22, 0, 0.4);
+        const bonus = airBonusFor(vp, air);   // v29 — discipline air-time bonus (STREET 1.35× · cap 0.50)
         p.gauge = Math.min(1, p.gauge + bonus);
+        if (race.v29) race.v29.airBonus += bonus;
         const pts = Math.round(air * 100);
         showToast(`AIR TIME! +${pts}`, `부스트 게이지 +${Math.round(bonus * 100)}%`, 'air', 1.7);
         race.landFlash = 1;
@@ -3712,9 +3752,12 @@ function postPlayer(race, dt, inp) {
   } else if (p.inAir || p.y > 0) {
     p.y = 0; p.vy = 0; p.inAir = false; p.pitch = 0; p.onRamp = false;
   }
-  // suspension bounce spring (visual)
-  p.suspV += (-p.suspY * 190 - p.suspV * 15) * dt;
+  // suspension bounce spring (visual) — v29 per-discipline travel & stiffness (RALLY long soft travel · F1 stiff short)
+  const suspK = vp.suspK || 190, suspC = vp.suspC || 15, suspLim = 0.5 * (vp.suspTravel || 1);
+  p.suspV += (-p.suspY * suspK - p.suspV * suspC) * dt;
   p.suspY += p.suspV * dt;
+  if (p.suspY > suspLim) { p.suspY = suspLim; if (p.suspV > 0) p.suspV = 0; }
+  else if (p.suspY < -suspLim) { p.suspY = -suspLim; if (p.suspV < 0) p.suspV = 0; }
 
   // drift scoring
   const slipAng = Math.abs(Math.atan2(p.vLat, Math.max(Math.abs(p.vLong), 0.5)));
@@ -3734,7 +3777,22 @@ function postPlayer(race, dt, inp) {
       const gain = slipAng * 57.3 * p.speed * dt * 0.5 * mult;
       p.pendingScore += gain;
       p.bestCombo = Math.max(p.bestCombo, mult);
-      p.gauge = Math.min(1, p.gauge + cfg.phys.driftGaugeRate * dt * (0.5 + slipAng));
+      // v29 — RALLY: holding COUNTER-STEER against the slide charges the BOOST gauge ×1.50 faster
+      const slipSigned = Math.atan2(p.vLat, Math.max(Math.abs(p.vLong), 0.5));
+      const csHeld = counterSteerHeld(vp, p.steer, slipSigned, true);
+      const gaugeBase = cfg.phys.driftGaugeRate * dt * (0.5 + slipAng);
+      const gaugeGain = gaugeBase * (csHeld ? vp.counterSteerChargeMul : 1);
+      p.gauge = Math.min(1, p.gauge + gaugeGain);
+      p.counterSteer = csHeld;
+      if (race.v29) {
+        race.v29.driftBase += gaugeBase; race.v29.driftGain += gaugeGain;
+        if (csHeld) { race.v29.csFrames++; race.v29.csTime += dt; race.v29.csBase += gaugeBase; race.v29.csGain += gaugeGain; }
+      }
+      if (csHeld && race.raceTime - (p._csFeedAt == null ? -9 : p._csFeedAt) > 1.7) {
+        p._csFeedAt = race.raceTime;
+        pushFeed('COUNTER ×1.5', 'drift', 1.4);
+        if (race.v29) race.v29.counterSteerFeed++;
+      }
       // tyre smoke
       p.smokeAcc += dt * (24 + slipAng * 30);
       const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
@@ -3992,11 +4050,13 @@ function updateAI(race, dt) {
       continue;
     }
     const idx = Math.floor(mod(ai.s / tr.ds, tr.n));
-    let vTarget = profile[idx] * ai.skill;
+    // v29 — AI personality: archetype pace + restrained rubber band (BALANCED_RUBBERBAND only, hard cap +4.5 % / −3.5 %)
+    const arche = ai.arche || AI_ARCHETYPES.BALANCED_RUBBERBAND;
+    let vTarget = profile[idx] * ai.skill * (arche.pace || 1);
     const diff = p.totalDist - ai.totalDist;
-    let rubber = 1;
-    if (diff > 25) rubber = 1 + clamp((diff - 25) / 170, 0, 0.06);
-    else if (diff < -30) rubber = 1 - clamp((-diff - 30) / 170, 0, 0.05);
+    const rubber = rubberBandFactor(arche, diff);
+    ai.rubber = rubber;
+    if (race.v29) { if (rubber < race.v29.rubberMin) race.v29.rubberMin = rubber; if (rubber > race.v29.rubberMax) race.v29.rubberMax = rubber; }
     const aheadIdx = Math.floor(mod((ai.s + 13) / tr.ds, tr.n));
     const straight = Math.abs(tr.kappa[aheadIdx]) < 0.0085;
     // v10 boost logic: start burst + pickup boost (boostT) + straight-line nitro flames
@@ -4005,7 +4065,7 @@ function updateAI(race, dt) {
     if (racing && !ai.finished) {
       if (infectedAI) { boosting = true; ai.gauge = 1; ai.boostT = 0.25; }
       else if (ai.boostT > 0) { boosting = true; ai.boostT -= dt; }
-      else if (race.phase === 'race' && straight && ai.speed > 17 && (ai.gauge || 0) > 0.22) boosting = true;
+      else if (race.phase === 'race' && straight && ai.speed > 17 && (ai.gauge || 0) > ((arche.boost && arche.boost.threshold) || 0.22)) boosting = true;
     }
     ai.boosting = boosting;
     ai.drsActive = boosting;
@@ -4013,9 +4073,24 @@ function updateAI(race, dt) {
       vTarget *= 1.14; ai.gauge = 1;
     } else if (boosting) {
       ai.gauge = Math.max(0, (ai.gauge || 0) - 0.20 * dt);
-      vTarget *= 1.11;
+      vTarget *= (arche.boost && arche.boost.boostMul) || 1.11;
     } else if (racing) {
       ai.gauge = Math.min(1, (ai.gauge || 0) + 0.085 * dt);
+    }
+    // v29 — MISTAKE_PRONE: on a corner entry roll the Mistake Rate → over-slow & run wide → natural overtaking gap
+    if (racing && !ai.finished && race.phase === 'race') {
+      if (ai.mistakeCooldownT > 0) ai.mistakeCooldownT -= dt;
+      const cornerNow = Math.abs(tr.kappa[aheadIdx] || 0) > 0.0095;
+      if (cornerNow && !ai._inCorner && ai.mistakeCooldownT <= 0 && (arche.mistakeRate || 0) > 0 && ai.speed > 14 && !ai.inAir) {
+        if (Math.random() < arche.mistakeRate) {
+          ai.mistakeT = arche.mistakeDur; ai.mistakeSide = (ai.id % 2 === 0) ? 1 : -1;
+          ai.mistakeCooldownT = arche.mistakeCooldown;
+          ai.mistakes = (ai.mistakes || 0) + 1;
+          if (race.v29) race.v29.mistakes++;
+        }
+      }
+      ai._inCorner = cornerNow;
+      if (ai.mistakeT > 0) { ai.mistakeT -= dt; vTarget *= arche.mistakeSlow; }
     }
     vTarget *= rubber;
     if (ai.finished) vTarget = Math.min(vTarget, 22);
@@ -4054,6 +4129,39 @@ function updateAI(race, dt) {
     // lane target: personal spread lane + inside line + smart overtaking avoidance (never a wall)
     const maxLat = Math.max(0.4, tr.halfWidth - 1.3);
     let targetLat = ai.laneBias + clamp(tr.kappa[aheadIdx] * 42, -2.4, 2.4) * cfg.ai.lineAmount * 0.55;
+    const naturalLat = targetLat;
+    // v29 — MISTAKE_PRONE / chase: Random Offset — slow sinusoidal line wander around the natural racing line
+    if (arche.randomOffset && arche.randomOffset.amp > 0 && !ai.finished) {
+      const ph = race.raceTime * arche.randomOffset.freq * Math.PI * 2 + (ai.archPhase || 0);
+      targetLat += (Math.sin(ph) * 0.62 + Math.sin(ph * 2.37 + 1.3) * 0.38) * arche.randomOffset.amp;
+    }
+    // v29 — AGGRESSIVE_BLOCKER: defend the line against the nearest chaser right behind — FAIR BOUNDS: only within
+    // blockRange (12 m), lateral shift clamped to ±maxShift (2.0 m) off its own line and always inside the road.
+    let blocking = false;
+    if (arche.blocking && arche.blocking.enabled && !ai.finished && race.phase === 'race') {
+      const blk = arche.blocking;
+      let chaser = null, chaserGap = 1e9;
+      const pGap = ai.totalDist - p.totalDist;              // > 0 → the chaser is behind this rival
+      if (pGap > blk.minGap && pGap < blk.range) { chaser = p; chaserGap = pGap; }
+      if (!chaser) {
+        for (const other of race.allCars) {
+          if (other === ai) continue;
+          const g = ai.totalDist - other.totalDist;
+          if (g > blk.minGap && g < blk.range && g < chaserGap) { chaser = other; chaserGap = g; }
+        }
+      }
+      if (chaser) {
+        const cLat = chaser.lat || 0;
+        const cover = cLat + (cLat >= 0 ? 1 : -1) * blk.offset;
+        const shift = clamp(cover - targetLat, -blk.maxShift, blk.maxShift);
+        targetLat = clamp(targetLat + shift * blk.cover, -maxLat, maxLat);
+        ai.blockShift = Math.round((targetLat - naturalLat) * 1000) / 1000;
+        blocking = true;
+      } else ai.blockShift = 0;
+    }
+    if (blocking && !ai._blocking) { ai.blocks = (ai.blocks || 0) + 1; if (race.v29) race.v29.blocks++; }
+    if (blocking && race.v29) race.v29.blockFrames++;
+    ai._blocking = blocking;
     // v14.2 — deliberate ramp seeking: steer toward slim jump ramps and launch airborne!
     let rampSeek = null;
     if (racing && !ai.inAir && !ai.finished && (ai.rampLove || 0) > 0.5 && tr.ramps && tr.ramps.length) {
@@ -4105,6 +4213,8 @@ function updateAI(race, dt) {
         }
       }
     }
+    // v29 — a cornering mistake runs the car wide off the line (natural overtaking gap for the pack behind)
+    if (ai.mistakeT > 0 && (arche.mistakeWide || 0) > 0) targetLat = clamp(targetLat + (ai.mistakeSide || 1) * arche.mistakeWide, -maxLat, maxLat);
     targetLat = clamp(targetLat, -maxLat, maxLat);
     // v17 smooth AI: small dead-band on the lateral target stops micro left/right twitching while following splines / drafting
     if (Math.abs(targetLat - ai.lat) > 0.10 || rampSeek) ai.lat = damp(ai.lat, targetLat, rampSeek ? 2.8 : 1.8, dt);
@@ -4317,6 +4427,57 @@ function resolveCarCollisions(race, dt) {
       const behind = dS > 0 ? b : a;
       behind.speed *= 0.975;
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// v29 — STREET Near Miss: proximity box around rivals & roadside props → nitro fast charge
+// Box: |along-track gap| ≤ boxLen/2 AND lateral centre gap ∈ [minGap, maxGap] AND passing speed ≥ minRel
+// AND player speed ≥ minSpeed. Gain scales with speed (0.10 → 0.20 gauge); per-target cooldown; 1-line feed.
+// ---------------------------------------------------------------------------
+function checkNearMiss(race, dt) {
+  race.nmFlash = Math.max(0, (race.nmFlash || 0) - dt * 2.6);
+  const nm = race.vp && race.vp.nearMiss;
+  if (!nm || race.multi || race.phase !== 'race') return;
+  const p = race.player, tr = race.track;
+  if (p.wreckedT > 0 || p.inAir || p.vLong <= 0 || p.speed < nm.minSpeed) return;
+  const halfLen = nm.boxLen * 0.5;
+  const v29 = race.v29 || (race.v29 = {});
+  let hitGain = 0;
+  for (const ai of race.ai) {
+    if (ai.eliminated || ai.finished || ai.knockT > 0) continue;
+    let ds = p.s - ai.s; if (!tr.sprint) ds = wrapDelta(ds, tr.L);
+    if (Math.abs(ds) > halfLen) continue;
+    const dLat = Math.abs((p.lat || 0) - (ai.lat || 0));
+    if (dLat < nm.minGap || dLat > nm.maxGap) continue;
+    if (Math.abs(p.vLong - ai.speed) < nm.minRel && !p.boosting) continue;
+    if (race.raceTime - (ai._nmT == null ? -99 : ai._nmT) < nm.cooldown) continue;
+    ai._nmT = race.raceTime;
+    const gain = nearMissGain(nm, p.speed);
+    p.gauge = Math.min(1, (p.gauge || 0) + gain);
+    hitGain += gain; v29.nearMisses = (v29.nearMisses || 0) + 1; v29.nearMissGain = (v29.nearMissGain || 0) + gain;
+  }
+  // roadside props — brushing past a prop without hitting it also counts (smaller, separate cooldown)
+  if (propSys && propSys.list && propSys.list.length) {
+    const pm = nm.propMargin;
+    for (const it of propSys.list) {
+      if (it.broken) continue;
+      let ds = p.s - it.s; if (!tr.sprint) ds = wrapDelta(ds, tr.L);
+      if (Math.abs(ds) > 2.6) continue;
+      const d = Math.hypot(p.x - it.x, p.z - it.z);
+      const gap = d - (it.r + 1.15);      // 0 = the prop hit boundary (same radius as props.checkHit)
+      if (gap <= pm[0] || gap > pm[1]) continue;
+      if (race.raceTime - (it._nmT == null ? -99 : it._nmT) < nm.propCooldown) continue;
+      it._nmT = race.raceTime;
+      const gain = nearMissGain(nm, p.speed) * nm.propGainMul;
+      p.gauge = Math.min(1, (p.gauge || 0) + gain);
+      hitGain += gain; v29.propNearMisses = (v29.propNearMisses || 0) + 1; v29.nearMissGain = (v29.nearMissGain || 0) + gain;
+    }
+  }
+  if (hitGain > 0) {
+    race.nmFlash = 1;
+    race.nmLastGain = hitGain;
+    pushFeed(nm.feed || 'NEAR MISS +니트로', 'nitro', 1.5);
   }
 }
 
@@ -5844,7 +6005,15 @@ function updateHUD(race, dt) {
       bb.classList.toggle('empty', !boostReady && !activeBoost);
     }
   }
-  const gLabel = cfg.gauge === 'drs'
+  // v29 — RALLY counter-steer feedback (×1.5 gauge charge) + STREET near-miss flash: class/label only, no new HUD boxes
+  const csOn = !!p.counterSteer && !!(race.vp && race.vp.counterSteerChargeMul > 1);
+  const nmOn = (race.nmFlash || 0) > 0.02;
+  const hud29 = (csOn ? 1 : 0) + (nmOn ? 2 : 0);
+  if (hudCache.hud29 !== hud29) {
+    hudCache.hud29 = hud29;
+    const nb = $('nitroBar'); if (nb) { nb.classList.toggle('cs', csOn); nb.classList.toggle('nm', nmOn); }
+  }
+  const gLabel = csOn ? 'COUNTER ×1.5' : cfg.gauge === 'drs'
     ? (p.drsActive ? 'DRS ON' : p.ersActive ? 'ERS ON' : 'DRS')
     : (p.boosting ? 'BOOST ON' : 'BOOST');
   setText('gaugeLabel', gLabel);
@@ -7030,7 +7199,7 @@ function updateRace(dt) {
   const noDrive = cine || wreckedElim;
   const inp = noDrive ? { steer: 0, throttle: 0, brake: 1, drift: false, boost: false } : readInput();
   let inpEff = inp;
-  if (!noDrive) {
+  if (!noDrive && !qaInput) {
     // v13 arcade latches: BOOST = one-tap toggle until empty / tap again / brake · DRIFT = tap-to-engage until steer-release 0.35s / slow / boost / brake / tap again
     const rawBoost = !!inp.boost, rawDrift = !!inp.drift;
     if (inp.padBt) tapPulse.boost = true;
@@ -7073,7 +7242,8 @@ function updateRace(dt) {
       // v24 — off-course / wrong-way auto-recovery glide (no player input during the 0.42 s glide)
       updateRouteRecovery(race, dtSim);
     } else {
-      const steps = dtSim > 0.02 ? 2 : 1;
+      // v29 — discipline suspension sub-steps (RALLY 3 · F1 2 · STREET 1)
+      const steps = Math.max(dtSim > 0.02 ? 2 : 1, (race.vp && race.vp.substeps) || 1);
       const h = dtSim / steps;
       for (let i = 0; i < steps; i++) stepPlayer(race, h, inpEff);
       postPlayer(race, dtSim, inpEff);
@@ -7081,6 +7251,7 @@ function updateRace(dt) {
     }
   }
   updateAI(race, dtSim);
+  checkNearMiss(race, dtSim);   // v29 — STREET near-miss proximity box → nitro fast charge
   if (race.multi) updateMulti(race, dtSim);
   updatePickups(race, dt);
   updateTutorialProgress(race, inpEff);
@@ -7130,9 +7301,10 @@ function updateRace(dt) {
   // v18 (#21631) — dynamic suspension: nose-dive under braking / drift entry, squat under boost & hard acceleration
   { const dv = (p.speed - (race._prevSpd == null ? p.speed : race._prevSpd)) / Math.max(0.001, dt); race._prevSpd = p.speed;
     const wf = race.feel ? race.feel.weight : 1;
-    const diveT = clamp(-dv * 0.0029, -0.024, 0.042) * wf * (p.boosting && dv > 0 ? 1.25 : 1);
+    const pg = (race.feel && race.feel.pitchGain) || 1, rg = (race.feel && race.feel.rollGain) || 1;   // v29 — per-discipline body roll / dive (RALLY leans, F1 stays flat)
+    const diveT = clamp(-dv * 0.0029, -0.024, 0.042) * wf * pg * (p.boosting && dv > 0 ? 1.25 : 1);
     race._bodyPitch = damp(race._bodyPitch || 0, diveT, 7.0, dt);
-    race._bodyRoll = damp(race._bodyRoll || 0, clamp((-(p.vLat || 0) * 0.0034 - (p.steer || 0) * 0.017) * wf, -0.066, 0.066), 8, dt); }
+    race._bodyRoll = damp(race._bodyRoll || 0, clamp((-(p.vLat || 0) * 0.0034 - (p.steer || 0) * 0.017) * wf, -0.066 * rg, 0.066 * rg), 8, dt); }
   playerCar.group.rotation.x = -(p.pitch + slopeP) + clamp(p.suspY * 0.05, -0.2, 0.2) + (cine ? 0 : (race._bodyPitch || 0));
   playerCar.setSteer(p.steer);
   playerCar.updateWheels(dt, p.speed);
@@ -7229,7 +7401,7 @@ function frame(now) {
     drawFx(0);
   } else if (R) {
     if (!state.paused) {
-      updateRace(dt);
+      if (!qaHoldLogic) updateRace(dt);
       adaptQuality(dt);
       if (world) world.update(dt, now / 1000, camera.position);
     }
@@ -9149,6 +9321,27 @@ function boot() {
         }
       },
       setGauge(v) { if (R) { R.player.gauge = clamp(v, 0, 1); R.player.boostLatch = false; } return R ? R.player.gauge : null; },
+      // v29 QA hooks — deterministic physics/AI simulation
+      detach(on) { qaHoldLogic = !!on; return qaHoldLogic; },
+      setInput(inp) { qaInput = inp ? { steer: Number(inp.steer) || 0, throttle: inp.throttle == null ? 1 : Number(inp.throttle), brake: Number(inp.brake) || 0, drift: !!inp.drift, boost: !!inp.boost, padBt: false, padDt: false } : null; return qaInput ? { ...qaInput } : null; },
+      straightS(minLen, kMax) {
+        if (!R) return null; const tr = R.track, need = Math.max(30, Number(minLen) || 90), km = kMax == null ? 0.004 : Number(kMax);
+        for (let s = 24; s < tr.L - need - 24; s += 6) { let ok = true; for (let d = -6; d <= need; d += 6) { if (Math.abs(tr.kappa[Math.floor(mod((s + d) / tr.ds, tr.n))] || 0) > km) { ok = false; break; } } if (ok) return s; }
+        return null;
+      },
+      v29() {
+        if (!R) return null; const vp = R.vp || null, f = R.feel || null, p = R.player;
+        return {
+          discipline: R.discipline || (vp && vp.discipline) || null,
+          vp: vp ? { discipline: vp.discipline, grip: vp.grip, driftGrip: vp.driftGrip, peakSlip: vp.peakSlip, slideRange: vp.slideRange, downforceK: vp.downforceK, downforceExp: vp.downforceExp, downforceYawGain: vp.downforceYawGain, substeps: vp.substeps, suspTravel: vp.suspTravel, suspK: vp.suspK, suspC: vp.suspC, comFront: vp.comFront, yawInertia: vp.yawInertia, massTransfer: vp.massTransfer, counterSteerChargeMul: vp.counterSteerChargeMul, driftPenalty: vp.driftPenalty, driftYawMul: vp.driftYawMul, airBonusMul: vp.airBonusMul, airBonusCap: vp.airBonusCap, jumpMul: vp.jumpMul, nearMiss: vp.nearMiss } : null,
+          feel: f ? { steerIn: f.steerIn, gripMul: f.gripMul, weight: f.weight, peakSlip: f.peakSlip, yawInertia: f.yawInertia, suspK: f.suspK, suspTravel: f.suspTravel, discipline: f.discipline } : null,
+          stats: R.v29 ? { ...R.v29 } : null,
+          counterSteer: !!p.counterSteer, gauge: p.gauge, speed: p.speed, kmh: p.kmh, slipAngle: p.slipAngle || 0, inAir: !!p.inAir, airTime: p.airTime, airJumps: p.airJumps || 0, y: p.y, suspY: p.suspY || 0,
+          nmFlash: R.nmFlash || 0, nmLastGain: R.nmLastGain || 0,
+          ai: R.ai.map((a) => ({ id: a.id, name: a.name, archetype: a.archetype, group: a.arche && a.arche.group, pace: a.arche && a.arche.pace, skill: a.skill, rubber: Math.round((a.rubber || 1) * 10000) / 10000, mistakes: a.mistakes || 0, blocks: a.blocks || 0, blockShift: a.blockShift || 0, mistakeT: Math.round((a.mistakeT || 0) * 100) / 100, blocking: !!a._blocking, lat: Math.round(a.lat * 1000) / 1000, speed: Math.round(a.speed * 10) / 10, s: Math.round(a.s * 10) / 10, totalDist: Math.round(a.totalDist * 10) / 10 })),
+          feed: feedItems.map((x) => ({ text: x.text, n: x.n })),
+        };
+      },
       // v9 QA: place the car just before a ramp at speed (to verify launch, air time, landing)
       toRamp(idx, speed) {
         if (!R || !R.track.ramps || !R.track.ramps.length) return false;

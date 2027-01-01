@@ -9,7 +9,7 @@
 // Every heavy effect is disabled on the 'low' (절전) tier; dispose()/detach() releases GPU resources and restores
 // any shared car material values that were tweaked.
 import * as THREE from '../vendor/three.module.min.js';
-import { makeCanvas, makeGlowCanvas, paintRadialGlow, clamp, lerp, smoothstep } from './util.js?v=32';
+import { makeCanvas, makeGlowCanvas, paintRadialGlow, clamp, lerp, smoothstep } from './util.js?v=33';
 
 const TMP_Q = new THREE.Quaternion();
 const TMP_V = new THREE.Vector3();
