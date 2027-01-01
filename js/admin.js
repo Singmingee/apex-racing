@@ -1,9 +1,9 @@
 // APEX RACING — v8 admin console + live config (car names / ticker) + activity log
 // Only the account whose login id is "singmingee" gets isAdmin() === true.
 // Uses ONLY the /racing/ namespace of the shared Firebase RTDB.
-import * as garage from './garage.js?v=31';
-import * as cloud from './cloud.js?v=31';
-import * as coupons from './coupons.js?v=31';
+import * as garage from './garage.js?v=32';
+import * as cloud from './cloud.js?v=32';
+import * as coupons from './coupons.js?v=32';
 
 const BASE = 'https://card-game-e5dc6-default-rtdb.firebaseio.com/racing';
 const enc = encodeURIComponent;

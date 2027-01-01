@@ -8218,3 +8218,226 @@ body { background: var(--ui-bg-dark); }
 .acct-guest { min-height: 44px; padding: 6px 14px; font-style: italic; }
 .ft-settings { min-height: 44px; }
 .ft-start { min-height: 44px; }
+
+/* ============================================================================
+   v28.2 — HYPER ARCADE UI · STAGE 2
+   1) digital speedometer: cyan → yellow → magenta tier steps + growing digits
+   2) nitro bar: chevron-cut neon rail + charge / ready / boost glow pulse
+   3) mode · play-hub · garage · dealer cards: thick accent rails,
+      selected / hover scale(1.05) + fluorescent border glow
+   preserve: v27 post/reflection/VFX · v28 stage-1 tokens & geometry · physics · pad · multiplayer · audio.
+   ============================================================================ */
+
+/* ============================================================================
+   1. DIGITAL SPEEDOMETER — spd-cyan (<130) → spd-yellow (130–249) → spd-magenta (250+)
+      tier classes are toggled from updateHUD() in js/game.js (cached, minimal DOM writes)
+   ============================================================================ */
+#hud .hud-speedo {
+  --spd-c: #00ffff;
+  --spd-glow: rgba(0, 255, 255, 0.55);
+  --spd-glow-soft: rgba(0, 255, 255, 0.22);
+  --spd-s: 1;
+  position: relative;
+}
+#hud .hud-speedo.spd-cyan { --spd-c: #00ffff; --spd-glow: rgba(0, 255, 255, 0.55); --spd-glow-soft: rgba(0, 255, 255, 0.22); --spd-s: 1; }
+#hud .hud-speedo.spd-yellow { --spd-c: #ffe600; --spd-glow: rgba(255, 230, 0, 0.62); --spd-glow-soft: rgba(255, 230, 0, 0.26); --spd-s: 1.08; }
+#hud .hud-speedo.spd-magenta { --spd-c: #ff003c; --spd-glow: rgba(255, 0, 60, 0.72); --spd-glow-soft: rgba(255, 0, 60, 0.30); --spd-s: 1.16; }
+
+#hud .hs-num {
+  font-size: calc(clamp(46px, 6.6vw, 80px) * var(--spd-s)) !important;
+  color: var(--spd-c) !important;
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.55), 0 0 20px var(--spd-glow), 0 0 38px var(--spd-glow-soft), 0 4px 22px rgba(0, 0, 0, 0.85) !important;
+  transition: color 0.18s ease, text-shadow 0.18s ease, font-size 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
+}
+#hud .hs-unit {
+  color: var(--spd-c) !important;
+  text-shadow: 0 0 12px var(--spd-glow), 0 2px 10px rgba(0, 0, 0, 0.85) !important;
+  transition: color 0.18s ease, text-shadow 0.18s ease !important;
+}
+/* keep the compact / small-screen size ladder, scaled by the same tier variable */
+@media (max-width: 900px), (max-height: 480px) {
+  #hud .hs-num { font-size: calc(40px * var(--spd-s)) !important; }
+}
+@media (max-height: 300px) {
+  #hud .hs-num { font-size: calc(30px * var(--spd-s)) !important; }
+}
+@media (orientation: portrait) and (max-width: 480px) {
+  #hud .hs-num { font-size: calc(40px * var(--spd-s)) !important; }
+  /* 3-digit speeds (100+) in the narrow 124px portrait centre lane: keep them compact and hug their content so the speedo never touches POS/modeline/LAP */
+  #hud .hud-speedo.spd-3d { --spd-s: 1; }
+  #hud .hud-speedo.spd-3d .hs-num { font-size: 36px !important; min-width: 0 !important; }
+  #hud .hud-speedo:not(.spd-3d) .hs-num { min-width: 56px !important; }
+}
+
+/* ============================================================================
+   2. NITRO BAR — chevron-cut neon rail + charge / ready / boost glow pulse
+   ============================================================================ */
+#hud .nitro-bar { --nb-a: #00ffff; --nb-b: #0090ff; }
+#hud .nitro-bar.gold, #hud .nitro-bar.full { --nb-a: #ffe600; --nb-b: #ff9d00; }
+#hud .nitro-bar.active { --nb-a: #ff003c; --nb-b: #00ffff; }
+
+#hud .nitro-bar .nb-track {
+  position: relative !important;
+  overflow: hidden !important;
+  border-radius: 0 !important;
+  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%, 13px 50%) !important;
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  background-image: repeating-linear-gradient(-55deg, rgba(255, 255, 255, 0.18) 0 2px, transparent 2px 9px) !important;
+  transform: skewX(-14deg) !important;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)) !important;
+  transition: filter 0.2s ease !important;
+}
+#hud .nitro-bar .nb-track::after {
+  content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), rgba(4, 7, 12, 0.80) calc(10% - 1.5px) 10%);
+}
+#hud .nitro-bar .nb-track #gaugeFill, body[data-gauge] #hud .nitro-bar .nb-track #gaugeFill {
+  background-color: transparent !important;
+  background-image: linear-gradient(90deg, var(--nb-b) 0%, var(--nb-a) 52%, #ffffff 100%) !important;
+  box-shadow: none !important;
+  filter: none;
+}
+#hud .nitro-bar.gold .nb-track #gaugeFill, body[data-gauge] #hud .nitro-bar.gold .nb-track #gaugeFill,
+#hud .nitro-bar.full .nb-track #gaugeFill, body[data-gauge] #hud .nitro-bar.full .nb-track #gaugeFill {
+  background-image: linear-gradient(90deg, var(--nb-b) 0%, var(--nb-a) 52%, #ffffff 100%) !important;
+}
+#hud .nitro-bar.gold .nb-track, #hud .nitro-bar.full .nb-track { animation: nbReadyPulse 1.5s ease-in-out infinite !important; }
+#hud .nitro-bar.active .nb-track { animation: nbTrackPulse 0.42s ease-in-out infinite alternate !important; }
+#hud .nitro-bar.active .nb-track #gaugeFill, body[data-gauge] #hud .nitro-bar.active .nb-track #gaugeFill {
+  background-image: linear-gradient(90deg, #ff003c 0%, #ff3d6e 24%, #00ffff 62%, #ffffff 100%) !important;
+  background-size: 220% 100% !important;
+  animation: nbFillSlide 0.85s linear infinite, nbFillPulse 0.42s ease-in-out infinite alternate !important;
+}
+#hud .nb-label { color: var(--nb-a) !important; }
+#hud .nitro-bar.gold .nb-label, #hud .nitro-bar.full .nb-label { color: #ffe600 !important; text-shadow: 0 0 12px rgba(255, 230, 0, 0.75), 0 2px 8px rgba(0, 0, 0, 0.9) !important; }
+#hud .nitro-bar.active .nb-label {
+  color: #9ff7ff !important; text-shadow: 0 0 12px rgba(0, 255, 255, 0.85), 0 2px 8px rgba(0, 0, 0, 0.9) !important;
+  animation: nbLabelPulse 0.42s ease-in-out infinite alternate !important;
+}
+#hud .nitro-bar.active .nb-pct { color: #ffffff !important; text-shadow: 0 0 12px rgba(255, 0, 60, 0.85), 0 2px 8px rgba(0, 0, 0, 0.9) !important; }
+
+@keyframes nbFillSlide { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
+@keyframes nbFillPulse { from { filter: brightness(1.0) saturate(1.1); } to { filter: brightness(1.6) saturate(1.45); } }
+@keyframes nbTrackPulse {
+  from { filter: drop-shadow(0 0 3px rgba(0, 255, 255, 0.55)) drop-shadow(0 0 8px rgba(255, 0, 60, 0.45)) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)); }
+  to { filter: drop-shadow(0 0 9px rgba(0, 255, 255, 0.95)) drop-shadow(0 0 22px rgba(255, 0, 60, 0.85)) drop-shadow(0 2px 12px rgba(0, 0, 0, 0.55)); }
+}
+@keyframes nbReadyPulse {
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(255, 230, 0, 0.40)) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)); }
+  50% { filter: drop-shadow(0 0 10px rgba(255, 230, 0, 0.90)) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)); }
+}
+@keyframes nbLabelPulse { from { opacity: 0.72; } to { opacity: 1; } }
+
+/* ============================================================================
+   3. MODE · HUB · GARAGE · DEALER CARDS — thick top/bottom accent rails,
+      selected / hover scale(1.05) + fluorescent border glow
+   ============================================================================ */
+.mode-card, .ph-card, .gr-card, .dl-card {
+  --card-a: var(--ui-accent-neon);
+  --card-b: var(--ui-accent-magenta);
+  --card-glow: rgba(0, 255, 255, 0.55);
+  --card-glow-soft: rgba(0, 255, 255, 0.20);
+  --card-line: 4px;
+  position: relative;
+}
+.mode-card.drift { --card-a: var(--ui-accent-yellow); --card-b: #ff9d00; --card-glow: rgba(255, 230, 0, 0.58); --card-glow-soft: rgba(255, 180, 0, 0.24); }
+.mode-card.f1 { --card-a: var(--ui-accent-magenta); --card-b: #ff7a9e; --card-glow: rgba(255, 0, 60, 0.58); --card-glow-soft: rgba(255, 0, 60, 0.24); }
+.mode-card.street { --card-a: var(--ui-accent-neon); --card-b: #2b8cff; --card-glow: rgba(0, 255, 255, 0.55); --card-glow-soft: rgba(0, 180, 255, 0.24); }
+.ph-quick { --card-a: var(--ui-accent-neon); --card-b: #2b8cff; --card-glow: rgba(0, 255, 255, 0.55); --card-glow-soft: rgba(0, 180, 255, 0.24); }
+.ph-career { --card-a: var(--ui-accent-yellow); --card-b: #ff9d00; --card-glow: rgba(255, 230, 0, 0.58); --card-glow-soft: rgba(255, 180, 0, 0.24); }
+.ph-multi { --card-a: var(--ui-accent-magenta); --card-b: #a855ff; --card-glow: rgba(255, 0, 60, 0.58); --card-glow-soft: rgba(255, 0, 60, 0.24); }
+.gr-card, #garageView .gr-card { --card-a: var(--ui-accent-neon); --card-b: var(--ui-accent-magenta); }
+.dl-card, #shop .dl-card { --card-line: 3px; --card-a: var(--ui-accent-neon); --card-b: var(--ui-accent-magenta); }
+
+/* accent rails (top = A, bottom = B) drawn as inset shadows: no extra elements, never clipped by overflow:hidden */
+.mode-card, .ph-card, .gr-card, .dl-card,
+#title .title-screen .mode-card, #title .mode-card, #playHub .ph-card, #garageView .gr-card, #shop .dl-card {
+  box-shadow:
+    inset 0 var(--card-line) 0 0 var(--card-a),
+    inset 0 calc(var(--card-line) * -1) 0 0 var(--card-b),
+    0 14px 34px rgba(0, 0, 0, 0.52) !important;
+  transition: transform 0.24s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.16s ease, border-color 0.16s ease, filter 0.16s ease !important;
+}
+
+/* selected card (garage strip · dealer strip): yellow/magenta rails + fluorescent border glow */
+.gr-card.on, #garageView .gr-card.on,
+.dl-card.on, #shop .dl-card.on, #shop .dealer-strip .dl-card.on {
+  --card-a: var(--ui-accent-yellow);
+  --card-b: var(--ui-accent-magenta);
+  --card-glow: rgba(255, 230, 0, 0.60);
+  --card-glow-soft: rgba(255, 0, 60, 0.26);
+  border-color: var(--card-a) !important;
+  box-shadow:
+    inset 0 var(--card-line) 0 0 var(--card-a),
+    inset 0 calc(var(--card-line) * -1) 0 0 var(--card-b),
+    0 0 0 1px var(--card-a),
+    0 0 16px var(--card-glow),
+    0 0 32px var(--card-glow-soft),
+    0 12px 26px rgba(0, 0, 0, 0.52) !important;
+}
+
+@media (hover: hover) {
+  /* breathing room for the 1.05 pop inside the horizontal strips (no clipping) */
+  #garageView .gr-strip { padding: 8px 8px 10px !important; }
+  #shop .dealer-strip { padding: 8px !important; }
+
+  .gr-card.on, #garageView .gr-card.on,
+  .dl-card.on, #shop .dl-card.on, #shop .dealer-strip .dl-card.on:not(:hover) {
+    transform: translateY(-1px) scale(1.05) !important;
+    z-index: 4;
+  }
+
+  /* hover / keyboard focus: pop 1.05 + fluorescent border glow */
+  .mode-card:hover, .mode-card:focus-visible,
+  #title .title-screen .mode-card:hover, #title .title-screen .mode-card:focus-visible,
+  #title .mode-card:hover, #title .mode-card:focus-visible,
+  .ph-card:hover, .ph-card:focus-visible,
+  #playHub .ph-card:hover, #playHub .ph-card:focus-visible,
+  .gr-card:hover, .gr-card:focus-visible, #garageView .gr-card:hover, #garageView .gr-card:focus-visible,
+  .dl-card:hover, .dl-card:focus-visible, #shop .dl-card:hover, #shop .dl-card:focus-visible, #shop .dealer-strip .dl-card:hover {
+    z-index: 6;
+    transform: translateY(-2px) scale(1.05) !important;
+    border-color: var(--card-a) !important;
+    box-shadow:
+      inset 0 var(--card-line) 0 0 var(--card-a),
+      inset 0 calc(var(--card-line) * -1) 0 0 var(--card-b),
+      0 0 0 1px var(--card-a),
+      0 0 20px var(--card-glow),
+      0 0 44px var(--card-glow-soft),
+      0 20px 44px rgba(0, 0, 0, 0.62) !important;
+  }
+  /* play-hub cards scale from their centre only: the 12px gap under the header stays clear */
+  .ph-card:hover, .ph-card:focus-visible, #playHub .ph-card:hover, #playHub .ph-card:focus-visible {
+    transform: scale(1.05) !important;
+  }
+}
+
+/* compact viewports: slimmer rails so short cards stay readable */
+@media (max-height: 480px), (max-width: 900px) {
+  #shop .dl-card { --card-line: 2px !important; }
+  .gr-card, #garageView .gr-card { --card-line: 3px !important; }
+  .mode-card, .ph-card { --card-line: 3px !important; }
+}
+
+/* landscape phone (844×390 · 844×280): keep the centre speed/nitro column clear of the right-hand button row
+   (the camera button widens to show CHASE + pips while boosting) → narrower centre lane, still fits 3-digit speeds */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 900px) {
+  #hud .hud-tc { width: 180px !important; }
+  #hud .nitro-bar .nb-track { width: 176px !important; }
+  #hud .progress { width: 176px !important; }
+}
+
+/* reduced motion: keep the colours & static glow, drop the pulses and the scale pop */
+@media (prefers-reduced-motion: reduce) {
+  #hud .hs-num, #hud .hs-unit { transition: none !important; }
+  #hud .nitro-bar.gold .nb-track, #hud .nitro-bar.full .nb-track, #hud .nitro-bar.active .nb-track,
+  #hud .nitro-bar.active .nb-label { animation: none !important; }
+  #hud .nitro-bar.active .nb-track { filter: drop-shadow(0 0 9px rgba(0, 255, 255, 0.90)) drop-shadow(0 0 20px rgba(255, 0, 60, 0.75)) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)) !important; }
+  #hud .nitro-bar.active .nb-track #gaugeFill, body[data-gauge] #hud .nitro-bar.active .nb-track #gaugeFill { animation: none !important; filter: brightness(1.35) saturate(1.3); background-position: 55% 50% !important; }
+  .mode-card, .ph-card, .gr-card, .dl-card { transition: none !important; }
+  .mode-card:hover, .mode-card:focus-visible, .ph-card:hover, .ph-card:focus-visible, .gr-card:hover, .gr-card:focus-visible, .gr-card.on,
+  .dl-card:hover, .dl-card:focus-visible, .dl-card.on,
+  #title .title-screen .mode-card:hover, #title .title-screen .mode-card:focus-visible, #title .mode-card:hover, #title .mode-card:focus-visible,
+  #playHub .ph-card:hover, #playHub .ph-card:focus-visible, #garageView .gr-card:hover, #garageView .gr-card:focus-visible, #garageView .gr-card.on,
+  #shop .dl-card:hover, #shop .dl-card:focus-visible, #shop .dl-card.on, #shop .dealer-strip .dl-card:hover, #shop .dealer-strip .dl-card.on, #shop .dealer-strip .dl-card.on:not(:hover) { transform: none !important; }
+}

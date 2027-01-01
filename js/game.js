@@ -1,26 +1,26 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=31';
-import { buildWorld } from './world.js?v=31';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=31';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=31';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=31';
-import { RaceAudio } from './audio.js?v=31';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=31';
-import * as garage from './garage.js?v=31';
-import { createShowroom } from './showroom.js?v=31';
-import { BgmPlayer } from './bgm.js?v=31';
-import * as cloud from './cloud.js?v=31';
-import * as mp from './multiplayer.js?v=31';
-import * as admin from './admin.js?v=31';
-import * as mail from './mail.js?v=31';
-import * as career from './career.js?v=31';
-import * as pad from './pad.js?v=31';
-import * as presence from './presence.js?v=31';
-import { buildProps } from './props.js?v=31';
-import { initIconSweep } from './icons.js?v=31';
-import { createPost27 } from './post27.js?v=31';
-import { createVfx27 } from './vfx27.js?v=31';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=32';
+import { buildWorld } from './world.js?v=32';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=32';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=32';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=32';
+import { RaceAudio } from './audio.js?v=32';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=32';
+import * as garage from './garage.js?v=32';
+import { createShowroom } from './showroom.js?v=32';
+import { BgmPlayer } from './bgm.js?v=32';
+import * as cloud from './cloud.js?v=32';
+import * as mp from './multiplayer.js?v=32';
+import * as admin from './admin.js?v=32';
+import * as mail from './mail.js?v=32';
+import * as career from './career.js?v=32';
+import * as pad from './pad.js?v=32';
+import * as presence from './presence.js?v=32';
+import { buildProps } from './props.js?v=32';
+import { initIconSweep } from './icons.js?v=32';
+import { createPost27 } from './post27.js?v=32';
+import { createVfx27 } from './vfx27.js?v=32';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -110,7 +110,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 31; // v28 SPRINT — HYPER ARCADE UI stage 1: --ui-* design tokens (#0d0f12 / #00ffff / #ff003c / #ffe600 / #ffffff), carbon-fibre hex + diagonal stripe surfaces, sharp 0px + skewX(-10deg) parallelogram buttons/tabs/chips, neon CTA gradient (PLAY/START/primary) with hover sheen, elastic press + diagonal slide-in, portrait 390×844 top-HUD overlap fix (km/h ↔ 1/3 LAP), 44px touch targets. v27 HDR/reflection/VFX·물리·조작·멀티·사운드 100% 그대로.
+const APP_VERSION = 32; // v28.2 SPRINT — HYPER ARCADE UI stage 2: digital speedometer tier steps cyan→yellow→magenta (#00ffff → #ffe600 → #ff003c) with growing digits, chevron-cut neon nitro rail + charge/ready/boost glow pulse (reduced-motion aware), mode/garage/hub/dealer cards with thick top/bottom accent rails + selected/hover scale(1.05) neon glow; stage-1 tokens/geometry, v27 HDR/reflection/VFX, physics·pad·multiplayer·audio 100% preserved.
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaSlowmo = 1;           // QA hook: scale the showroom animation clock for mid-transition frame captures
@@ -5802,7 +5802,23 @@ function updateHUD(race, dt) {
     document.body.classList.toggle('boost-active', !!(touchState.boost || p.boosting));
     document.body.classList.toggle('drift-active', !!(touchState.drift || p.drifting));
   }
-  setText('hudSpeed', String(Math.round(p.kmh)));
+  const spdTxt = String(Math.round(p.kmh));
+  setText('hudSpeed', spdTxt);
+  // v28.2 — digital speedometer tier: cyan (<130) → yellow (130–249) → magenta (250+); cached, minimal DOM writes
+  const spdTier = p.kmh >= 250 ? 2 : p.kmh >= 130 ? 1 : 0;
+  const spd3 = spdTxt.length >= 3 ? 1 : 0;
+  if (hudCache.spdTier !== spdTier || hudCache.spd3 !== spd3) {
+    hudCache.spdTier = spdTier; hudCache.spd3 = spd3;
+    const spdEl = $('hudSpeed');
+    const speedo = spdEl && spdEl.parentElement;
+    if (speedo) {
+      speedo.classList.toggle('spd-cyan', spdTier === 0);
+      speedo.classList.toggle('spd-yellow', spdTier === 1);
+      speedo.classList.toggle('spd-magenta', spdTier === 2);
+      speedo.classList.toggle('spd-3d', spd3 === 1);
+      speedo.dataset.spdTier = String(spdTier);
+    }
+  }
   setText('hudGear', String(p.gear));
   const rpmP = (p.rpm * 100).toFixed(1) + '%';
   if (hudCache.rpm !== rpmP) { hudCache.rpm = rpmP; $('rpmBar').style.setProperty('--p', rpmP); }

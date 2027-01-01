@@ -41,7 +41,7 @@ const BEAT_OUT_FADE = 0.9;
 const BEAT_LOOKAHEAD = 1.2;           // v26.1: seconds of loop passes kept scheduled ahead
 const BEAT_CURVE_STEPS = 128;         // v26.1: equal-power gain curve resolution
 const BEAT_DIR = 'assets/audio/beats/';
-const BEAT_URL_V = '?v=31';
+const BEAT_URL_V = '?v=32';
 const VOL_KEY = 'apex.bgm.volume';
 const FINISH_BEAT_KEY = 'apex.finishBeat';   // v26.2: 0 = auto (paired vocal beat) · 1..10 = fixed finish beat
 const BEAT_XF_STEPS = 64;
