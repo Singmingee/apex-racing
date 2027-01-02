@@ -10,7 +10,7 @@
 // All heavy effects are gated by the real graphics tier (high / mid / low = 절전): low turns planar reflection, volumetric
 // shafts, god rays and extra dressing OFF. Everything is instanced / pooled; dispose() releases render targets & textures.
 import * as THREE from '../vendor/three.module.min.js';
-import { makeCanvas, makeGlowCanvas, mulberry32, clamp, lerp, mod } from './util.js?v=33';
+import { makeCanvas, makeGlowCanvas, mulberry32, clamp, lerp, mod } from './util.js?v=34';
 
 const DS = 2.0;
 
@@ -978,7 +978,7 @@ export function enhanceWorld27(ctx) {
     {
       // crowd texture (colourful sprinkled seats)
       const crowdT = T(tex(256, 128, (c, w, h) => {
-        c.fillStyle = '#2b3240'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#4a5568'; c.fillRect(0, 0, w, h);   // v30 — lifted seat backdrop so the stand reads in golden hour
         const r = mulberry32(8181);
         const cols = ['#f2f4f8', '#ffd23a', '#2a6fd8', '#e23a3a', '#3ad8a0', '#ff8a1e', '#d8d8d8'];
         for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) {

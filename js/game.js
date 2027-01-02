@@ -1,27 +1,27 @@
 // APEX RACING — main game loop, physics, AI, HUD, input
 import * as THREE from '../vendor/three.module.min.js';
-import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=33';
-import { buildWorld } from './world.js?v=33';
-import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=33';
-import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=33';
-import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=33';
-import { RaceAudio } from './audio.js?v=33';
-import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=33';
-import * as garage from './garage.js?v=33';
-import { createShowroom } from './showroom.js?v=33';
-import { BgmPlayer } from './bgm.js?v=33';
-import * as cloud from './cloud.js?v=33';
-import * as mp from './multiplayer.js?v=33';
-import * as admin from './admin.js?v=33';
-import * as mail from './mail.js?v=33';
-import * as career from './career.js?v=33';
-import * as pad from './pad.js?v=33';
-import * as presence from './presence.js?v=33';
-import { buildProps } from './props.js?v=33';
-import { initIconSweep } from './icons.js?v=33';
-import { createPost27 } from './post27.js?v=33';
-import { createVfx27 } from './vfx27.js?v=33';
-import { resolveDiscipline, buildVehiclePhysicsProfile, downforceFactor, counterSteerHeld, nearMissGain, airBonusFor, AI_ARCHETYPES, aiArchetypePlan, rubberBandFactor, VEHICLE_PHYSICS_PROFILES, PHYSICS_VERSION } from './physics29.js?v=33';
+import { TRACK_DEFS, buildTrack, DEFAULT_MAP } from './tracks.js?v=34';
+import { buildWorld } from './world.js?v=34';
+import { buildCar, buildAnyCar, buildAILodPack, buildRealAIPack, buildRealF1AIPack, disposeCarModel, initCarEnvironment, getCarEnvMap } from './car.js?v=34';
+import { MODEL_DB, MODEL_KEYS } from './modeldb.js?v=34';
+import { getModelStats, preloadModel, prefetchModelBytes, RIG_REPORT, auditCarGeometry } from './models.js?v=34';
+import { RaceAudio } from './audio.js?v=34';
+import { clamp, lerp, damp, wrapAngle, wrapDelta, mod, fmtTime, makeCanvas, makeGlowCanvas, smoothstep , IS_IOS, IS_LOW_MEM } from './util.js?v=34';
+import * as garage from './garage.js?v=34';
+import { createShowroom } from './showroom.js?v=34';
+import { BgmPlayer } from './bgm.js?v=34';
+import * as cloud from './cloud.js?v=34';
+import * as mp from './multiplayer.js?v=34';
+import * as admin from './admin.js?v=34';
+import * as mail from './mail.js?v=34';
+import * as career from './career.js?v=34';
+import * as pad from './pad.js?v=34';
+import * as presence from './presence.js?v=34';
+import { buildProps } from './props.js?v=34';
+import { initIconSweep } from './icons.js?v=34';
+import { createPost27 } from './post27.js?v=34';
+import { createVfx27 } from './vfx27.js?v=34';
+import { resolveDiscipline, buildVehiclePhysicsProfile, downforceFactor, counterSteerHeld, nearMissGain, airBonusFor, AI_ARCHETYPES, aiArchetypePlan, rubberBandFactor, VEHICLE_PHYSICS_PROFILES, PHYSICS_VERSION } from './physics29.js?v=34';
 
 const $ = (id) => document.getElementById(id);
 const IS_AUTOMATED = (typeof navigator !== 'undefined') && navigator.webdriver === true;
@@ -111,7 +111,7 @@ let R = null; // active race state
 let demo = null; // title attract state
 let attractReady = false;
 let audio = null;
-const APP_VERSION = 33; // v29 SPRINT — discipline physics/AI split: VehiclePhysicsProfile (RALLY loose friction + counter-steer ×1.5 gauge charge · F1 speed² downforce + drift speed penalty · STREET arcade jump + Near Miss nitro box) + 7-rival AI archetypes (2 AGGRESSIVE_BLOCKER · 3 MISTAKE_PRONE · 2 BALANCED_RUBBERBAND ±4.5 % cap); v28.2 hyper-arcade UI, v27 HDR/VFX, controls·pad·multiplayer·audio 100% preserved.
+const APP_VERSION = 34; // v30 SPRINT — F1 GRAND PRIX golden-hour readability (mid-gray tarmac albedo, wider crisp edge lines, racing-line sheen, bright kerbs, warm ground bounce/hemi lift, golden env map, lit grandstand shells) + discipline gimmick feedback (STREET near-miss wind-rush SFX + cyan sparks · RALLY counter-steer charge pulse/ticks/sparks · F1 DRS zone entry cyan→magenta mini flash); v29 physics/AI, v27 HDR/VFX, controls·pad·multiplayer·audio 100% preserved.
 let bgm = null; // 27-track BGM player (home / race / finish playlists)
 let qaFreezeRender = false; // QA hook: freeze rendering only (logic keeps running) for multi-page screenshots
 let qaHoldLogic = false;    // v29 QA hook: detach the rAF race update so qa.sim() can step the simulation deterministically
@@ -1651,6 +1651,7 @@ function resetRace(race) {
   race.vp = buildVehiclePhysicsProfile(race.discipline, cfg.phys);
   race.feel = null;
   race.v29 = { discipline: race.discipline, driftBase: 0, driftGain: 0, csFrames: 0, csTime: 0, csBase: 0, csGain: 0, nearMisses: 0, nearMissGain: 0, propNearMisses: 0, airBonus: 0, mistakes: 0, blocks: 0, blockFrames: 0, rubberMin: 1, rubberMax: 1, counterSteerFeed: 0, driftPenaltyLoss: 0 };
+  race.v30 = { nearMissSfx: 0, csTicks: 0, csSparks: 0, drsEntries: 0 };   // v30 — gimmick feedback counters (QA/telemetry)
   race.phase = 'intro';
   race.introT = 0;
   race.cine = null;
@@ -3423,6 +3424,16 @@ function stepPlayer(race, h, inp) {
   const BOOST_MIN = 0.04;
   const isDrsCar = cfg.gauge === 'drs';
   const inDrsZone = isDrsCar && tr.inDrs(p.s);
+  // v30 — F1: clean cyan→magenta mini feedback the moment the car enters the DRS zone at speed (once per zone entry)
+  if (isDrsCar && race.phase === 'race') {
+    if (inDrsZone && !p._inDrsPrev && p.kmh > 120) {
+      race.drsInFlash = 1;
+      if (race.v30) race.v30.drsEntries = (race.v30.drsEntries || 0) + 1;
+      pushFeed('DRS ZONE', 'nitro', 1.2);
+      if (audio && audio.drsZoneSfx) audio.drsZoneSfx();
+    }
+    p._inDrsPrev = inDrsZone;
+  }
   const minBoostSpeed = 1.0; // fires right after GO even at low speed — no dead presses
   const infectedBoost = !!(race.infection && race.infection.active && race.infection.patient === 'player');
   if (infectedBoost) { p.gauge = 1; p.boostLatch = true; }
@@ -3793,6 +3804,26 @@ function postPlayer(race, dt, inp) {
         pushFeed('COUNTER ×1.5', 'drift', 1.4);
         if (race.v29) race.v29.counterSteerFeed++;
       }
+      // v30 — RALLY counter-steer charge feel: instant charge tick on engage, then a soft pulse every 0.30 s + tiny golden tyre sparks
+      if (csHeld) {
+        if (!p._csHeldPrev) { p._csHeldPrev = true; p.csTick = 0.30; p.csSparkAcc = Math.max(p.csSparkAcc || 0, 1.6); }   // rising edge → acknowledge immediately (tick + 1-2 sparks)
+        else p.csTick = (p.csTick || 0) + dt;
+        if (p.csTick >= 0.30) {
+          p.csTick = 0;
+          if (audio && audio.counterChargeSfx) audio.counterChargeSfx(clamp(slipAng / 0.6, 0, 1));
+          if (race.v30) race.v30.csTicks = (race.v30.csTicks || 0) + 1;
+        }
+        p.csSparkAcc = (p.csSparkAcc || 0) + dt * 26;
+        const fxs = Math.sin(p.yaw), fzs = Math.cos(p.yaw), rxC = Math.cos(p.yaw), rzC = -Math.sin(p.yaw);
+        while (p.csSparkAcc > 1) {
+          p.csSparkAcc -= 1;
+          const sdc = Math.random() < 0.5 ? -1 : 1;
+          spawnSpark(p.x - fxs * 1.35 + rxC * sdc * 0.85, 0.14, p.z - fzs * 1.35 + rzC * sdc * 0.85,
+            p.vx * 0.35 + (Math.random() - 0.5) * 2.4, 1.0 + Math.random() * 2.2, p.vz * 0.35 + (Math.random() - 0.5) * 2.4,
+            Math.random() < 0.5 ? 0xffd76a : 0xffb040, 0.14 + Math.random() * 0.14, 0.26 + Math.random() * 0.22);
+          if (race.v30) race.v30.csSparks = (race.v30.csSparks || 0) + 1;
+        }
+      } else { p.csTick = 0; p.csSparkAcc = 0; p._csHeldPrev = false; }
       // tyre smoke
       p.smokeAcc += dt * (24 + slipAng * 30);
       const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
@@ -4437,6 +4468,7 @@ function resolveCarCollisions(race, dt) {
 // ---------------------------------------------------------------------------
 function checkNearMiss(race, dt) {
   race.nmFlash = Math.max(0, (race.nmFlash || 0) - dt * 2.6);
+  race.drsInFlash = Math.max(0, (race.drsInFlash || 0) - dt * 1.6);   // v30 — F1 DRS zone entry mini flash decay
   const nm = race.vp && race.vp.nearMiss;
   if (!nm || race.multi || race.phase !== 'race') return;
   const p = race.player, tr = race.track;
@@ -4478,6 +4510,17 @@ function checkNearMiss(race, dt) {
     race.nmFlash = 1;
     race.nmLastGain = hitGain;
     pushFeed(nm.feed || 'NEAR MISS +니트로', 'nitro', 1.5);
+    // v30 — STREET near-miss feedback: synthesized wind-rush SFX + light cyan spark burst off the brushed side
+    if (audio && audio.nearMissSfx) audio.nearMissSfx(Math.min(1, 0.35 + hitGain * 2.6));
+    if (race.v30) race.v30.nearMissSfx = (race.v30.nearMissSfx || 0) + 1;
+    const fxn = Math.sin(p.yaw), fzn = Math.cos(p.yaw), rxn = Math.cos(p.yaw), rzn = -Math.sin(p.yaw);
+    const sideN = (p.lat || 0) >= 0 ? -1 : 1;
+    for (let k = 0; k < 5; k++) {
+      const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 4;
+      spawnSpark(p.x - fxn * (0.4 + Math.random() * 1.4) + rxn * sideN * 1.05, 0.3 + Math.random() * 0.35, p.z - fzn * (0.4 + Math.random() * 1.4) + rzn * sideN * 1.05,
+        Math.cos(a) * sp * 0.6 + p.vx * 0.25, 1.2 + Math.random() * 2.4, Math.sin(a) * sp * 0.6 + p.vz * 0.25,
+        k % 2 ? 0x8fe9ff : 0x2ad8ff, 0.16 + Math.random() * 0.14, 0.3 + Math.random() * 0.25);
+    }
   }
 }
 
@@ -6008,10 +6051,11 @@ function updateHUD(race, dt) {
   // v29 — RALLY counter-steer feedback (×1.5 gauge charge) + STREET near-miss flash: class/label only, no new HUD boxes
   const csOn = !!p.counterSteer && !!(race.vp && race.vp.counterSteerChargeMul > 1);
   const nmOn = (race.nmFlash || 0) > 0.02;
-  const hud29 = (csOn ? 1 : 0) + (nmOn ? 2 : 0);
+  const drsInOn = (race.drsInFlash || 0) > 0.02;   // v30 — F1 DRS zone entry cyan→magenta mini flash
+  const hud29 = (csOn ? 1 : 0) + (nmOn ? 2 : 0) + (drsInOn ? 4 : 0);
   if (hudCache.hud29 !== hud29) {
     hudCache.hud29 = hud29;
-    const nb = $('nitroBar'); if (nb) { nb.classList.toggle('cs', csOn); nb.classList.toggle('nm', nmOn); }
+    const nb = $('nitroBar'); if (nb) { nb.classList.toggle('cs', csOn); nb.classList.toggle('nm', nmOn); nb.classList.toggle('drsin', drsInOn); }
   }
   const gLabel = csOn ? 'COUNTER ×1.5' : cfg.gauge === 'drs'
     ? (p.drsActive ? 'DRS ON' : p.ersActive ? 'ERS ON' : 'DRS')
@@ -9341,6 +9385,12 @@ function boot() {
           ai: R.ai.map((a) => ({ id: a.id, name: a.name, archetype: a.archetype, group: a.arche && a.arche.group, pace: a.arche && a.arche.pace, skill: a.skill, rubber: Math.round((a.rubber || 1) * 10000) / 10000, mistakes: a.mistakes || 0, blocks: a.blocks || 0, blockShift: a.blockShift || 0, mistakeT: Math.round((a.mistakeT || 0) * 100) / 100, blocking: !!a._blocking, lat: Math.round(a.lat * 1000) / 1000, speed: Math.round(a.speed * 10) / 10, s: Math.round(a.s * 10) / 10, totalDist: Math.round(a.totalDist * 10) / 10 })),
           feed: feedItems.map((x) => ({ text: x.text, n: x.n })),
         };
+      },
+      v30() {
+        if (!R) return null;
+        return { v30: R.v30 ? { ...R.v30 } : null, drsInFlash: R.drsInFlash || 0, nmFlash: R.nmFlash || 0,
+          nmClass: (document.getElementById('nitroBar') || {}).className || '', feed: feedItems.map((x) => x.text),
+          drsActive: !!R.player.drsActive, inDrs: !!(R.track && R.track.inDrs && R.track.inDrs(R.player.s)) };
       },
       // v9 QA: place the car just before a ramp at speed (to verify launch, air time, landing)
       toRamp(idx, speed) {

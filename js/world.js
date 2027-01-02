@@ -3,10 +3,10 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js';
-import { clamp, lerp, makeCanvas, makeGlowCanvas, paintRadialGlow, parseRGBA, mulberry32, mod, IS_LOW_MEM } from './util.js?v=33';
-import { getCarEnvMap } from './car.js?v=33';
-import { setModelEnvMap } from './models.js?v=33';
-import { enhanceWorld27 } from './world27.js?v=33';
+import { clamp, lerp, makeCanvas, makeGlowCanvas, paintRadialGlow, parseRGBA, mulberry32, mod, IS_LOW_MEM } from './util.js?v=34';
+import { getCarEnvMap } from './car.js?v=34';
+import { setModelEnvMap } from './models.js?v=34';
+import { enhanceWorld27 } from './world27.js?v=34';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 
 const DS = 2.0;
@@ -32,7 +32,8 @@ const ROAD_STYLE = {
   harbor: { base: '#1f2833', edge: '#dff6ff', center: '#27d7ff', centerLen: 0.38, wet: 0.12 },
   canyon: { base: '#3a2f2a', edge: '#ffe2b0', center: '#ffb937', centerLen: 0.34, wet: 0 },
   rain:   { base: '#1c212b', edge: '#e9f1fb', center: '#e9edf2', centerLen: 0.36, wet: 0.3 },
-  apexgp: { base: '#2b2e35', edge: '#f4f7fa', center: null, centerLen: 0, wet: 0 },
+  // v30 — F1 GP golden-hour clarity: mid-gray tarmac albedo, crisp wide white edge lines, faint racing-line sheen
+  apexgp: { base: '#535964', edge: '#ffffff', center: null, centerLen: 0, wet: 0, groove: 0.12, line: 0.065, edgeW: 0.030, edgeOff: 0.036, wear: 0.22 },
   monaco: { base: '#282b32', edge: '#f4f7fa', center: null, centerLen: 0, wet: 0.16 },
   drift:  { base: '#23262e', edge: '#e9e2cf', center: '#ffb937', centerLen: 0.42, wet: 0 },
   street: { base: '#2a2d34', edge: '#f1f4f8', center: '#e9edf2', centerLen: 0.36, wet: 0.1 },
@@ -92,11 +93,20 @@ function roadTexture(mode) {
       ctx.fillStyle = `rgba(${g},${g},${g + 8},${(0.10 + rnd() * 0.2).toFixed(3)})`;
       ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.4, 1 + rnd() * 1.4);
     }
-    // worn racing groove (two darker tyre lanes)
+    // worn racing groove (two darker tyre lanes) — v30: per-style intensity (F1 tarmac keeps its lanes readable)
+    const grooveA = st.groove != null ? st.groove : 0.26;
     for (const cx of [w * 0.30, w * 0.70]) {
       const gg = ctx.createLinearGradient(cx - w * 0.14, 0, cx + w * 0.14, 0);
-      gg.addColorStop(0, 'rgba(0,0,0,0)'); gg.addColorStop(0.5, 'rgba(0,0,0,0.26)'); gg.addColorStop(1, 'rgba(0,0,0,0)');
+      gg.addColorStop(0, 'rgba(0,0,0,0)'); gg.addColorStop(0.5, `rgba(0,0,0,${grooveA})`); gg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = gg; ctx.fillRect(cx - w * 0.14, 0, w * 0.28, h);
+    }
+    // v30 — polished racing-line sheen (soft lighter bands along both tyre lanes; F1 GP clarity)
+    if (st.line) {
+      for (const cx of [w * 0.30, w * 0.70]) {
+        const lg = ctx.createLinearGradient(cx - w * 0.11, 0, cx + w * 0.11, 0);
+        lg.addColorStop(0, 'rgba(226,234,246,0)'); lg.addColorStop(0.5, `rgba(226,234,246,${st.line})`); lg.addColorStop(1, 'rgba(226,234,246,0)');
+        ctx.fillStyle = lg; ctx.fillRect(cx - w * 0.11, 0, w * 0.22, h);
+      }
     }
     // wet sheen: long mirror streaks + puddle glints
     if (st.wet > 0) {
@@ -129,15 +139,16 @@ function roadTexture(mode) {
       for (let k = 0; k < 5; k++) { x += (rnd() - 0.5) * 60; y += 10 + rnd() * 48; ctx.lineTo(x, y); }
       ctx.stroke();
     }
-    // crisp edge lines (double line + worn gaps) and centre dashes
+    // crisp edge lines (double line + worn gaps) and centre dashes — v30: per-style width / wear (F1 GP wider, cleaner)
+    const ew = st.edgeW != null ? st.edgeW : 0.024, ex0 = st.edgeOff != null ? st.edgeOff : 0.034, ex1 = 1 - ex0 - ew, wearA = st.wear != null ? st.wear : 0.35;
     ctx.fillStyle = st.edge;
-    ctx.fillRect(w * 0.034, 0, w * 0.024, h);
-    ctx.fillRect(w * 0.942, 0, w * 0.024, h);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(w * ex0, 0, w * ew, h);
+    ctx.fillRect(w * ex1, 0, w * ew, h);
+    ctx.fillStyle = `rgba(0,0,0,${wearA})`;
     for (let i = 0; i < 26; i++) {
       const y = rnd() * h;
-      ctx.fillRect(w * 0.034, y, w * 0.024, 4 + rnd() * 18);
-      ctx.fillRect(w * 0.942, y, w * 0.024, 4 + rnd() * 18);
+      ctx.fillRect(w * ex0, y, w * ew, 4 + rnd() * 18);
+      ctx.fillRect(w * ex1, y, w * ew, 4 + rnd() * 18);
     }
     if (st.center) {
       ctx.fillStyle = st.center;
@@ -242,8 +253,8 @@ function sponsorWallTexture() {
 }
 function curbTexture() {
   return canvasTex(16, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#e0141c'; ctx.fillRect(0, 0, w, h / 2);
-    ctx.fillStyle = '#fbfbf7'; ctx.fillRect(0, h / 2, w, h / 2);
+    ctx.fillStyle = '#f01820'; ctx.fillRect(0, 0, w, h / 2);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, h / 2, w, h / 2);
     // crisp darker grout line between the red & white blocks so the curb reads as 3D even at speed
     ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fillRect(0, h / 2 - 1, w, 2); ctx.fillRect(0, 0, w, 2); ctx.fillRect(0, h - 2, w, 2);
   }, { wrapT: THREE.RepeatWrapping });
@@ -1254,7 +1265,7 @@ const BIOME_SKY = {
   harbor: { top: 0x02060f, mid: 0x0d2c48, bot: 0x040a14, glow: 0x2ad8ff, ground: 0x0a121e },
   canyon: { top: 0x2a1440, mid: 0xff9a4d, bot: 0x5a2a1e, glow: 0xffd08a, ground: 0x3a1f1a },
   rain:   { top: 0x0a0f1a, mid: 0x2c4058, bot: 0x0a0d14, glow: 0xbcd2f0, ground: 0x141a26 },
-  apexgp: { top: 0x0c49b0, mid: 0xc9e8fe, bot: 0x86aecb, glow: 0xfff4e0, ground: 0x527f48 },
+  apexgp: { top: 0x243c78, mid: 0xffb66e, bot: 0x8a5a44, glow: 0xffe6c0, ground: 0x5a6d4c },   // v30 — golden-hour env (matches the sunset sky)
   monaco: { top: 0x0b1140, mid: 0xff9d6c, bot: 0x2a2c58, glow: 0xffb07a, ground: 0x232a44 },
   nord:   { top: 0x1e5fae, mid: 0xdfe9f3, bot: 0x8ba1b6, glow: 0xfff0d2, ground: 0x3c4d35 },
   metro:  { top: 0x06132b, mid: 0x2f5484, bot: 0x0b1322, glow: 0xffd9a0, ground: 0x152030 },
@@ -1571,7 +1582,8 @@ export function buildWorld(scene, track, mode, opts = {}) {
     canyon: { top: 0x2a1440, mid: 0xff9a4d, bot: 0x5a2a1e, fog: 0xc06a3c, near: 90, far: 470, hemiS: 0xffd0a0, hemiG: 0x3a1f1a, hemiI: 1.9, dir: 0xffb070, dirI: 2.1 },
     rain:   { top: 0x0a0f1a, mid: 0x243447, bot: 0x0a0d14, fog: 0x1a2433, near: 60, far: 320, hemiS: 0xa8c4e8, hemiG: 0x141a26, hemiI: 1.55, dir: 0xbcd2f0, dirI: 1.15 },
     // v27 — SPRINT GRAND PRIX: golden-hour retune (warm low sun, amber haze, golden env map)
-  apexgp: { top: 0x1c3d86, mid: 0xffb46a, bot: 0x9a5a44, fog: 0xefa068, near: 150, far: 560, hemiS: 0xffd9b0, hemiG: 0x4a3b30, hemiI: 1.95, dir: 0xffb070, dirI: 2.8 },
+  // v30 — F1 GP readability: brighter amber sky light, warm ground bounce (no crushed undersides), cleaner warm-white key
+  apexgp: { top: 0x1c3d86, mid: 0xffb46a, bot: 0x9a5a44, fog: 0xefa068, near: 150, far: 560, hemiS: 0xffe2c0, hemiG: 0x7e6853, hemiI: 2.35, dir: 0xffc690, dirI: 3.05 },
     monaco: { top: 0x0b1140, mid: 0xff9d6c, bot: 0x2a2c58, fog: 0x584468, near: 90, far: 470, hemiS: 0xffd2ae, hemiG: 0x232a44, hemiI: 1.85, dir: 0xffb07a, dirI: 1.7 },
     coast: { top: 0x0c3f86, mid: 0xa9d6f0, bot: 0x35638c, fog: 0x9cc3dc, near: 170, far: 640, hemiS: 0xe9f4ff, hemiG: 0x3c5646, hemiI: 2.05, dir: 0xfff0d0, dirI: 2.5 },
     coast_rocks: { top: 0x0b4694, mid: 0xc6e2f4, bot: 0x40719a, fog: 0xaad0e6, near: 180, far: 660, hemiS: 0xeaf5ff, hemiG: 0x41584a, hemiI: 2.1, dir: 0xfff3d8, dirI: 2.55 },
@@ -1624,6 +1636,12 @@ export function buildWorld(scene, track, mode, opts = {}) {
   const dir = new THREE.DirectionalLight(skyCfg.dir, skyCfg.dirI);
   dir.position.set(80, 140, 60);
   add(dir);
+  // v30 — F1 GP: soft sky fill from the shaded side so grandstand shells / walls keep their shape instead of crushing to black
+  if (theme === 'apexgp') {
+    const fill = new THREE.DirectionalLight(0xa9c0e6, 0.62);
+    fill.position.set(-90, 60, -70);
+    add(fill);
+  }
 
   // celestial body direction relative to the main straight
   const yaw0 = track.yaw[Math.min(track.n - 1, 12)];
@@ -1785,7 +1803,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
   }));   // v23: + micro-grain normal map (PBR tiling asphalt)
   add(closedRibbon(track, -half, half, 0, roadMat, 8));
 
-  const shoulderColor = { touge: 0x1a1c22, harbor: 0x1c2530, canyon: 0x5a3a28, rain: 0x20242e, apexgp: 0x454c56, monaco: 0x30343d, coast: 0x8f9a8c, coast_rocks: 0x8c978a }[theme] ?? 0x1a1c22;
+  const shoulderColor = { touge: 0x1a1c22, harbor: 0x1c2530, canyon: 0x5a3a28, rain: 0x20242e, apexgp: 0x5e6672, monaco: 0x30343d, coast: 0x8f9a8c, coast_rocks: 0x8c978a }[theme] ?? 0x1a1c22;
   const shMat = trackD(new THREE.MeshLambertMaterial({ color: shoulderColor }));
   add(closedRibbon(track, -half - 1.15, -half, -0.02, shMat, 8));
   add(closedRibbon(track, half, half + 1.15, -0.02, shMat, 8));
@@ -2187,7 +2205,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
   // ==========================================================================
   if (theme === 'apexgp') {
     // tarmac run-off between kerbs and barriers
-    const runoffMat = trackD(new THREE.MeshLambertMaterial({ color: 0x48505b }));
+    const runoffMat = trackD(new THREE.MeshLambertMaterial({ color: 0x606875 }));   // v30 — tarmac run-off lifted for kerb/edge contrast
     add(closedRibbon(track, -half - 4.45, -half - 1.3, -0.015, runoffMat, 8));
     add(closedRibbon(track, half + 1.3, half + 4.45, -0.015, runoffMat, 8));
     // curbs on corners
@@ -2242,7 +2260,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
     {
       const crowdT = trackD(crowdTexture()); crowdT.repeat.set(6, 1);
       const gsMat = trackD(new THREE.MeshLambertMaterial({ map: crowdT }));
-      const darkM = trackD(new THREE.MeshLambertMaterial({ color: 0x30363f }));
+      const darkM = trackD(new THREE.MeshLambertMaterial({ color: 0x5d6674 }));   // v30 — grandstand roofs/back walls readable in golden hour
       // left side grandstand (s from 30 to 170)
       const sMid = 100;
       const pL = track.pointAt(sMid, -(half + 15.5), {});
@@ -2366,7 +2384,7 @@ export function buildWorld(scene, track, mode, opts = {}) {
     {
       const crowdT2 = trackD(crowdTexture()); crowdT2.repeat.set(4, 1);
       const gsMat2 = trackD(new THREE.MeshLambertMaterial({ map: crowdT2 }));
-      const darkM2 = trackD(new THREE.MeshLambertMaterial({ color: 0x2c323c }));
+      const darkM2 = trackD(new THREE.MeshLambertMaterial({ color: 0x59626f }));   // v30 — track-side grandstand shells lifted
       const spots = [[track.L * 0.30, -1, 11.5, 64], [track.L * 0.52, 1, 12.5, 78], [track.L * 0.76, -1, 11.5, 70], [track.L * 0.9, 1, 12.0, 56]];
       for (const [sN, sd, latOff, len] of spots) {
         const pp = track.pointAt(sN, sd * (half + latOff), {});
@@ -4005,28 +4023,28 @@ export function buildWorld(scene, track, mode, opts = {}) {
       touge: [
         // v18.5 — the tall mountain diorama fought the night-touge chase sightline (dark overhang above the road), so it moved to
         // CANYON; touge keeps only low night-city blocks tucked outside the corridor ring.
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=33', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=34', diam: 64, y: -1.2, tint: 0.55, emissive: 0xffd9a0, emissiveI: 0.5, spots: [{ angle: 1.6, dist: 1.45, scale: 1.0, rot: 0.2 }, { angle: 4.4, dist: 1.5, scale: 1.05, rot: 2.9 }] },
       ],
       canyon: [
-        { url: 'assets/models/env/bd_touge_mountain.glb?v=33', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_touge_mountain.glb?v=34', diam: 300, y: -70, tint: 0.75, spots: [{ angle: 0.9, dist: 2.3, scale: 1.0, rot: 0.4 }, { angle: 3.5, dist: 2.4, scale: 1.1, rot: 2.6 }] },
       ],
       rain: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=33', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_city_tokyo.glb?v=33', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=33', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=34', diam: 420, y: -8, tint: 0.5, emissive: 0x9ab8ff, emissiveI: 0.3, spots: [{ angle: 0.5, dist: 1.7, scale: 1.0, rot: 0.15 }, { angle: 3.6, dist: 1.8, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_city_tokyo.glb?v=34', diam: 150, y: -0.8, tint: 0.8, emissive: 0xffe2b0, emissiveI: 0.6, spots: [{ angle: 2.1, dist: 1.3, scale: 1.0, rot: 1.1 }, { angle: 5.15, dist: 1.34, scale: 1.05, rot: 3.4 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=34', diam: 190, y: -3, tint: 0.45, spots: [{ angle: 4.2, dist: 1.45, scale: 1.0, rot: 0.6 }] },
       ],
       apexgp: [
         // v25 (#24403) — the old bd_overpass diorama (green highway-island scan, 76 m tall) hovered above the skyline like a
         // glitched dark-green striped ceiling sheet (IMG_1059). Removed — the procedural skyline ring + landmarks carry the horizon.
-        { url: 'assets/models/env/bd_city_seoul.glb?v=33', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=34', diam: 560, y: -4, tint: 0.95, spots: [{ angle: 0.2, dist: 1.9, scale: 1.0, rot: 0.8 }, { angle: 3.2, dist: 1.9, scale: 1.08, rot: 2.2 }] },
       ],
       monaco: [
-        { url: 'assets/models/env/bd_city_seoul.glb?v=33', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
-        { url: 'assets/models/env/bd_overpass.glb?v=33', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
+        { url: 'assets/models/env/bd_city_seoul.glb?v=34', diam: 480, y: -10, tint: 0.55, emissive: 0xffc07a, emissiveI: 0.35, spots: [{ angle: 1.1, dist: 1.7, scale: 1.0, rot: 0.5 }, { angle: 4.3, dist: 1.72, scale: 1.1, rot: 2.6 }] },
+        { url: 'assets/models/env/bd_overpass.glb?v=34', diam: 240, y: -4, tint: 0.55, spots: [{ angle: 2.7, dist: 1.55, scale: 1.0, rot: 1.2 }] },
       ],
       // v19 — A→B COAST SPRINTS: the full drone photogrammetry diorama wraps the whole sprint (gentle Draco bake, zero crushed cliffs)
-      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=33', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
-      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=33', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
+      coast: [ { url: 'assets/models/env/coast_tunnel.glb?v=34', diam: 460, y: -15, tint: 1.0, center: true, rot: 0.42, side: 1 } ],
+      coast_rocks: [ { url: 'assets/models/env/coast_rocks.glb?v=34', diam: 460, y: -12, tint: 1.0, center: true, rot: 1.15, side: 1 } ],
     };
     const list = cfgAll[theme] || (isMetro ? cfgAll.rain : null);
     if (!list) return;

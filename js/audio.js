@@ -992,6 +992,65 @@ export class RaceAudio {
     } catch (e) {}
   }
 
+  // ---------------------------------------------------------------------------
+  // v30 — synthesized discipline-gimmick SFX (pure Web Audio, no external files; muted/volume respected)
+  // ---------------------------------------------------------------------------
+  // STREET near-miss: a light wind rush sweeping past + tiny rising sparkle chirp (cooldown-guarded)
+  nearMissSfx(intensity = 0.6) {
+    if (!this.ctx || this.muted) return false;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    if (this._nmSfxAt != null && t0 - this._nmSfxAt < 0.14) { this._nmSfxSkip = (this._nmSfxSkip || 0) + 1; return false; }
+    this._nmSfxAt = t0; this._nmSfx = (this._nmSfx || 0) + 1;
+    const v = Math.max(0, Math.min(1, Number(intensity) || 0));
+    this._nmSfxLast = +v.toFixed(2);
+    try {
+      const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.15;
+      bp.frequency.setValueAtTime(640, t0); bp.frequency.exponentialRampToValueAtTime(2450, t0 + 0.09); bp.frequency.exponentialRampToValueAtTime(760, t0 + 0.26);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.19 + 0.16 * v, t0 + 0.035); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+      src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t0, Math.random()); src.stop(t0 + 0.30);
+      this.tone(1480 + 260 * v, 0.07, 0.06 + 0.04 * v, 'triangle', 0.0);
+      this.tone(1980 + 320 * v, 0.09, 0.05 + 0.03 * v, 'triangle', 0.045);
+      return true;
+    } catch (e) { return false; }
+  }
+  // RALLY counter-steer charge tick: soft rising charge pulse while holding the slide (internal cooldown 0.22 s)
+  counterChargeSfx(level = 0.5) {
+    if (!this.ctx || this.muted) return false;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    if (this._csSfxAt != null && t0 - this._csSfxAt < 0.22) return false;
+    this._csSfxAt = t0; this._csSfx = (this._csSfx || 0) + 1;
+    const v = Math.max(0, Math.min(1, Number(level) || 0));
+    try {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(520 + 180 * v, t0); o.frequency.exponentialRampToValueAtTime(880 + 280 * v, t0 + 0.10);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.055 + 0.03 * v, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.13);
+      o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + 0.15);
+      const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2400;
+      const ng = ctx.createGain(); ng.gain.setValueAtTime(0.028 + 0.028 * v, t0); ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08);
+      src.connect(hp); hp.connect(ng); ng.connect(this.master); src.start(t0, Math.random()); src.stop(t0 + 0.10);
+      return true;
+    } catch (e) { return false; }
+  }
+  // F1 DRS zone entry chirp: clean cyan → magenta two-note blip (internal cooldown 0.5 s)
+  drsZoneSfx() {
+    if (!this.ctx || this.muted) return false;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    if (this._drsSfxAt != null && t0 - this._drsSfxAt < 0.5) return false;
+    this._drsSfxAt = t0; this._drsSfx = (this._drsSfx || 0) + 1;
+    try {
+      this.tone(1175, 0.09, 0.10, 'triangle', 0.0);
+      this.tone(1568, 0.14, 0.10, 'sine', 0.07);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(2349, t0 + 0.07);
+      g.gain.setValueAtTime(0.0001, t0 + 0.07); g.gain.exponentialRampToValueAtTime(0.022, t0 + 0.09); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.19);
+      o.connect(g); g.connect(this.master); o.start(t0 + 0.07); o.stop(t0 + 0.22);
+      return true;
+    } catch (e) { return false; }
+  }
+
   countBeep() { if (this.vz('tick', 0.95, 0.92)) return; if (this._sfxBuf.beep) { this._playBuf(this._sfxBuf.beep, 0.9); return; } this.tone(680, 0.17, 0.36, 'square'); this.tone(340, 0.17, 0.18, 'sawtooth'); }
   goBeep() {
     if (this._sfxBuf.go) { this._playBuf(this._sfxBuf.go, 1.0); return; }
@@ -1107,6 +1166,7 @@ export class RaceAudio {
       stemLayerGains: this._stemNodes ? this._stemNodes.map((n) => +n.g.gain.value.toFixed(2)) : [],
       evGain: this.ev ? +this.ev.out.gain.value.toFixed(3) : 0,
       sfxReady: !!this._sfxReady, sfxCount: Object.keys(this._sfxBuf).length,
+      nmSfx: this._nmSfx || 0, nmSfxSkip: this._nmSfxSkip || 0, nmSfxLast: this._nmSfxLast || 0, csSfx: this._csSfx || 0, drsSfx: this._drsSfx || 0,
     };
   }
 }
